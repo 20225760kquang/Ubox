@@ -42,6 +42,19 @@ pnpm build && pnpm start
 Script `dev` và `start` có `--noSandbox` vì Ubuntu 24.04+ chặn sandbox SUID của Electron trong thư mục
 `node_modules`. Khi đóng gói phát hành cần bỏ cờ này.
 
+### CI/CD (GitHub Actions)
+
+Workflow `.github/workflows/ci.yml`:
+
+| Sự kiện | Job chạy | Kết quả |
+|---|---|---|
+| push lên `main`/`mvp`, PR vào `main` | `check`: typecheck, test, build | Dấu ✓/✗ trên commit hoặc PR |
+| Chạy tay (Actions → CI → Run workflow) | `check` + `package` (Linux, Windows, macOS) | Bộ cài trong mục Artifacts của lượt chạy |
+| push tag `v*` (ví dụ `git tag v0.1.0 && git push origin v0.1.0`) | `check` + `package` + `release` | GitHub Release kèm `.AppImage`, `.exe`, `.dmg` |
+
+Đóng gói tại máy: `pnpm package` (kết quả trong `dist/`). Bản cài chưa được ký nên Windows/macOS sẽ cảnh báo.
+AppImage do electron-builder tạo cần `libfuse2`; nếu máy không có, chạy với `--appimage-extract-and-run`.
+
 ### Cấu hình trong app (mục Cài đặt)
 
 - **Mô hình AI**: base URL tương thích OpenAI (OpenAI, LiteLLM/aigw, Ollama…), model, API key.

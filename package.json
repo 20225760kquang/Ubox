@@ -6,13 +6,15 @@
   "author": "Nguyễn Khắc Quang",
   "main": "out/main/index.js",
   "type": "module",
+  "packageManager": "pnpm@11.22.0",
   "scripts": {
     "dev": "electron-vite dev --noSandbox",
     "build": "electron-vite build",
     "start": "electron-vite preview --noSandbox",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "cross-env ELECTRON_RUN_AS_NODE=1 electron node_modules/vitest/vitest.mjs run",
-    "postinstall": "electron-builder install-app-deps"
+    "postinstall": "electron-builder install-app-deps",
+    "package": "electron-vite build && electron-builder --publish never"
   },
   "dependencies": {
     "better-sqlite3": "^13.0.3",
