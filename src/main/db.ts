@@ -1,0 +1,230 @@
+import Database from 'better-sqlite3'
+import type { Item, NewItem, Priority, Source } from './connectors/types'
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS items (
+  id TEXT PRIMARY KEY,
+  source TEXT NOT NULL,
+  account_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  thread_id TEXT NOT NULL,
+  thread_title TEXT NOT NULL,
+  sender TEXT NOT NULL,
+  from_me INTEGER NOT NULL DEFAULT 0,
+  text TEXT NOT NULL,
+  ts INTEGER NOT NULL,
+  unread INTEGER NOT NULL DEFAULT 1,
+  priority TEXT,
+  priority_reason TEXT,
+  needs_reply INTEGER NOT NULL DEFAULT 0,
+  reminded_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS items_ts ON items(ts DESC);
+CREATE INDEX IF NOT EXISTS items_thread ON items(source, thread_id, ts);
+
+-- remove_diacritics lets "hop" match "họp"
+CREATE VIRTUAL TABLE IF NOT EXISTS items_fts USING fts5(
+  text, sender, thread_title,
+  content='items', content_rowid='rowid',
+  tokenize='unicode61 remove_diacritics 2'
+);
+CREATE TRIGGER IF NOT EXISTS items_ai AFTER INSERT ON items BEGIN
+  INSERT INTO items_fts(rowid, text, sender, thread_title) VALUES (new.rowid, new.text, new.sender, new.thread_title);
+END;
+CREATE TRIGGER IF NOT EXISTS items_ad AFTER DELETE ON items BEGIN
+  INSERT INTO items_fts(items_fts, rowid, text, sender, thread_title) VALUES ('delete', old.rowid, old.text, old.sender, old.thread_title);
+END;
+
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+`
+
+interface ItemRow {
+  id: string
+  source: Source
+  account_id: string
+  kind: Item['kind']
+  thread_id: string
+  thread_title: string
+  sender: string
+  from_me: number
+  text: string
+  ts: number
+  unread: number
+  priority: Priority | null
+  priority_reason: string | null
+  needs_reply: number
+}
+
+function toItem(r: ItemRow): Item {
+  return {
+    id: r.id,
+    source: r.source,
+    accountId: r.account_id,
+    kind: r.kind,
+    threadId: r.thread_id,
+    threadTitle: r.thread_title,
+    sender: r.sender,
+    fromMe: r.from_me === 1,
+    text: r.text,
+    ts: r.ts,
+    unread: r.unread === 1,
+    priority: r.priority,
+    priorityReason: r.priority_reason,
+    needsReply: r.needs_reply === 1
+  }
+}
+
+export interface ListFilter {
+  source?: Source
+  unreadOnly?: boolean
+  priority?: Priority
+  limit?: number
+}
+
+/** Hard cap on rows any single query returns; keeps the AI tools from bulk-exporting. */
+export const MAX_ROWS = 100
+
+const clampLimit = (n: number | undefined, fallback: number): number =>
+  Math.min(Math.max(1, Math.floor(n ?? fallback)), MAX_ROWS)
+
+/** Turns free text into a safe FTS5 query: every token quoted and prefix-matched. */
+export function toFtsQuery(input: string): string | null {
+  const tokens = input
+    .split(/\s+/)
+    .map((t) => t.replace(/"/g, '""').trim())
+    .filter(Boolean)
+  return tokens.length ? tokens.map((t) => `"${t}"*`).join(' ') : null
+}
+
+export class Db {
+  private db: Database.Database
+
+  constructor(path: string) {
+    this.db = new Database(path)
+    this.db.pragma('journal_mode = WAL')
+    this.db.exec(SCHEMA)
+  }
+
+  close(): void {
+    this.db.close()
+  }
+
+  /** Inserts items, ignoring ones already stored. Returns only the newly inserted ones. */
+  insertItems(items: NewItem[]): Item[] {
+    const stmt = this.db.prepare(`
+      INSERT OR IGNORE INTO items (id, source, account_id, kind, thread_id, thread_title, sender, from_me, text, ts, unread)
+      VALUES (@id, @source, @accountId, @kind, @threadId, @threadTitle, @sender, @fromMe, @text, @ts, @unread)`)
+    const inserted: Item[] = []
+    this.db.transaction(() => {
+      for (const it of items) {
+        const res = stmt.run({ ...it, fromMe: it.fromMe ? 1 : 0, unread: it.unread ? 1 : 0 })
+        if (res.changes) inserted.push({ ...it, priority: null, priorityReason: null, needsReply: false })
+      }
+    })()
+    return inserted
+  }
+
+  getItem(id: string): Item | undefined {
+    const row = this.db.prepare('SELECT * FROM items WHERE id = ?').get(id) as ItemRow | undefined
+    return row && toItem(row)
+  }
+
+  listItems(f: ListFilter = {}): Item[] {
+    const where: string[] = []
+    const params: Record<string, unknown> = { limit: clampLimit(f.limit, 50) }
+    if (f.source) {
+      where.push('source = @source')
+      params.source = f.source
+    }
+    if (f.unreadOnly) where.push('unread = 1')
+    if (f.priority) {
+      where.push('priority = @priority')
+      params.priority = f.priority
+    }
+    const sql = `SELECT * FROM items ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY ts DESC LIMIT @limit`
+    return (this.db.prepare(sql).all(params) as ItemRow[]).map(toItem)
+  }
+
+  search(query: string, limit?: number): Item[] {
+    const fts = toFtsQuery(query)
+    if (!fts) return []
+    const rows = this.db
+      .prepare(
+        `SELECT items.* FROM items_fts JOIN items ON items.rowid = items_fts.rowid
+         WHERE items_fts MATCH ? ORDER BY items.ts DESC LIMIT ?`
+      )
+      .all(fts, clampLimit(limit, 20)) as ItemRow[]
+    return rows.map(toItem)
+  }
+
+  /** Most recent messages of a thread, oldest first. */
+  getThread(source: Source, threadId: string, limit?: number): Item[] {
+    const rows = this.db
+      .prepare('SELECT * FROM items WHERE source = ? AND thread_id = ? ORDER BY ts DESC LIMIT ?')
+      .all(source, threadId, clampLimit(limit, 20)) as ItemRow[]
+    return rows.map(toItem).reverse()
+  }
+
+  markRead(ids: string[]): void {
+    const stmt = this.db.prepare('UPDATE items SET unread = 0 WHERE id = ?')
+    this.db.transaction(() => ids.forEach((id) => stmt.run(id)))()
+  }
+
+  markThreadRead(source: Source, threadId: string): void {
+    this.db.prepare('UPDATE items SET unread = 0 WHERE source = ? AND thread_id = ?').run(source, threadId)
+  }
+
+  /** Incoming items the classifier has not seen yet. */
+  unclassified(limit = 20): Item[] {
+    const rows = this.db
+      .prepare('SELECT * FROM items WHERE priority IS NULL AND from_me = 0 ORDER BY ts DESC LIMIT ?')
+      .all(clampLimit(limit, 20)) as ItemRow[]
+    return rows.map(toItem)
+  }
+
+  setClassification(id: string, priority: Priority, reason: string, needsReply: boolean): void {
+    this.db
+      .prepare('UPDATE items SET priority = ?, priority_reason = ?, needs_reply = ? WHERE id = ?')
+      .run(priority, reason, needsReply ? 1 : 0, id)
+  }
+
+  /** Unread urgent/needs-reply items older than `before` that have not been reminded yet. */
+  dueReminders(before: number): Item[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM items WHERE unread = 1 AND reminded_at IS NULL AND ts < ?
+         AND (priority = 'urgent' OR needs_reply = 1) ORDER BY ts LIMIT ?`
+      )
+      .all(before, MAX_ROWS) as ItemRow[]
+    return rows.map(toItem)
+  }
+
+  markReminded(ids: string[], at = Date.now()): void {
+    const stmt = this.db.prepare('UPDATE items SET reminded_at = ? WHERE id = ?')
+    this.db.transaction(() => ids.forEach((id) => stmt.run(at, id)))()
+  }
+
+  unreadCounts(): Record<string, number> {
+    const rows = this.db.prepare('SELECT source, COUNT(*) n FROM items WHERE unread = 1 GROUP BY source').all() as {
+      source: string
+      n: number
+    }[]
+    return Object.fromEntries(rows.map((r) => [r.source, r.n]))
+  }
+
+  getSetting(key: string): string | undefined {
+    const row = this.db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined
+    return row?.value
+  }
+
+  setSetting(key: string, value: string): void {
+    this.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value)
+  }
+
+  deleteSetting(key: string): void {
+    this.db.prepare('DELETE FROM settings WHERE key = ?').run(key)
+  }
+}
