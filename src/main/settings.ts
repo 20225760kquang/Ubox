@@ -14,6 +14,10 @@ export interface AppSettings {
   /** Closing the window keeps the app running in the tray */
   /** Hibernate services unused for this long; 0 = never */
   hibernateMinutes: number
+  /** Empty = the system Downloads folder */
+  downloadDir: string
+  /** Ask where to save each file instead of using downloadDir */
+  askDownloadPath: boolean
   closeToTray: boolean
   /** App-wide switches, on top of each service's own */
   notificationsMuted: boolean
@@ -29,6 +33,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   telegramProxy: '',
   reminderMinutes: 30,
   hibernateMinutes: 0,
+  downloadDir: '',
+  askDownloadPath: false,
   closeToTray: true,
   notificationsMuted: false,
   soundMuted: false,

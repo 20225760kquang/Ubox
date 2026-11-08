@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { app, ipcMain, session, type IpcMainEvent, type Session, type WebContents } from 'electron'
+import { app, ipcMain, session, type DownloadItem, type IpcMainEvent, type Session, type WebContents } from 'electron'
 import type { Registry } from './registry'
 import { makeItemId, type NewItem } from './types'
 import { partitionFor, type Service } from '../recipes'
@@ -52,7 +52,8 @@ export class Webviews {
   constructor(
     private registry: Registry,
     private preloadPath: string,
-    private appSettings: () => Pick<AppSettings, 'notificationsMuted' | 'soundMuted'>
+    private appSettings: () => Pick<AppSettings, 'notificationsMuted' | 'soundMuted'>,
+    private onDownload: (item: DownloadItem, service: string) => void
   ) {
     // Synchronous: the page's Notification constructor has to decide before it returns
     ipcMain.on('social:notify-policy', (e: IpcMainEvent) => {
@@ -86,6 +87,7 @@ export class Webviews {
       }
       ses.setPermissionRequestHandler((_wc, permission, callback) => callback(allowed(permission)))
       ses.setPermissionCheckHandler((_wc, permission) => allowed(permission))
+      ses.on('will-download', (_e, item) => this.onDownload(item, this.bySession.get(ses)?.name ?? ''))
     }
     this.bySession.set(ses, svc)
     this.guest(svc.id)?.setAudioMuted(this.policy(svc).silent)

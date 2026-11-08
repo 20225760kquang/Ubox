@@ -160,6 +160,25 @@ export default function Settings(): React.ReactNode {
           <Field label="Tự ngủ đông dịch vụ không dùng sau (phút)" hint="0 = không tự ngủ đông. Dịch vụ ngủ đông giải phóng RAM, giữ đăng nhập, nhưng không nhận thông báo cho tới khi mở lại">
             <input className={inputClass} type="number" min={0} value={s.hibernateMinutes} onChange={(e) => set('hibernateMinutes', Number(e.target.value))} />
           </Field>
+          <Field label="Thư mục tải xuống" hint="Trống = thư mục Tải xuống của hệ thống">
+            <div className="flex gap-2">
+              <input className={inputClass} value={s.downloadDir} onChange={(e) => set('downloadDir', e.target.value)} />
+              <Button
+                variant="secondary"
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault()
+                  void window.api.downloads.chooseDir().then((dir) => dir && set('downloadDir', dir))
+                }}
+              >
+                Chọn
+              </Button>
+            </div>
+          </Field>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={s.askDownloadPath} onChange={(e) => set('askDownloadPath', e.target.checked)} />
+            Luôn hỏi nơi lưu khi tải tệp
+          </label>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={s.closeToTray} onChange={(e) => set('closeToTray', e.target.checked)} />
             Đóng cửa sổ thì chạy nền trong khay hệ thống

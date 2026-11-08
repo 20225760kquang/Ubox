@@ -5,6 +5,7 @@ import type { AppSettings } from '../main/settings'
 import type { PendingAction } from '../main/ai/pending'
 import type { AgentStep } from '../main/ai/assistant'
 import type { Service, ServicePatch, Workspace } from '../main/recipes'
+import type { Download } from '../main/downloads'
 
 type Unsubscribe = () => void
 
@@ -81,6 +82,14 @@ const api = {
     add: (name: string) => invoke<Workspace>('workspaces:add', name),
     rename: (id: string, name: string) => invoke<void>('workspaces:rename', id, name),
     remove: (id: string) => invoke<void>('workspaces:remove', id)
+  },
+  downloads: {
+    list: () => invoke<Download[]>('downloads:list'),
+    cancel: (id: string) => invoke<void>('downloads:cancel', id),
+    clear: () => invoke<void>('downloads:clear'),
+    show: (id: string) => invoke<void>('downloads:show', id),
+    chooseDir: () => invoke<string | null>('downloads:chooseDir'),
+    onChanged: (cb: (list: Download[]) => void) => on('downloads:changed', cb)
   },
   onCommand: (cb: (name: string) => void) => on('command', cb),
   onNavigate: (cb: (target: { view: string; itemId?: string }) => void) => on('navigate', cb)

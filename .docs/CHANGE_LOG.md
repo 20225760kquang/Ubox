@@ -1,3 +1,7 @@
+## 2026-11-08 · `feat/download-manager`
+
+- Quản lý tải xuống: tiến độ, huỷ, mở thư mục, chọn thư mục lưu.
+
 ## 2026-11-08 · `feat/app-controls`
 
 - Phím tắt, menu chuột phải, tìm trong trang, thu phóng.

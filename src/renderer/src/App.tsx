@@ -10,10 +10,11 @@ import Settings from './views/Settings'
 import Services from './views/Services'
 import SocialView from './views/SocialView'
 import FindBar from './views/FindBar'
+import Downloads from './views/Downloads'
 import { Icon, ServiceIcon } from './ui'
 import uboxLogo from './assets/ubox.svg'
 
-type View = 'inbox' | 'assistant' | 'accounts' | 'settings' | 'services' | `service:${string}`
+type View = 'inbox' | 'assistant' | 'accounts' | 'settings' | 'services' | 'downloads' | `service:${string}`
 
 const ALL = ''
 const loadWorkspace = (): string => {
@@ -255,6 +256,7 @@ export default function App(): React.ReactNode {
           onClick={toggleNotifications}
         />
         <BarButton icon="inbox" label="Hộp thư hợp nhất" active={view === 'inbox'} badge={totalUnread} onClick={() => setView('inbox')} />
+        <BarButton icon="download" label="Tải xuống" active={view === 'downloads'} onClick={() => setView('downloads')} />
         <BarButton icon="grid" label="Dịch vụ & Workspace" active={view === 'services'} onClick={() => setView('services')} />
         <BarButton icon="user" label="Tài khoản" active={view === 'accounts'} onClick={() => setView('accounts')} />
         <BarButton icon="settings" label="Cài đặt" active={view === 'settings'} onClick={() => setView('settings')} />
@@ -326,6 +328,7 @@ export default function App(): React.ReactNode {
             <div className={view === 'assistant' ? 'h-full' : 'hidden'}>
               <Assistant onOpenSettings={() => setView('settings')} />
             </div>
+            {view === 'downloads' && <Downloads />}
             {view === 'accounts' && <Accounts />}
             {view === 'settings' && <Settings />}
             {view === 'services' && <Services services={services} workspaces={workspaces} onChanged={reloadServices} />}

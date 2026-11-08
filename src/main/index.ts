@@ -1,6 +1,6 @@
 import './env'
 import { join } from 'node:path'
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, safeStorage, shell, Tray } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, safeStorage, shell, Tray } from 'electron'
 import { Db, type ListFilter } from './db'
 import { SettingsStore, type AppSettings, type SecretCodec } from './settings'
 import { Registry } from './connectors/registry'
@@ -17,6 +17,7 @@ import { startReminders } from './reminders'
 import { BrowserControl } from './browser'
 import { HIDDEN_ARG, setAutoStart } from './autostart'
 import { setAppMenu } from './menu'
+import { Downloads } from './downloads'
 import trayIcon from '../../build/icon.png?asset'
 
 const here = import.meta.dirname
@@ -121,7 +122,13 @@ app.whenReady().then(async () => {
   const pending = new PendingStore()
   const telegram = new TelegramConnector(registry, settings)
   registry.register(telegram)
-  const webviews = new Webviews(registry, join(here, '../preload/webview-notify.cjs'), () => settings.get())
+  const downloads = new Downloads(
+    () => (settings.get().askDownloadPath ? null : settings.get().downloadDir || app.getPath('downloads')),
+    (list) => send('downloads:changed', list)
+  )
+  const webviews = new Webviews(registry, join(here, '../preload/webview-notify.cjs'), () => settings.get(), (item, service) =>
+    downloads.track(item, service)
+  )
   seedServices(db)
   db.listServices().forEach((svc) => webviews.configure(svc))
   const browser = new BrowserControl(webviews, db, (id) => send('navigate', { view: `service:${id}` }))
@@ -253,6 +260,18 @@ app.whenReady().then(async () => {
     await webviews.remove(String(id))
   })
   ipcMain.handle('services:reorder', (_e, ids: string[]) => db.reorderServices(ids.map(String)))
+
+  ipcMain.handle('downloads:list', () => downloads.all())
+  ipcMain.handle('downloads:cancel', (_e, id: string) => downloads.cancel(String(id)))
+  ipcMain.handle('downloads:clear', () => downloads.clearFinished())
+  ipcMain.handle('downloads:show', (_e, id: string) => {
+    const d = downloads.find(String(id))
+    if (d?.savePath) shell.showItemInFolder(d.savePath)
+  })
+  ipcMain.handle('downloads:chooseDir', async () => {
+    const r = await dialog.showOpenDialog(win!, { properties: ['openDirectory', 'createDirectory'] })
+    return r.canceled ? null : r.filePaths[0]
+  })
 
   ipcMain.handle('workspaces:list', () => db.listWorkspaces())
   ipcMain.handle('workspaces:add', (_e, name: string) => db.addWorkspace(String(name).trim() || 'Workspace'))
