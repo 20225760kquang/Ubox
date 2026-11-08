@@ -37,14 +37,23 @@ Telegram kết nối qua giao thức MTProto. Các nền tảng còn lại và d
 
 | Nhóm | Chức năng | Ghi chú |
 |---|---|---|
-| Tổng hợp web app | Thêm dịch vụ từ 12 nền tảng có sẵn, đổi URL của dịch vụ | |
+| Tổng hợp web app | Thêm dịch vụ từ 12 nền tảng có sẵn hoặc web app bất kỳ bằng URL | |
 | | Sidebar logo kèm số chưa đọc, thanh điều hướng (lùi, tiến, tải lại, trang chủ) | Số chưa đọc phụ thuộc tiêu đề tab của trang |
 | | Nhiều tài khoản trên cùng nền tảng, mỗi tài khoản một phiên riêng | Chưa kiểm thử với tài khoản thật |
 | | Workspace nhóm dịch vụ theo ngữ cảnh | |
-| | Bật/tắt dịch vụ, sắp xếp bằng nút lên/xuống | |
+| | Bật/tắt dịch vụ, kéo thả sắp xếp, icon tuỳ chỉnh, quick switcher | |
+| | Kiểm tra chính tả, proxy và user agent theo từng dịch vụ | |
+| Ứng dụng | Khay hệ thống, chạy nền khi đóng cửa sổ, tự khởi động, chỉ cho một tiến trình app | |
+| | Tắt thông báo và âm thanh theo dịch vụ và toàn app | |
+| | Ngủ đông dịch vụ để tiết kiệm RAM | |
+| | Phím tắt chuyển dịch vụ và workspace, menu chuột phải, tìm trong trang, thu phóng | |
+| | Quản lý tải xuống, chọn thư mục lưu | |
+| | Màn hình lỗi và tải lại khi dịch vụ crash | |
+| | Chế độ tối cho giao diện và trang web | |
+| | Khoá app bằng mật khẩu | |
 | Hộp thư | Hộp thư hợp nhất, tìm kiếm, phân loại ưu tiên, nhắc tin chưa trả lời | |
 | Trợ lý AI | Chat tra cứu, soạn nháp, gửi Telegram sau khi người dùng duyệt | |
-| | Thao tác trình duyệt trên web app đã đăng nhập | Bản demo, chưa có bước duyệt |
+| | Thao tác trình duyệt trên web app đã đăng nhập, giới hạn trong tên miền của dịch vụ | Bản demo, chưa có bước duyệt |
 | | Chọn nhà cung cấp AI (OpenRouter, Together AI) | |
 
 ### 3.2. Sẽ làm
@@ -52,17 +61,7 @@ Telegram kết nối qua giao thức MTProto. Các nền tảng còn lại và d
 | Ưu tiên | Nhóm | Chức năng |
 |---|---|---|
 | Cao | Nghiệp vụ AI | Theo dõi tự động: đọc định kỳ thông báo, group và bài viết; báo phần thay đổi |
-| Cao | Tổng hợp web app | Thêm web app bất kỳ bằng URL, ngoài 12 nền tảng có sẵn |
-| Cao | Chạy nền | Khay hệ thống, chạy nền khi đóng cửa sổ, tự khởi động, chỉ cho một tiến trình app |
-| Cao | Thông báo | Tắt thông báo và âm thanh theo dịch vụ và toàn app |
-| Cao | Hiệu năng | Ngủ đông dịch vụ để tiết kiệm RAM |
-| Cao | Thao tác | Phím tắt chuyển dịch vụ và workspace, menu chuột phải, tìm trong trang, thu phóng |
-| Cao | Thao tác | Quản lý tải xuống, chọn thư mục lưu |
-| Cao | Độ ổn định | Màn hình lỗi và tải lại khi dịch vụ crash |
 | Trung bình | Nghiệp vụ AI | Memory: hiểu sở thích người dùng, cải thiện từ phản hồi |
-| Trung bình | Giao diện | Chế độ tối cho giao diện và trang web, icon tuỳ chỉnh, kéo thả sắp xếp, quick switcher |
-| Trung bình | Bảo mật | Khoá app bằng mật khẩu |
-| Trung bình | Tuỳ biến dịch vụ | Kiểm tra chính tả, proxy và user agent theo từng dịch vụ |
 | Trung bình | An toàn AI | Guardrail nhiều lớp: duyệt hành động trên trình duyệt, giới hạn tốc độ, kiểm duyệt nội dung, audit |
 | Trung bình | Nhà cung cấp AI | Thêm nhà cung cấp bất kỳ bằng URL và API key, ngoài OpenRouter và Together AI |
 | Thấp | Thông báo | Lịch không làm phiền |
@@ -104,8 +103,8 @@ Công nghệ chính: Electron, React, Tailwind, SQLite (FTS5), OpenAI Agents SDK
 | Giai đoạn | Nội dung | Trạng thái |
 |---|---|---|
 | MVP (báo cáo đợt 1) | Tổng hợp 12 nền tảng, đa tài khoản, workspace, trợ lý AI, agent trình duyệt bản demo | Hoàn thành |
-| Hoàn thiện gom web app | Làm trước tính năng AI: nhiều tài khoản với tài khoản thật, thêm web app bằng URL, chạy nền, kiểm soát thông báo, ngủ đông, thao tác cơ bản, tải xuống, xử lý lỗi; sau đó là giao diện, khoá app và tuỳ chọn theo dịch vụ | Dự kiến |
-| Tính năng AI | Theo dõi tự động và memory theo phản hồi của giảng viên; guardrail và agent trình duyệt bản sản phẩm; thêm nhà cung cấp AI bằng URL và API key | Dự kiến |
+| Hoàn thiện gom web app | Làm trước tính năng AI: thêm web app bằng URL, chạy nền, kiểm soát thông báo, ngủ đông, thao tác cơ bản, tải xuống, xử lý lỗi, giao diện, khoá app và tuỳ chọn theo dịch vụ | Đã code, còn kiểm thử nhiều tài khoản thật |
+| Tính năng AI | Theo dõi tự động và memory theo phản hồi của giảng viên; guardrail và agent trình duyệt bản sản phẩm; thêm nhà cung cấp AI bằng URL và API key | Tiếp theo |
 | Mở rộng | Kết nối API cho Gmail, Outlook, Slack, Teams; các tính năng web app ưu tiên thấp | Dự kiến |
 | Đánh giá | Đo tỷ lệ chặn của guardrail bằng bộ kịch bản tấn công, lấy số liệu cho báo cáo cuối; app làm MCP server (tuỳ chọn) | Dự kiến |
 
