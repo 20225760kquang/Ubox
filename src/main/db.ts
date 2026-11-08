@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3'
 import { randomUUID } from 'node:crypto'
 import type { Item, NewItem, Priority, Source } from './connectors/types'
-import type { Service, Workspace } from './recipes'
+import { DEFAULT_SERVICE_OPTIONS, type Service, type ServicePatch, type Workspace } from './recipes'
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS items (
@@ -140,6 +140,8 @@ export class Db {
     this.db.pragma('journal_mode = WAL')
     this.db.pragma('foreign_keys = ON')
     this.db.exec(SCHEMA)
+    const columns = this.db.pragma('table_info(services)') as { name: string }[]
+    if (!columns.some((c) => c.name === 'options')) this.db.exec("ALTER TABLE services ADD COLUMN options TEXT NOT NULL DEFAULT '{}'")
   }
 
   close(): void {
@@ -299,7 +301,8 @@ export class Db {
       url: s.url || null,
       workspaceId: s.workspaceId ?? null,
       position: this.nextPosition('services'),
-      enabled: true
+      enabled: true,
+      options: DEFAULT_SERVICE_OPTIONS
     }
     this.db
       .prepare(
@@ -310,13 +313,13 @@ export class Db {
     return svc
   }
 
-  updateService(id: string, patch: Partial<Pick<Service, 'name' | 'url' | 'workspaceId' | 'enabled'>>): void {
+  updateService(id: string, patch: ServicePatch): void {
     const cur = this.getService(id)
     if (!cur) return
-    const next = { ...cur, ...patch }
+    const next = { ...cur, ...patch, options: { ...cur.options, ...patch.options } }
     this.db
-      .prepare('UPDATE services SET name = @name, url = @url, workspace_id = @workspaceId, enabled = @enabled WHERE id = @id')
-      .run({ ...next, url: next.url || null, enabled: next.enabled ? 1 : 0 })
+      .prepare('UPDATE services SET name = @name, url = @url, workspace_id = @workspaceId, enabled = @enabled, options = @options WHERE id = @id')
+      .run({ ...next, url: next.url || null, enabled: next.enabled ? 1 : 0, options: JSON.stringify(next.options) })
   }
 
   removeService(id: string): void {
@@ -376,6 +379,7 @@ interface ServiceRow {
   workspace_id: string | null
   position: number
   enabled: number
+  options: string
 }
 
 const toService = (r: ServiceRow): Service => ({
@@ -385,7 +389,8 @@ const toService = (r: ServiceRow): Service => ({
   url: r.url,
   workspaceId: r.workspace_id,
   position: r.position,
-  enabled: r.enabled === 1
+  enabled: r.enabled === 1,
+  options: { ...DEFAULT_SERVICE_OPTIONS, ...(JSON.parse(r.options) as Partial<Service['options']>) }
 })
 
 export interface Conversation {

@@ -139,6 +139,23 @@ export default function Services({
               <Button variant="danger" onClick={() => void remove(s)}>
                 Xoá
               </Button>
+              <div className="flex w-full flex-wrap gap-x-4 gap-y-1 text-sm">
+                {(
+                  [
+                    ['notifications', 'Thông báo'],
+                    ['sound', 'Âm thanh']
+                  ] as const
+                ).map(([key, label]) => (
+                  <label key={key} className="flex items-center gap-1">
+                    <input
+                      type="checkbox"
+                      checked={s.options[key]}
+                      onChange={(e) => void run(() => window.api.services.update(s.id, { options: { [key]: e.target.checked } }))}
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
             </div>
           ))}
           <p className="text-xs text-slate-500">

@@ -7,7 +7,7 @@ import { Registry } from './connectors/registry'
 import { TelegramConnector } from './connectors/telegram'
 import { Webviews } from './connectors/social'
 import { SOURCES, type Source } from './connectors/types'
-import { isHttpsUrl, PROVIDERS, RECIPES, type Service } from './recipes'
+import { isHttpsUrl, PROVIDERS, RECIPES, type ServicePatch } from './recipes'
 import { createLlm, listModels } from './ai/client'
 import { classifyPending } from './ai/classify'
 import { draftReply } from './ai/draft'
@@ -120,7 +120,7 @@ app.whenReady().then(async () => {
   const pending = new PendingStore()
   const telegram = new TelegramConnector(registry, settings)
   registry.register(telegram)
-  const webviews = new Webviews(registry, join(here, '../preload/webview-notify.cjs'))
+  const webviews = new Webviews(registry, join(here, '../preload/webview-notify.cjs'), () => settings.get())
   seedServices(db)
   db.listServices().forEach((svc) => webviews.configure(svc))
   const browser = new BrowserControl(webviews, db, (id) => send('navigate', { view: `service:${id}` }))
@@ -170,6 +170,7 @@ app.whenReady().then(async () => {
     async (_e, patch: Partial<AppSettings>, secrets: { llmApiKey?: string; telegramApiHash?: string } = {}) => {
       const next = settings.update(patch)
       if (patch.autoStart !== undefined) setAutoStart(next.autoStart)
+      db.listServices().forEach((svc) => webviews.configure(svc))
       // The key belongs to the provider being saved alongside it
       if (secrets.llmApiKey !== undefined) await settings.setSecret(`llmApiKey:${next.llmProvider}`, secrets.llmApiKey)
       if (secrets.telegramApiHash !== undefined) await settings.setSecret('telegramApiHash', secrets.telegramApiHash)
@@ -238,7 +239,7 @@ app.whenReady().then(async () => {
   })
   ipcMain.handle(
     'services:update',
-    (_e, id: string, patch: Partial<Pick<Service, 'name' | 'url' | 'workspaceId' | 'enabled'>>) => {
+    (_e, id: string, patch: ServicePatch) => {
       if (patch.url && !isHttpsUrl(patch.url)) throw new Error('URL phải là địa chỉ https:// hợp lệ')
       if ('url' in patch && !patch.url && db.getService(String(id))?.recipe === 'custom') throw new Error('Web app tuỳ chỉnh phải có URL')
       db.updateService(String(id), patch)

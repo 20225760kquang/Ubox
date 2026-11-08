@@ -1,3 +1,7 @@
+## 2026-11-08 · `feat/notification-controls`
+
+- Tắt thông báo và âm thanh theo dịch vụ và toàn app; hộp thư vẫn ghi nhận.
+
 ## 2026-11-08 · `feat/background-app`
 
 - Khay hệ thống, chạy nền khi đóng cửa sổ, một tiến trình, tự khởi động cùng hệ thống.

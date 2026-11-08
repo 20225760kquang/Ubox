@@ -87,4 +87,12 @@ describe('Db', () => {
     db.deleteConversation(c.id)
     expect(db.getChat(c.id)).toEqual([])
   })
+
+  it('merges service option patches and keeps defaults', () => {
+    const db = new Db(':memory:')
+    const svc = db.addService({ recipe: 'gmail', name: 'Gmail' })
+    expect(db.getService(svc.id)?.options.notifications).toBe(true)
+    db.updateService(svc.id, { options: { sound: false } })
+    expect(db.getService(svc.id)?.options).toMatchObject({ notifications: true, sound: false })
+  })
 })

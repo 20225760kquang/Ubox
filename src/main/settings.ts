@@ -13,6 +13,9 @@ export interface AppSettings {
   reminderMinutes: number
   /** Closing the window keeps the app running in the tray */
   closeToTray: boolean
+  /** App-wide switches, on top of each service's own */
+  notificationsMuted: boolean
+  soundMuted: boolean
   autoStart: boolean
 }
 
@@ -24,6 +27,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   telegramProxy: '',
   reminderMinutes: 30,
   closeToTray: true,
+  notificationsMuted: false,
+  soundMuted: false,
   autoStart: false
 }
 

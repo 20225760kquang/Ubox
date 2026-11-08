@@ -3,6 +3,7 @@ import { app, ipcMain, session, type IpcMainEvent, type Session, type WebContent
 import type { Registry } from './registry'
 import { makeItemId, type NewItem } from './types'
 import { partitionFor, type Service } from '../recipes'
+import type { AppSettings } from '../settings'
 
 export interface SocialNotification {
   title: string
@@ -49,8 +50,14 @@ export class Webviews {
 
   constructor(
     private registry: Registry,
-    private preloadPath: string
+    private preloadPath: string,
+    private appSettings: () => Pick<AppSettings, 'notificationsMuted' | 'soundMuted'>
   ) {
+    // Synchronous: the page's Notification constructor has to decide before it returns
+    ipcMain.on('social:notify-policy', (e: IpcMainEvent) => {
+      const svc = this.bySession.get(e.sender.session)
+      e.returnValue = svc ? this.policy(svc) : { show: false, silent: true }
+    })
     ipcMain.on('social:notification', (e: IpcMainEvent, payload: unknown) => {
       // The sending page's session tells us which service it is; the payload cannot claim another one
       const svc = this.bySession.get(e.sender.session)
@@ -61,15 +68,26 @@ export class Webviews {
     })
   }
 
+  private policy(svc: Service): { show: boolean; silent: boolean } {
+    const app = this.appSettings()
+    return { show: svc.options.notifications && !app.notificationsMuted, silent: !svc.options.sound || app.soundMuted }
+  }
+
   /** Prepares (or refreshes the cached name of) a service's session. Safe to call repeatedly. */
   configure(svc: Service): void {
     const ses = session.fromPartition(partitionFor(svc.id))
     if (!this.bySession.has(ses)) {
       ses.setUserAgent(this.ua)
-      ses.setPermissionRequestHandler((_wc, permission, callback) => callback(permission === 'notifications'))
-      ses.setPermissionCheckHandler((_wc, permission) => permission === 'notifications')
+      // Also stops service-worker notifications, which never pass through the page hook
+      const allowed = (permission: string): boolean => {
+        const current = this.bySession.get(ses)
+        return permission === 'notifications' && Boolean(current) && this.policy(current!).show
+      }
+      ses.setPermissionRequestHandler((_wc, permission, callback) => callback(allowed(permission)))
+      ses.setPermissionCheckHandler((_wc, permission) => allowed(permission))
     }
     this.bySession.set(ses, svc)
+    this.guest(svc.id)?.setAudioMuted(this.policy(svc).silent)
   }
 
   /** Forgets the service and wipes its cookies/storage, i.e. logs that account out. */
@@ -103,7 +121,10 @@ export class Webviews {
     // Popups (e.g. "log in with Google") open as windows in the same session
     contents.on('did-attach-webview', (_e, guest) => {
       const svc = this.bySession.get(guest.session)
-      if (svc) this.guests.set(svc.id, guest)
+      if (svc) {
+        this.guests.set(svc.id, guest)
+        guest.setAudioMuted(this.policy(svc).silent)
+      }
       // Google refuses sign-in from "insecure" embedded browsers but accepts a Chrome UA without a version
       // (Ferdium's approach). Switch only after did-navigate: changing the UA mid-redirect cancels the navigation.
       const chromeless = this.ua.replace(/Chrome\/[\d.]+/, 'Chrome')

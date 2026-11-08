@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { AppSettings } from '../../../main/settings'
 import { PROVIDERS } from '../../../main/recipes'
 import { Button, inputClass } from '../ui'
@@ -28,10 +28,12 @@ export default function Settings(): React.ReactNode {
   const [apiHash, setApiHash] = useState('')
   const [saved, setSaved] = useState(false)
   const [models, setModels] = useState<string[]>([])
+  const loaded = useRef<AppSettings | null>(null)
 
   useEffect(() => {
     void window.api.settings.get().then((r) => {
       setS(r.settings)
+      loaded.current = r.settings
       setHasSecret(r.secrets)
     })
   }, [])
@@ -49,7 +51,10 @@ export default function Settings(): React.ReactNode {
   const set = <K extends keyof AppSettings>(k: K, v: AppSettings[K]): void => setS({ ...s, [k]: v })
 
   const save = async (): Promise<void> => {
-    await window.api.settings.update(s, {
+    // Only what changed here: the top bar can flip other settings while this page is open
+    const patch = Object.fromEntries(Object.entries(s).filter(([k, v]) => v !== loaded.current?.[k as keyof AppSettings]))
+    loaded.current = s
+    await window.api.settings.update(patch, {
       ...(llmApiKey ? { llmApiKey } : {}),
       ...(apiHash ? { telegramApiHash: apiHash } : {})
     })
@@ -159,6 +164,10 @@ export default function Settings(): React.ReactNode {
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={s.autoStart} onChange={(e) => set('autoStart', e.target.checked)} />
             Tự khởi động cùng hệ thống (ẩn trong khay)
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={s.soundMuted} onChange={(e) => set('soundMuted', e.target.checked)} />
+            Tắt âm thanh toàn app
           </label>
         </section>
 

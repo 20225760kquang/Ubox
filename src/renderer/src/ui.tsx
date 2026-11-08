@@ -119,7 +119,19 @@ const ICONS = {
       <path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1" />
     </>
   ),
-  plus: <path d="M12 5v14M5 12h14" />
+  plus: <path d="M12 5v14M5 12h14" />,
+  bell: (
+    <>
+      <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+      <path d="M10.3 21a2 2 0 0 0 3.4 0" />
+    </>
+  ),
+  bellOff: (
+    <>
+      <path d="M6 8c0 7-3 9-3 9h14M18 8a6 6 0 0 0-9.3-5" />
+      <path d="M10.3 21a2 2 0 0 0 3.4 0M2 2l20 20" />
+    </>
+  )
 }
 
 export function Icon({ name, className = 'size-5' }: { name: keyof typeof ICONS; className?: string }): ReactNode {

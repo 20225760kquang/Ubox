@@ -4,7 +4,7 @@ import type { ChatMessage, Conversation, ListFilter } from '../main/db'
 import type { AppSettings } from '../main/settings'
 import type { PendingAction } from '../main/ai/pending'
 import type { AgentStep } from '../main/ai/assistant'
-import type { Service, Workspace } from '../main/recipes'
+import type { Service, ServicePatch, Workspace } from '../main/recipes'
 
 type Unsubscribe = () => void
 
@@ -71,7 +71,7 @@ const api = {
     list: () => invoke<Service[]>('services:list'),
     add: (recipe: Source, name: string, workspaceId?: string | null, url?: string) =>
       invoke<Service>('services:add', recipe, name, workspaceId, url),
-    update: (id: string, patch: Partial<Pick<Service, 'name' | 'url' | 'workspaceId' | 'enabled'>>) =>
+    update: (id: string, patch: ServicePatch) =>
       invoke<void>('services:update', id, patch),
     remove: (id: string) => invoke<void>('services:remove', id),
     reorder: (ids: string[]) => invoke<void>('services:reorder', ids)

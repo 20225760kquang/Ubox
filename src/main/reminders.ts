@@ -9,7 +9,7 @@ const CHECK_EVERY_MS = 60_000
 export function startReminders(db: Db, settings: SettingsStore, onOpen: (item: Item) => void): () => void {
   const tick = (): void => {
     const minutes = settings.get().reminderMinutes
-    if (minutes <= 0) return
+    if (minutes <= 0 || settings.get().notificationsMuted) return
     const due = db.dueReminders(Date.now() - minutes * 60_000)
     if (!due.length) return
     db.markReminded(due.map((it) => it.id))
@@ -17,6 +17,7 @@ export function startReminders(db: Db, settings: SettingsStore, onOpen: (item: I
 
     const first = due[0]
     const n = new Notification({
+      silent: settings.get().soundMuted,
       title: due.length === 1 ? `Chưa trả lời: ${first.threadTitle}` : `${due.length} tin đang chờ bạn trả lời`,
       body:
         due.length === 1

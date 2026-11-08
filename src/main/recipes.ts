@@ -47,7 +47,17 @@ export interface Service {
   workspaceId: string | null
   position: number
   enabled: boolean
+  options: ServiceOptions
 }
+
+export interface ServiceOptions {
+  notifications: boolean
+  sound: boolean
+}
+
+export const DEFAULT_SERVICE_OPTIONS: ServiceOptions = { notifications: true, sound: true }
+
+export type ServicePatch = Partial<Pick<Service, 'name' | 'url' | 'workspaceId' | 'enabled'>> & { options?: Partial<ServiceOptions> }
 
 export interface Workspace {
   id: string

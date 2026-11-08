@@ -72,6 +72,7 @@ export default function App(): React.ReactNode {
   const [aiError, setAiError] = useState<string | null>(null)
   // Last browser step of a running agent turn, shown over the webview it is driving
   const [agentStep, setAgentStep] = useState<AgentStep | null>(null)
+  const [notificationsMuted, setNotificationsMuted] = useState(false)
   const webviews = useRef(new Map<string, WebviewTag>())
 
   const reloadServices = useCallback(async () => {
@@ -82,7 +83,13 @@ export default function App(): React.ReactNode {
 
   useEffect(() => {
     void reloadServices()
+    void window.api.settings.get().then((r) => setNotificationsMuted(r.settings.notificationsMuted))
   }, [reloadServices])
+
+  const toggleNotifications = (): void => {
+    setNotificationsMuted(!notificationsMuted)
+    void window.api.settings.update({ notificationsMuted: !notificationsMuted })
+  }
 
   useEffect(() => {
     const refreshCounts = (): void => void window.api.items.counts().then(setCounts)
@@ -179,6 +186,12 @@ export default function App(): React.ReactNode {
             </option>
           ))}
         </select>
+        <BarButton
+          icon={notificationsMuted ? 'bellOff' : 'bell'}
+          label={notificationsMuted ? 'Bật lại thông báo' : 'Tắt thông báo toàn app'}
+          active={notificationsMuted}
+          onClick={toggleNotifications}
+        />
         <BarButton icon="inbox" label="Hộp thư hợp nhất" active={view === 'inbox'} badge={totalUnread} onClick={() => setView('inbox')} />
         <BarButton icon="grid" label="Dịch vụ & Workspace" active={view === 'services'} onClick={() => setView('services')} />
         <BarButton icon="user" label="Tài khoản" active={view === 'accounts'} onClick={() => setView('accounts')} />
