@@ -1,3 +1,7 @@
+## 2026-11-08 · `feat/background-app`
+
+- Khay hệ thống, chạy nền khi đóng cửa sổ, một tiến trình, tự khởi động cùng hệ thống.
+
 ## 2026-11-08 · `feat/custom-service`
 
 - Thêm web app bất kỳ bằng URL `https://`, logo chữ cái thay thế.

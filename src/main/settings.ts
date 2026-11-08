@@ -11,6 +11,9 @@ export interface AppSettings {
   /** Proxy for Telegram: "http://host:port" (CONNECT) or "socks5://host:port"; empty = direct */
   telegramProxy: string
   reminderMinutes: number
+  /** Closing the window keeps the app running in the tray */
+  closeToTray: boolean
+  autoStart: boolean
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -19,7 +22,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   httpProxy: '',
   telegramApiId: '',
   telegramProxy: '',
-  reminderMinutes: 30
+  reminderMinutes: 30,
+  closeToTray: true,
+  autoStart: false
 }
 
 /** One LLM key per provider, so switching provider never sends a key to the wrong service. */

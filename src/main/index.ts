@@ -1,6 +1,6 @@
 import './env'
 import { join } from 'node:path'
-import { app, BrowserWindow, ipcMain, safeStorage, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, safeStorage, shell, Tray } from 'electron'
 import { Db, type ListFilter } from './db'
 import { SettingsStore, type AppSettings, type SecretCodec } from './settings'
 import { Registry } from './connectors/registry'
@@ -15,11 +15,19 @@ import { chat } from './ai/assistant'
 import { PendingStore } from './ai/pending'
 import { startReminders } from './reminders'
 import { BrowserControl } from './browser'
+import { HIDDEN_ARG, setAutoStart } from './autostart'
+import trayIcon from '../../build/icon.png?asset'
 
 const here = import.meta.dirname
 
 // Keep the data folder of the "unify-inbox" builds so renaming to Ubox keeps services, chats and logins
 if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', join(app.getPath('appData'), 'unify-inbox'))
+
+// A second launch only brings the running instance forward (see 'second-instance')
+if (!app.requestSingleInstanceLock()) {
+  app.quit()
+  process.exit(0)
+}
 
 /**
  * OS keyring when available (Keychain/DPAPI/libsecret); otherwise base64 so the app still runs.
@@ -39,6 +47,9 @@ async function makeCodec(): Promise<SecretCodec> {
 
 let win: BrowserWindow | null = null
 let webviewsRef: Webviews | null = null
+let tray: Tray | null = null
+let quitting = false
+let closeToTray = (): boolean => false
 const send = (channel: string, ...args: unknown[]): void => win?.webContents.send(channel, ...args)
 
 function createWindow(webviews: Webviews): BrowserWindow {
@@ -49,6 +60,7 @@ function createWindow(webviews: Webviews): BrowserWindow {
     minHeight: 600,
     title: 'Ubox',
     autoHideMenuBar: true,
+    show: !process.argv.includes(HIDDEN_ARG),
     webPreferences: {
       preload: join(here, '../preload/index.cjs'),
       contextIsolation: true,
@@ -58,6 +70,14 @@ function createWindow(webviews: Webviews): BrowserWindow {
     }
   })
   webviews.guard(w.webContents)
+  w.on('close', (e) => {
+    if (quitting || !closeToTray()) return
+    e.preventDefault()
+    w.hide()
+  })
+  w.on('closed', () => {
+    if (win === w) win = null
+  })
   // Links clicked inside the app open in the system browser
   w.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/.test(url)) void shell.openExternal(url)
@@ -67,6 +87,30 @@ function createWindow(webviews: Webviews): BrowserWindow {
   else void w.loadFile(join(here, '../renderer/index.html'))
   return w
 }
+
+function showWindow(): void {
+  if (!win && webviewsRef) win = createWindow(webviewsRef)
+  win?.show()
+  win?.focus()
+}
+
+function createTray(): void {
+  tray = new Tray(nativeImage.createFromPath(trayIcon).resize({ width: 22, height: 22 }))
+  tray.setToolTip('Ubox')
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: 'Mở Ubox', click: showWindow },
+      { type: 'separator' },
+      { label: 'Thoát', click: () => app.quit() }
+    ])
+  )
+  tray.on('click', showWindow)
+}
+
+app.on('second-instance', showWindow)
+app.on('before-quit', () => {
+  quitting = true
+})
 
 app.whenReady().then(async () => {
   const db = new Db(join(app.getPath('userData'), 'unify.db'))
@@ -125,6 +169,7 @@ app.whenReady().then(async () => {
     'settings:update',
     async (_e, patch: Partial<AppSettings>, secrets: { llmApiKey?: string; telegramApiHash?: string } = {}) => {
       const next = settings.update(patch)
+      if (patch.autoStart !== undefined) setAutoStart(next.autoStart)
       // The key belongs to the provider being saved alongside it
       if (secrets.llmApiKey !== undefined) await settings.setSecret(`llmApiKey:${next.llmProvider}`, secrets.llmApiKey)
       if (secrets.telegramApiHash !== undefined) await settings.setSecret('telegramApiHash', secrets.telegramApiHash)
@@ -213,12 +258,13 @@ app.whenReady().then(async () => {
   ipcMain.handle('workspaces:remove', (_e, id: string) => db.removeWorkspace(String(id)))
 
   webviewsRef = webviews
+  closeToTray = () => settings.get().closeToTray
   win = createWindow(webviews)
+  createTray()
   void telegram.start()
   classifySoon(3000)
   startReminders(db, settings, (item) => {
-    win?.show()
-    win?.focus()
+    showWindow()
     send('navigate', { view: 'inbox', itemId: item.id })
   })
 
@@ -233,7 +279,7 @@ app.on('window-all-closed', () => {
 })
 
 app.on('activate', () => {
-  if (!BrowserWindow.getAllWindows().length && webviewsRef) win = createWindow(webviewsRef)
+  showWindow()
 })
 
 const recipeName = (id: Source): string => RECIPES.find((r) => r.id === id)?.name ?? id

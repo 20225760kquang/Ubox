@@ -97,6 +97,8 @@ export class Webviews {
       prefs.nodeIntegration = false
       prefs.contextIsolation = true
       prefs.sandbox = false
+      // Pages must keep raising notifications while the window sits hidden in the tray
+      prefs.backgroundThrottling = false
     })
     // Popups (e.g. "log in with Google") open as windows in the same session
     contents.on('did-attach-webview', (_e, guest) => {

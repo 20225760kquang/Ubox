@@ -150,6 +150,18 @@ export default function Settings(): React.ReactNode {
           </Field>
         </section>
 
+        <section className="space-y-3 rounded-lg bg-white p-5 ring-1 ring-slate-200">
+          <h2 className="font-medium">Ứng dụng</h2>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={s.closeToTray} onChange={(e) => set('closeToTray', e.target.checked)} />
+            Đóng cửa sổ thì chạy nền trong khay hệ thống
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={s.autoStart} onChange={(e) => set('autoStart', e.target.checked)} />
+            Tự khởi động cùng hệ thống (ẩn trong khay)
+          </label>
+        </section>
+
         <div className="flex items-center justify-end gap-3">
           {saved && <span className="text-sm text-green-600">Đã lưu</span>}
           <Button onClick={() => void save()}>Lưu cài đặt</Button>
