@@ -69,8 +69,8 @@ const api = {
   },
   services: {
     list: () => invoke<Service[]>('services:list'),
-    add: (recipe: Source, name: string, workspaceId?: string | null) =>
-      invoke<Service>('services:add', recipe, name, workspaceId),
+    add: (recipe: Source, name: string, workspaceId?: string | null, url?: string) =>
+      invoke<Service>('services:add', recipe, name, workspaceId, url),
     update: (id: string, patch: Partial<Pick<Service, 'name' | 'url' | 'workspaceId' | 'enabled'>>) =>
       invoke<void>('services:update', id, patch),
     remove: (id: string) => invoke<void>('services:remove', id),

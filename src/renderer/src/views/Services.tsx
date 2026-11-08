@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { CATEGORY_LABEL, RECIPES, recipeOf, type Recipe, type Service, type Workspace } from '../../../main/recipes'
 import { Button, inputClass, ServiceIcon } from '../ui'
 
-const CATEGORIES = Object.keys(CATEGORY_LABEL) as Recipe['category'][]
+const CATEGORIES = (Object.keys(CATEGORY_LABEL) as Recipe['category'][]).filter((c) => c !== 'custom')
 
 export default function Services({
   services,
@@ -15,6 +15,8 @@ export default function Services({
 }): React.ReactNode {
   const [error, setError] = useState<string | null>(null)
   const [newWorkspace, setNewWorkspace] = useState('')
+  const [customName, setCustomName] = useState('')
+  const [customUrl, setCustomUrl] = useState('')
 
   const run = async (fn: () => Promise<unknown>): Promise<void> => {
     setError(null)
@@ -70,6 +72,22 @@ export default function Services({
               </div>
             </div>
           ))}
+          <form
+            className="flex flex-wrap gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void run(() => window.api.services.add('custom', customName, null, customUrl.trim())).then(() => {
+                setCustomName('')
+                setCustomUrl('')
+              })
+            }}
+          >
+            <input aria-label="Tên web app" className={`${inputClass} w-40 flex-1`} placeholder="Tên (tuỳ chọn)" value={customName} onChange={(e) => setCustomName(e.target.value)} />
+            <input aria-label="URL web app" className={`${inputClass} w-64 flex-[2]`} placeholder="https://..." value={customUrl} onChange={(e) => setCustomUrl(e.target.value)} />
+            <Button type="submit" disabled={!customUrl.trim()}>
+              Thêm web app
+            </Button>
+          </form>
         </section>
 
         <section className="space-y-3 rounded-lg bg-white p-5 ring-1 ring-slate-200">
@@ -77,7 +95,7 @@ export default function Services({
           {services.length === 0 && <p className="text-sm text-slate-400">Chưa có dịch vụ nào.</p>}
           {services.map((s, i) => (
             <div key={s.id} className="flex flex-wrap items-center gap-2 border-b border-slate-100 pb-3 last:border-0">
-              <ServiceIcon source={s.recipe} />
+              <ServiceIcon source={s.recipe} name={s.name} />
               <input
                 aria-label="Tên dịch vụ"
                 className={`${inputClass} w-40 flex-1`}

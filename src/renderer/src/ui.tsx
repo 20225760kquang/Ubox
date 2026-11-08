@@ -35,8 +35,15 @@ export function SourceDot({ source }: { source: Source }): ReactNode {
 const LOGOS = import.meta.glob<string>('./assets/logos/*.png', { eager: true, import: 'default' })
 
 /** The platform's own logo, bundled so it shows offline and before the service has loaded. */
-export function ServiceIcon({ source, size = 'size-6' }: { source: Source; size?: string }): ReactNode {
-  return <img src={LOGOS[`./assets/logos/${source}.png`]} alt="" className={`${size} shrink-0 rounded object-contain`} />
+export function ServiceIcon({ source, name, size = 'size-6' }: { source: Source; name?: string; size?: string }): ReactNode {
+  const logo = LOGOS[`./assets/logos/${source}.png`]
+  if (logo) return <img src={logo} alt="" className={`${size} shrink-0 rounded object-contain`} />
+  // Web apps added by URL have no bundled logo: first letter of their name
+  return (
+    <span aria-hidden className={`${size} flex shrink-0 items-center justify-center rounded bg-slate-500 text-xs font-semibold text-white`}>
+      {(name ?? '?').trim().charAt(0).toUpperCase()}
+    </span>
+  )
 }
 
 export function timeAgo(ts: number): string {

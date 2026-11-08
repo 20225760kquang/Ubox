@@ -1,7 +1,7 @@
 import type { WebContents } from 'electron'
 import type { Db } from './db'
 import type { Webviews } from './connectors/social'
-import { recipeOf, type Service } from './recipes'
+import { recipeOf, sameSite, serviceUrl, type Service } from './recipes'
 
 /** Our scripts run in their own JS world: the page cannot see or tamper with them, but they share its DOM. */
 const WORLD = 999
@@ -196,13 +196,15 @@ export class BrowserControl {
   async navigate(service: string, url: string): Promise<string> {
     if (!/^https:\/\//.test(url)) return 'Chỉ mở được địa chỉ https://'
     const { svc, guest } = await this.open(service)
+    if (!sameSite(url, serviceUrl(svc))) return `Không mở: agent chỉ được đi trong tên miền của "${svc.name}" (${serviceUrl(svc)}).`
     await guest.loadURL(url).catch(() => {}) // redirects reject with ERR_ABORTED but still land somewhere
     await this.settle(guest)
     return this.describe(svc, guest)
   }
 
   async back(service: string): Promise<string> {
-    const { svc, guest } = await this.open(service)
+    // Back is the way out when a click left the service's domain
+    const { svc, guest } = await this.open(service, true)
     if (!guest.navigationHistory.canGoBack()) return 'Không có trang trước.'
     guest.navigationHistory.goBack()
     await this.settle(guest)
@@ -216,7 +218,7 @@ export class BrowserControl {
   }
 
   /** Accepts the service id or its name, since models often pass whichever they saw last. */
-  private async open(service: string): Promise<{ svc: Service; guest: WebContents }> {
+  private async open(service: string, anywhere = false): Promise<{ svc: Service; guest: WebContents }> {
     const all = this.db.listServices().filter((s) => s.enabled)
     const q = service.trim().toLowerCase()
     const svc = all.find((s) => s.id === service) ?? all.find((s) => s.name.toLowerCase() === q)
@@ -226,10 +228,20 @@ export class BrowserControl {
     this.touched = true
     this.show(svc.id)
     await sleep(300)
+    if (!anywhere && this.outside(svc, guest)) throw new Error(this.outsideNote(svc, guest))
     return { svc, guest }
   }
 
+  private outside(svc: Service, guest: WebContents): boolean {
+    return /^https?:/.test(guest.getURL()) && !sameSite(guest.getURL(), serviceUrl(svc))
+  }
+
+  private outsideNote(svc: Service, guest: WebContents): string {
+    return `Trang đang ở ngoài tên miền của "${svc.name}" (${new URL(guest.getURL()).hostname}). Agent không được đọc hay thao tác ở đây; dùng browser_back để quay lại hoặc nhờ người dùng.`
+  }
+
   private async describe(svc: Service, guest: WebContents): Promise<string> {
+    if (this.outside(svc, guest)) return this.outsideNote(svc, guest)
     const s = (await guest.executeJavaScriptInIsolatedWorld(WORLD, [{ code: SNAPSHOT_JS }])) as {
       title: string
       url: string

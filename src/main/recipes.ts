@@ -5,7 +5,7 @@ export interface Recipe {
   id: Source
   name: string
   url: string
-  category: 'social' | 'email' | 'message'
+  category: 'social' | 'email' | 'message' | 'custom'
   /** Brand colour for the fallback icon before the site's favicon loads */
   color: string
 }
@@ -22,7 +22,9 @@ export const RECIPES: Recipe[] = [
   { id: 'telegram', name: 'Telegram', url: 'https://web.telegram.org/a/', category: 'message', color: '#229ed9' },
   { id: 'discord', name: 'Discord', url: 'https://discord.com/app', category: 'message', color: '#5865f2' },
   { id: 'teams', name: 'Teams', url: 'https://teams.microsoft.com/', category: 'message', color: '#5059c9' },
-  { id: 'slack', name: 'Slack', url: 'https://app.slack.com/client', category: 'message', color: '#4a154b' }
+  { id: 'slack', name: 'Slack', url: 'https://app.slack.com/client', category: 'message', color: '#4a154b' },
+  // Any https:// site the user adds; its address lives on the service
+  { id: 'custom', name: 'Web app', url: '', category: 'custom', color: '#64748b' }
 ]
 
 export const recipeOf = (id: Source): Recipe => RECIPES.find((r) => r.id === id)!
@@ -30,7 +32,8 @@ export const recipeOf = (id: Source): Recipe => RECIPES.find((r) => r.id === id)
 export const CATEGORY_LABEL: Record<Recipe['category'], string> = {
   social: 'Mạng xã hội',
   email: 'Email',
-  message: 'Nhắn tin'
+  message: 'Nhắn tin',
+  custom: 'Tuỳ chỉnh'
 }
 
 /** A user-added instance of a recipe; several instances of one recipe = several accounts. */
@@ -50,6 +53,34 @@ export interface Workspace {
   id: string
   name: string
   position: number
+}
+
+export const serviceUrl = (s: Pick<Service, 'recipe' | 'url'>): string => s.url ?? recipeOf(s.recipe).url
+
+export function isHttpsUrl(url: string): boolean {
+  try {
+    const u = new URL(url)
+    return u.protocol === 'https:' && Boolean(u.hostname)
+  } catch {
+    return false
+  }
+}
+
+/** shortcut: common two-part suffixes only, not the full public suffix list; add `psl` if a.github.io-style hosts matter. */
+function siteOf(hostname: string): string {
+  if (/^[\d.]+$/.test(hostname) || hostname.includes(':')) return hostname
+  const parts = hostname.split('.')
+  const twoPart = parts.length > 2 && parts.at(-1)!.length === 2 && /^(com|co|net|org|edu|gov|ac)$/.test(parts.at(-2)!)
+  return parts.slice(twoPart ? -3 : -2).join('.')
+}
+
+/** True when both URLs belong to the same registrable domain, e.g. mail.google.com and accounts.google.com. */
+export function sameSite(a: string, b: string): boolean {
+  try {
+    return siteOf(new URL(a).hostname) === siteOf(new URL(b).hostname)
+  } catch {
+    return false
+  }
 }
 
 export const partitionFor = (serviceId: string): string => `persist:service-${serviceId}`

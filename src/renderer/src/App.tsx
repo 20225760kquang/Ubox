@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { WebviewTag } from 'electron'
 import type { Item } from '../../main/connectors/types'
-import { recipeOf, type Service, type Workspace } from '../../main/recipes'
+import { recipeOf, serviceUrl, type Service, type Workspace } from '../../main/recipes'
 import Inbox from './views/Inbox'
 import Assistant, { describeStep } from './views/Assistant'
 import type { AgentStep } from '../../main/ai/assistant'
@@ -146,7 +146,7 @@ export default function App(): React.ReactNode {
           icon="home"
           label="Trang chủ của dịch vụ"
           disabled={!current}
-          onClick={() => current && void currentView?.loadURL(current.url ?? recipeOf(current.recipe).url)}
+          onClick={() => current && void currentView?.loadURL(serviceUrl(current))}
         />
         <form
           className="mx-3 flex max-w-xl flex-1 items-center gap-2 rounded-md bg-white/15 px-3 py-1.5 focus-within:bg-white/25"
@@ -216,7 +216,7 @@ export default function App(): React.ReactNode {
                   active ? 'bg-indigo-50 ring-2 ring-indigo-500' : 'hover:bg-slate-100'
                 }`}
               >
-                <ServiceIcon source={s.recipe} size="size-7" />
+                <ServiceIcon source={s.recipe} name={s.name} size="size-7" />
                 {badges[s.id] ? (
                   <span className="absolute -top-1 -right-1 min-w-4 rounded-full bg-red-500 px-1 text-[10px] leading-4 text-white">
                     {badges[s.id] > 99 ? '99+' : badges[s.id]}

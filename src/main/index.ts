@@ -7,7 +7,7 @@ import { Registry } from './connectors/registry'
 import { TelegramConnector } from './connectors/telegram'
 import { Webviews } from './connectors/social'
 import { SOURCES, type Source } from './connectors/types'
-import { PROVIDERS, RECIPES, type Service } from './recipes'
+import { isHttpsUrl, PROVIDERS, RECIPES, type Service } from './recipes'
 import { createLlm, listModels } from './ai/client'
 import { classifyPending } from './ai/classify'
 import { draftReply } from './ai/draft'
@@ -179,16 +179,23 @@ app.whenReady().then(async () => {
   })
 
   ipcMain.handle('services:list', () => db.listServices())
-  ipcMain.handle('services:add', (_e, recipe: Source, name: string, workspaceId?: string | null) => {
+  ipcMain.handle('services:add', (_e, recipe: Source, name: string, workspaceId?: string | null, url?: string) => {
     if (!SOURCES.includes(recipe)) throw new Error('Nền tảng không hợp lệ')
-    const svc = db.addService({ recipe, name: String(name).trim() || recipeName(recipe), workspaceId: workspaceId ?? null })
+    if (recipe === 'custom' && !isHttpsUrl(String(url))) throw new Error('URL phải là địa chỉ https:// hợp lệ')
+    const svc = db.addService({
+      recipe,
+      name: String(name).trim() || (recipe === 'custom' ? new URL(String(url)).hostname : recipeName(recipe)),
+      workspaceId: workspaceId ?? null,
+      url: recipe === 'custom' ? String(url) : null
+    })
     webviews.configure(svc)
     return svc
   })
   ipcMain.handle(
     'services:update',
     (_e, id: string, patch: Partial<Pick<Service, 'name' | 'url' | 'workspaceId' | 'enabled'>>) => {
-      if (patch.url && !/^https:\/\//.test(patch.url)) throw new Error('URL phải bắt đầu bằng https://')
+      if (patch.url && !isHttpsUrl(patch.url)) throw new Error('URL phải là địa chỉ https:// hợp lệ')
+      if ('url' in patch && !patch.url && db.getService(String(id))?.recipe === 'custom') throw new Error('Web app tuỳ chỉnh phải có URL')
       db.updateService(String(id), patch)
       const svc = db.getService(String(id))
       if (svc) webviews.configure(svc)

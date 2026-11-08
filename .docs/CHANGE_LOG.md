@@ -1,3 +1,8 @@
+## 2026-11-08 · `feat/custom-service`
+
+- Thêm web app bất kỳ bằng URL `https://`, logo chữ cái thay thế.
+- Giới hạn browser agent trong tên miền đăng ký của dịch vụ.
+
 ## 2026-11-08 · `feat/multi-account`
 
 - Sửa thuộc tính `allowpopups` của webview để popup đăng nhập mở được, không còn cảnh báo React.

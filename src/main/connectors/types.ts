@@ -11,7 +11,8 @@ export const SOURCES = [
   'telegram',
   'discord',
   'teams',
-  'slack'
+  'slack',
+  'custom'
 ] as const
 export type Source = (typeof SOURCES)[number]
 

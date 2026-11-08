@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { WebviewTag } from 'electron'
-import { partitionFor, recipeOf, type Service } from '../../../main/recipes'
+import { partitionFor, serviceUrl, type Service } from '../../../main/recipes'
 
 /** Parses the unread count sites put in the tab title, e.g. "(3) Facebook". */
 export function badgeFromTitle(title: string): number {
@@ -40,7 +40,7 @@ export default function SocialView({
     <div className={`absolute inset-0 flex-col ${visible ? 'flex' : 'hidden'}`}>
       <webview
         ref={ref}
-        src={service.url ?? recipeOf(service.recipe).url}
+        src={serviceUrl(service)}
         partition={partitionFor(service.id)}
         allowpopups={"true" as unknown as boolean}
         className="flex-1"
