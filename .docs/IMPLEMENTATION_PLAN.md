@@ -1,4 +1,6 @@
-# IMPLEMENTATION PLAN — Ubox (nhánh `dev`)
+# IMPLEMENTATION PLAN — Ubox Desktop App
+
+Cập nhật ngày : 8/11/2026
 
 Kế hoạch sau phản hồi của giảng viên hướng dẫn cho bản MVP. Bối cảnh chung xem [OVERVIEW.md](OVERVIEW.md),
 tài liệu giai đoạn MVP nằm trong [archive/](archive/), nhật ký triển khai ghi ở [CHANGE_LOG.md](CHANGE_LOG.md).
@@ -12,7 +14,8 @@ tài liệu giai đoạn MVP nằm trong [archive/](archive/), nhật ký triể
 **Case study:** người dùng quan tâm một group public trên Facebook và muốn theo dõi các bài về một chủ đề. Mỗi ngày agent
 đọc group n lần và báo cáo. Với bài viết người dùng chỉ định, agent theo dõi cách các thành viên react và comment.
 
-**Thứ tự ưu tiên:** monitor là nghiệp vụ chính, làm trước. Memory giúp báo cáo sát nhu cầu hơn, làm sau và giữ phạm vi nhỏ.
+**Thứ tự ưu tiên:** hoàn thiện tính năng gom web app trước (quyết định 2026-11-08), rồi mới bổ sung tính năng AI. Trong nhóm AI,
+monitor là nghiệp vụ chính nên làm trước; memory giúp báo cáo sát nhu cầu hơn, làm sau và giữ phạm vi nhỏ.
 
 ## 2. Nhiều tài khoản
 
@@ -21,10 +24,10 @@ chọn đúng dịch vụ với 2 trang Wikipedia, **chưa kiểm thử với 2 
 
 Việc cần làm:
 
-- [ ] Sửa cảnh báo `allowpopups` trong `SocialView.tsx` (đổi thành `allowpopups="true"`); kiểm tra popup đăng nhập mở được.
+- [x] Sửa cảnh báo `allowpopups` trong `SocialView.tsx` (đổi thành `allowpopups="true"`); kiểm tra popup đăng nhập mở được.
 - [ ] Đăng nhập 2 tài khoản Facebook hoặc Gmail thật, đặt tên phân biệt (vd. "FB cá nhân", "FB CLB").
 - [ ] Kiểm tra: phiên không lẫn nhau, thông báo đúng tài khoản, agent chọn đúng tài khoản theo tên.
-- [ ] Chuẩn bị kịch bản demo cho giảng viên.
+- [x] Chuẩn bị kịch bản demo cho giảng viên.
 
 ## 3. Monitor tự động
 
@@ -94,17 +97,33 @@ observed_comments(post_key, comment_key, author, text, first_seen)
 
 ## 5. Thứ tự triển khai
 
-Kế hoạch lập ngày 2026-11-08. Điền ngày bắt đầu và hoàn thành khi thực hiện; hạn chót chưa chốt.
+Kế hoạch lập ngày 2026-11-08. Mỗi việc làm trên branch riêng tách từ `dev`. Điền ngày bắt đầu và hoàn thành khi thực hiện, thêm link
+tới `implement/<branch>.md` khi tạo branch; hạn chót chưa chốt.
 
-| # | Việc | Nhánh | Lên kế hoạch | Bắt đầu | Hoàn thành | Điều kiện hoàn thành |
-|---|---|---|---|---|---|---|
-| 1 | Demo nhiều tài khoản (mục 2) | `dev` | 2026-11-08 | Chưa | Chưa | 2 tài khoản thật chạy song song, không lẫn phiên |
-| 2 | Làm thử cửa sổ ẩn + trích xuất group | `dev` | 2026-11-08 | Chưa | Chưa | Đọc đúng các bài mới nhất của một group thật mà không chuyển màn hình |
-| 3 | Watch, lịch, so sánh, báo cáo; tray | `dev` | 2026-11-08 | Chưa | Chưa | Chạy theo lịch, lần 2 chỉ báo bài mới, có thông báo |
-| 4 | Watch `post` và `notifications` | `dev` | 2026-11-08 | Chưa | Chưa | Báo đúng số reaction/comment tăng thêm và tóm tắt comment mới |
-| 5 | Memory và phản hồi | `dev` | 2026-11-08 | Chưa | Chưa | Có số liệu độ chính xác trước/sau |
+| # | Giai đoạn | Việc | Nhánh | Lên kế hoạch | Bắt đầu | Hoàn thành | Điều kiện hoàn thành |
+|---|---|---|---|---|---|---|---|
+| 1 | Web app: ưu tiên cao | Demo nhiều tài khoản (mục 2) | [`feat/multi-account`](implement/feat-multi-account.md) | 2026-11-08 | 2026-11-08 | Đã merge, chờ kiểm thử 2 tài khoản thật | 2 tài khoản thật chạy song song, không lẫn phiên |
+| 2 | Web app: ưu tiên cao | Thêm web app bất kỳ bằng URL; giới hạn agent trong tên miền của dịch vụ | [`feat/custom-service`](implement/feat-custom-service.md) | 2026-11-08 | 2026-11-08 | 2026-11-08 | Thêm được URL `https://` tuỳ ý, có logo thay thế; agent không điều hướng ra ngoài tên miền |
+| 3 | Web app: ưu tiên cao | Khay hệ thống, chạy nền, tự khởi động, một tiến trình | [`feat/background-app`](implement/feat-background-app.md) | 2026-11-08 | 2026-11-08 | 2026-11-08 | Đóng cửa sổ app vẫn chạy; mở lần hai chỉ hiện cửa sổ cũ |
+| 4 | Web app: ưu tiên cao | Tắt thông báo và âm thanh theo dịch vụ và toàn app | [`feat/notification-controls`](implement/feat-notification-controls.md) | 2026-11-08 | 2026-11-08 | 2026-11-08 | Dịch vụ bị tắt không phát thông báo hay âm thanh |
+| 5 | Web app: ưu tiên cao | Ngủ đông dịch vụ | [`feat/service-hibernation`](implement/feat-service-hibernation.md) | 2026-11-08 | 2026-11-08 | 2026-11-08 | RAM giảm khi ngủ đông, mở lại không mất đăng nhập, agent đánh thức được dịch vụ |
+| 6 | Web app: ưu tiên cao | Phím tắt, menu chuột phải, tìm trong trang, thu phóng | [`feat/app-controls`](implement/feat-app-controls.md) | 2026-11-08 | 2026-11-08 | 2026-11-08 | Các thao tác hoạt động trên mọi webview |
+| 7 | Web app: ưu tiên cao | Quản lý tải xuống, chọn thư mục lưu | [`feat/download-manager`](implement/feat-download-manager.md) | 2026-11-08 | 2026-11-08 | 2026-11-08 | Tải file từ dịch vụ, xem được tiến độ và vị trí lưu |
+| 8 | Web app: ưu tiên cao | Màn hình lỗi và tải lại khi dịch vụ crash | [`feat/service-recovery`](implement/feat-service-recovery.md) | 2026-11-08 | 2026-11-08 | 2026-11-08 | Webview crash hiện lỗi và tải lại được |
+| 9 | Web app: trung bình | Chế độ tối, icon tuỳ chỉnh, kéo thả, quick switcher | [`feat/appearance`](implement/feat-appearance.md) | 2026-11-08 | 2026-11-08 | 2026-11-08 | Các tính năng hoạt động và được lưu qua lần mở sau |
+| 10 | Web app: trung bình | Khoá app bằng mật khẩu | [`feat/app-lock`](implement/feat-app-lock.md) | 2026-11-08 | 2026-11-08 | 2026-11-08 | App khoá giao diện và webview đến khi nhập đúng mật khẩu |
+| 11 | Web app: trung bình | Kiểm tra chính tả, proxy và user agent theo dịch vụ | [`feat/service-options`](implement/feat-service-options.md) | 2026-11-08 | 2026-11-08 | 2026-11-08 | Cấu hình của dịch vụ này không ảnh hưởng dịch vụ khác |
+| 12 | AI | Làm thử cửa sổ ẩn + trích xuất group | `feat/background-reader` | 2026-11-08 | Chưa | Chưa | Đọc đúng các bài mới nhất của một group thật mà không chuyển màn hình |
+| 13 | AI | Watch, lịch, so sánh, báo cáo; theo dõi `post` và `notifications` | `feat/monitor` | 2026-11-08 | Chưa | Chưa | Chạy theo lịch, lần 2 chỉ báo bài mới; báo đúng reaction/comment tăng thêm |
+| 14 | AI | Memory và phản hồi | `feat/agent-memory` | 2026-11-08 | Chưa | Chưa | Có số liệu độ chính xác trước/sau |
+| 15 | AI | Guardrail nhiều lớp, duyệt hành động trên trình duyệt | `feat/guardrail` | 2026-11-08 | Chưa | Chưa | Hành động ghi của agent phải được duyệt; có audit log |
+| 16 | AI | Thêm nhà cung cấp LLM bất kỳ bằng base URL và API key (chuẩn OpenAI-compatible) | `feat/custom-llm-provider` | 2026-11-08 | Chưa | Chưa | Thêm được nhà cung cấp mới, chat và tool calling chạy được; key lưu mã hoá và chỉ gửi tới URL của nhà cung cấp đó; URL phải là `https://`, trừ localhost |
+| 17 | Web app: ưu tiên thấp | Lịch không làm phiền | `feat/scheduled-dnd` | 2026-11-08 | Chưa | Chưa | Thông báo tắt đúng khung giờ |
+| 18 | Web app: ưu tiên thấp | Chia đôi màn hình, nhiều tab, command palette, chế độ tập trung | `feat/workspace-layout` | 2026-11-08 | Chưa | Chưa | Các chế độ hoạt động và thoát được về bố cục thường |
+| 19 | Web app: ưu tiên thấp | Tiêm CSS/JS, extension, dịch trang | `feat/service-customization` | 2026-11-08 | Chưa | Chưa | Tuỳ biến chỉ áp dụng cho dịch vụ được chọn |
+| 20 | Web app: ưu tiên thấp | Đồng bộ và nhập cấu hình, công việc (todo) | `feat/config-sync` | 2026-11-08 | Chưa | Chưa | Khôi phục được cấu hình trên máy khác, không chứa khoá bí mật |
 
-Bước 2 là rủi ro lớn nhất, kết quả có thể làm thay đổi thiết kế các bước sau.
+Bước 12 là rủi ro lớn nhất của nhóm AI, kết quả có thể làm thay đổi thiết kế các bước sau.
 
 **Kiểm thử:** unit test cho so sánh thay đổi, tính lịch chạy và chạy bù, `post_key`; lưu HTML mẫu của group làm fixture cho
 script trích xuất; E2E trên group thật bằng tài khoản phụ.
@@ -113,8 +132,8 @@ script trích xuất; E2E trên group thật bằng tài khoản phụ.
 
 | Rủi ro | Giảm thiểu |
 |---|---|
-| DOM Facebook bị làm rối, danh sách ảo hoá, comment mặc định lọc "phù hợp nhất" | Làm thử sớm (bước 2); chuyển bộ lọc sang tất cả comment; báo lỗi rõ khi không trích xuất được |
-| Cửa sổ ẩn có thể không render đủ hoặc bị giảm tốc | Kiểm chứng ở bước 2; tắt `backgroundThrottling` |
+| DOM Facebook bị làm rối, danh sách ảo hoá, comment mặc định lọc "phù hợp nhất" | Làm thử trước trong nhóm AI (bước 12); chuyển bộ lọc sang tất cả comment; báo lỗi rõ khi không trích xuất được |
+| Cửa sổ ẩn có thể không render đủ hoặc bị giảm tốc | Kiểm chứng ở bước 12; tắt `backgroundThrottling` |
 | Tự động đọc có thể vi phạm điều khoản, tài khoản bị hạn chế | Tần suất thấp, giãn ngẫu nhiên, demo bằng tài khoản phụ |
 | Phiên hết hạn hoặc gặp captcha | Dừng watch, báo người dùng đăng nhập lại; không tự vượt |
 | Máy tắt hoặc app không chạy | Chạy bù khi mở lại và nêu rõ khoảng thời gian đã lỡ |

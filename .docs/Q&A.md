@@ -2,6 +2,103 @@
 
 Mục mới thêm lên đầu. Tổng quan dự án xem [OVERVIEW.md](OVERVIEW.md), kế hoạch kỹ thuật xem [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
 
+## Có tài liệu học Electron bằng tiếng Việt không? (2026-11-08)
+
+Rất ít: tìm kiếm không thấy khoá học dạy hoàn toàn bằng tiếng Việt hay chuỗi bài về IPC và bảo mật. Có bài nhập môn
+[Xây dựng Desktop app đơn giản với thư viện Electron](https://viblo.asia/p/xay-dung-desktop-app-don-gian-voi-thu-vien-electron-naQZRAwGKvx) trên Viblo.
+Phần chuyên sâu nên đọc tài liệu chính thức tiếng Anh, có thể dùng công cụ dịch.
+
+## Cần nắm kiến thức Desktop App nào và nên học khoá gì? (2026-11-08)
+
+| Mức | Đơn vị kiến thức | Áp dụng trong Ubox |
+|---|---|---|
+| Bắt buộc | Mô hình tiến trình Electron: main, renderer, preload, utility | `src/main`, `src/renderer`, `src/preload` |
+| Bắt buộc | IPC: `invoke`/`handle`, sự kiện, kiểm tra người gửi và dữ liệu | Các handler trong `src/main/index.ts` |
+| Bắt buộc | Bảo mật: context isolation, sandbox, CSP, chặn điều hướng và popup | `Webviews.guard`, CSP trong `index.html` |
+| Bắt buộc | Nhúng web: `<webview>`, `WebContentsView`, partition, session, cookie | `SocialView.tsx`, `connectors/social.ts` |
+| Bắt buộc | Vòng đời app: cửa sổ, khay, một tiến trình, tự khởi động | `feat/background-app` |
+| Bắt buộc | Tích hợp hệ điều hành: thông báo, menu, phím tắt, tải xuống | Bước 4, 6, 7 của plan |
+| Bắt buộc | Lưu trữ cục bộ: SQLite, migration, `safeStorage` cho khoá bí mật | `src/main/db.ts`, `settings.ts` |
+| Nên biết | Hiệu năng: bộ nhớ từng tiến trình, ngủ đông, throttling | `feat/service-hibernation` |
+| Nên biết | Điều khiển trang: `webContents`, isolated world, input event, CDP | `src/main/browser.ts` |
+| Nên biết | Đóng gói và phát hành: electron-builder, ký mã, auto-update, native module | `electron-builder.yml`, CI |
+| Nên biết | Kiểm thử: unit, E2E Electron | `tests/` |
+| Biết sau | Crash report, log, đa nền tảng | Khi chuẩn bị phát hành |
+
+Lộ trình học: tài liệu Electron về process model và security, một khoá ngắn để nắm toàn cảnh, rồi đọc Ferdium theo từng tính năng sắp làm.
+
+- [Electron: Process Model](https://www.electronjs.org/docs/latest/tutorial/process-model)
+- [Electron: Security](https://www.electronjs.org/docs/latest/tutorial/security)
+- [Electron: Context Isolation](https://www.electronjs.org/docs/latest/tutorial/context-isolation)
+- [freeCodeCamp: Electron với React và TypeScript](https://www.freecodecamp.org/news/create-desktop-apps-with-electron-react-and-typescript/)
+- [Frontend Masters: Electron v3](https://frontendmasters.com/courses/electron-v3/)
+
+## So với Ferdium và Rambox, phần gom web app của Ubox còn thiếu gì? (2026-11-08)
+
+Đối chiếu Ferdium `764f82f8` (mã nguồn), Rambox 3.1.2 (chuỗi giao diện trong bản cài, có thể gồm tính năng trả phí) và code nhánh `dev`.
+Ký hiệu: ✅ có, ⚠️ một phần, ❌ chưa có, ? chưa xác minh.
+
+| Ưu tiên | Tính năng | Ferdium | Rambox | Ubox |
+|---|---|---|---|---|
+| Đã đủ | Sidebar logo, badge, thanh điều hướng | ✅ | ✅ | ✅ |
+| Đã đủ | Nhiều tài khoản, phiên riêng | ✅ | ✅ | ✅ |
+| Đã đủ | Workspace | ✅ | ✅ | ✅ |
+| Đã đủ | Bật/tắt dịch vụ | ✅ | ? | ✅ |
+| Cao | Thêm web app tuỳ chỉnh bằng URL | ✅ | ✅ | ⚠️ chỉ đổi URL của 12 nền tảng |
+| Cao | Khay hệ thống, chạy nền khi đóng cửa sổ | ✅ | ✅ | ❌ |
+| Cao | Tắt thông báo/âm thanh theo dịch vụ và toàn app | ✅ | ✅ | ❌ |
+| Cao | Ngủ đông dịch vụ để tiết kiệm RAM | ✅ | ✅ | ❌ mọi dịch vụ đang bật đều chạy |
+| Cao | Phím tắt chuyển dịch vụ, workspace | ✅ | ✅ | ❌ |
+| Cao | Menu chuột phải (sao chép, mở link, lưu ảnh) | ✅ | ? | ❌ |
+| Cao | Tìm trong trang, thu phóng | ✅ | ✅ | ❌ |
+| Cao | Quản lý tải xuống, chọn thư mục | ✅ | ✅ | ❌ |
+| Cao | Màn hình lỗi và tải lại khi dịch vụ crash | ✅ | ? | ❌ |
+| Cao | Tự khởi động, chỉ cho một tiến trình app | ✅ | ⚠️ tự khởi động có, còn lại ? | ❌ |
+| Trung bình | Chế độ tối giao diện và trang web | ✅ | ✅ | ❌ |
+| Trung bình | Khoá app bằng mật khẩu | ✅ | ✅ | ❌ |
+| Trung bình | Kiểm tra chính tả | ✅ | ✅ | ❌ |
+| Trung bình | Proxy theo dịch vụ | ✅ | ✅ | ⚠️ chỉ proxy chung cho AI và Telegram |
+| Trung bình | User agent theo dịch vụ | ✅ | ✅ | ⚠️ cố định, có xử lý riêng Google |
+| Trung bình | Quick switcher | ✅ | ✅ | ❌ |
+| Trung bình | Icon tuỳ chỉnh | ✅ | ? | ❌ |
+| Trung bình | Kéo thả sắp xếp | ✅ | ? | ⚠️ nút lên/xuống trong màn hình Dịch vụ |
+| Thấp | Lịch không làm phiền | ✅ | ? | ❌ |
+| Thấp | Chia đôi màn hình | ✅ | ✅ | ❌ |
+| Thấp | Tiêm CSS/JS theo dịch vụ | ✅ | ✅ | ❌ |
+| Thấp | Dịch trang | ✅ | ✅ | ❌ |
+| Thấp | Đồng bộ, nhập cấu hình giữa các máy | ✅ | ✅ | ❌ |
+| Thấp | Công việc (todo) | ✅ | ? | ❌ |
+| Thấp | Nhiều tab trong một dịch vụ, tab tạm | ? | ✅ | ❌ |
+| Thấp | Extension, chế độ tập trung, command palette | ? | ✅ | ❌ |
+
+## Self-improvement của Hermes Agent nên áp dụng vào Ubox thế nào? (2026-11-08)
+
+Đọc từ commit `48c7a09fd8` của `reference-repo/hermes-agent`. **Nên giữ vòng học của Hermes nhưng đổi nguồn học, thời điểm kích hoạt và cách ghi.**
+Câu trả lời này thay cho ý "hoãn tự tạo skill" ở mục bên dưới: skill được làm dưới dạng playbook của từng watch.
+
+Cách Hermes làm:
+
+1. Sau lượt chat, cứ 10 lượt người dùng (memory) hoặc 10 vòng gọi tool (skill) thì sinh một agent nền phát lại hội thoại và hỏi có gì đáng lưu
+   (`agent/background_review.py`, `agent/turn_context.py`, `agent/turn_finalizer.py`).
+2. Agent nền chỉ được gọi tool memory, skill và đọc file (`_review_tool_whitelist`).
+3. Memory gồm `MEMORY.md` (2.200 ký tự) và `USER.md` (1.375 ký tự), đưa vào prompt dạng ảnh chụp cố định đầu phiên (`tools/memory_tool.py`).
+4. Skill là quy trình theo từng loại việc, được ưu tiên vá skill có sẵn và phải đọc trước khi ghi (`tools/skill_manager_tool.py`).
+5. Curator lưu trữ skill lâu không dùng (`agent/curator.py`).
+
+| Cơ chế Hermes | Ubox | Quyết định |
+|---|---|---|
+| Hai kho memory, giới hạn độ dài, ảnh chụp cố định | Bảng `memory_entries`: hồ sơ người dùng và ghi chú theo watch | Làm theo |
+| Skill | Playbook từng watch: tiêu chí đúng chủ đề, cách trình bày báo cáo | Làm theo, đổi đơn vị |
+| Quy tắc chỉ lưu điều có căn cứ, danh sách không lưu | Đưa vào prompt review | Làm theo |
+| Danh sách tool cho agent nền | Review chỉ được đề xuất thay đổi memory | Làm theo |
+| Kích hoạt theo số lượt chat | Kích hoạt khi đủ N phản hồi 👍/👎 hoặc người dùng sửa báo cáo | Đổi |
+| Agent nền phát lại toàn bộ hội thoại, gồm kết quả tool | Chỉ đưa phản hồi và lời người dùng; không đưa nội dung trang | Đổi |
+| `write_approval` mặc định tắt | Mặc định bật: thay đổi vào hàng chờ cho người dùng duyệt | Đổi |
+| Cron `no_agent`, `wakeAgent: false` | Không có bài mới thì không gọi LLM | Làm theo |
+| Tối ưu prompt cache, huỷ fork, Curator, plugin memory | Không cần ở quy mô đồ án | Bỏ |
+
+Lý do đổi nguồn học: prompt review của Hermes cho phép lưu điều có căn cứ từ tool result, còn bộ quét chỉ là mẫu regex. Với Ubox, tool result là bài đăng của người lạ.
+
 ## Sau phản hồi của giảng viên, nên triển khai thế nào? (2026-11-08)
 
 Làm monitor trước, memory sau và giữ memory nhỏ. Yêu cầu của thầy là đọc định kỳ, so sánh và báo lại; memory giúp báo đúng hơn
