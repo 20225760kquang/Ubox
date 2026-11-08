@@ -1,3 +1,7 @@
+## 2026-11-08 · `feat/app-controls`
+
+- Phím tắt, menu chuột phải, tìm trong trang, thu phóng.
+
 ## 2026-11-08 · `feat/service-hibernation`
 
 - Ngủ đông dịch vụ thủ công và tự động; agent tự đánh thức dịch vụ đang ngủ.

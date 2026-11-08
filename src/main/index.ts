@@ -16,6 +16,7 @@ import { PendingStore } from './ai/pending'
 import { startReminders } from './reminders'
 import { BrowserControl } from './browser'
 import { HIDDEN_ARG, setAutoStart } from './autostart'
+import { setAppMenu } from './menu'
 import trayIcon from '../../build/icon.png?asset'
 
 const here = import.meta.dirname
@@ -262,6 +263,7 @@ app.whenReady().then(async () => {
   closeToTray = () => settings.get().closeToTray
   win = createWindow(webviews)
   createTray()
+  setAppMenu((name) => send('command', name))
   void telegram.start()
   classifySoon(3000)
   startReminders(db, settings, (item) => {

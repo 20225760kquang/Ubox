@@ -9,6 +9,7 @@ import Accounts from './views/Accounts'
 import Settings from './views/Settings'
 import Services from './views/Services'
 import SocialView from './views/SocialView'
+import FindBar from './views/FindBar'
 import { Icon, ServiceIcon } from './ui'
 import uboxLogo from './assets/ubox.svg'
 
@@ -77,6 +78,7 @@ export default function App(): React.ReactNode {
   const [sleeping, setSleeping] = useState<ReadonlySet<string>>(new Set())
   const lastUsed = useRef(new Map<string, number>())
   const startedAt = useRef(Date.now())
+  const [finding, setFinding] = useState(false)
   const webviews = useRef(new Map<string, WebviewTag>())
 
   const reloadServices = useCallback(async () => {
@@ -174,6 +176,29 @@ export default function App(): React.ReactNode {
   const totalUnread = Object.values(counts).reduce((a, b) => a + b, 0)
   const current = view.startsWith('service:') ? services.find((s) => `service:${s.id}` === view) : undefined
   const currentView = current ? webviews.current.get(current.id) : undefined
+
+  const runCommand = (name: string): void => {
+    if (name === 'next' || name === 'prev') {
+      if (!shown.length) return
+      const at = shown.findIndex((s) => s.id === current?.id)
+      const by = name === 'next' ? 1 : at < 0 ? 0 : -1
+      return openService(shown[(at + by + shown.length) % shown.length].id)
+    }
+    if (name.startsWith('service:')) {
+      const target = shown[Number(name.slice('service:'.length)) - 1]
+      return target && openService(target.id)
+    }
+    if (!currentView) return
+    if (name === 'find') setFinding(true)
+    if (name === 'reload') currentView.reload()
+    if (name === 'zoomIn') currentView.setZoomLevel(currentView.getZoomLevel() + 0.5)
+    if (name === 'zoomOut') currentView.setZoomLevel(currentView.getZoomLevel() - 0.5)
+    if (name === 'zoomReset') currentView.setZoomLevel(0)
+  }
+  const commandRef = useRef(runCommand)
+  commandRef.current = runCommand
+  useEffect(() => window.api.onCommand((name) => commandRef.current(name)), [])
+  useEffect(() => setFinding(false), [view])
 
   return (
     <div className="flex h-full flex-col">
@@ -315,6 +340,7 @@ export default function App(): React.ReactNode {
                 onRef={(el) => (el ? webviews.current.set(s.id, el) : webviews.current.delete(s.id))}
               />
             ))}
+            {finding && currentView && <FindBar view={currentView} onClose={() => setFinding(false)} />}
             {agentStep && view.startsWith('service:') && (
               <div className="absolute inset-x-0 bottom-4 z-10 mx-auto flex w-fit max-w-[90%] items-center gap-3 rounded-full bg-indigo-600 px-4 py-2 text-sm text-white shadow-lg">
                 <span className="truncate">🤖 Agent: {describeStep(agentStep)}</span>

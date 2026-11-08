@@ -4,6 +4,7 @@ import type { Registry } from './registry'
 import { makeItemId, type NewItem } from './types'
 import { partitionFor, type Service } from '../recipes'
 import type { AppSettings } from '../settings'
+import { attachContextMenu } from '../menu'
 
 export interface SocialNotification {
   title: string
@@ -125,6 +126,7 @@ export class Webviews {
         this.guests.set(svc.id, guest)
         guest.setAudioMuted(this.policy(svc).silent)
       }
+      attachContextMenu(guest)
       // Google refuses sign-in from "insecure" embedded browsers but accepts a Chrome UA without a version
       // (Ferdium's approach). Switch only after did-navigate: changing the UA mid-redirect cancels the navigation.
       const chromeless = this.ua.replace(/Chrome\/[\d.]+/, 'Chrome')

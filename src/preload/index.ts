@@ -82,6 +82,7 @@ const api = {
     rename: (id: string, name: string) => invoke<void>('workspaces:rename', id, name),
     remove: (id: string) => invoke<void>('workspaces:remove', id)
   },
+  onCommand: (cb: (name: string) => void) => on('command', cb),
   onNavigate: (cb: (target: { view: string; itemId?: string }) => void) => on('navigate', cb)
 }
 
