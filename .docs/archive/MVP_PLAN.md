@@ -1,7 +1,7 @@
 # MVP_PLAN — Báo cáo đợt 1
 
 Nhánh: `mvp` · Cập nhật: 2026-10-29
-Bối cảnh chung: [OVERVIEW.md](OVERVIEW.md) · Tiến độ: [MVP_CHANGE_LOG.md](MVP_CHANGE_LOG.md)
+Bối cảnh chung: [OVERVIEW.md](../OVERVIEW.md) · Tiến độ: [MVP_CHANGE_LOG.md](MVP_CHANGE_LOG.md)
 
 ## 1. Mục tiêu
 

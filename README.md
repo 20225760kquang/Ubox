@@ -5,7 +5,7 @@
 
 Ứng dụng desktop gom 12 nền tảng mạng xã hội, email và nhắn tin vào một giao diện (kiểu Ferdium/Rambox),
 kèm trợ lý AI: phân loại mức ưu tiên, nhắc tin chưa trả lời, soạn nháp, tìm kiếm và trả lời theo yêu cầu.
-Tài liệu thiết kế: [`.docs/OVERVIEW.md`](.docs/OVERVIEW.md), [`.docs/MVP_PLAN.md`](.docs/MVP_PLAN.md).
+Tài liệu thiết kế: [`.docs/OVERVIEW.md`](.docs/OVERVIEW.md), [`.docs/IMPLEMENTATION_PLAN.md`](.docs/IMPLEMENTATION_PLAN.md).
 
 | Nền tảng | Cách kết nối | Đọc | Ghi |
 |---|---|---|---|

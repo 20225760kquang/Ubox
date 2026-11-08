@@ -1,0 +1,127 @@
+# IMPLEMENTATION PLAN — Ubox (nhánh `dev`)
+
+Kế hoạch sau phản hồi của giảng viên hướng dẫn cho bản MVP. Bối cảnh chung xem [OVERVIEW.md](OVERVIEW.md),
+tài liệu giai đoạn MVP nằm trong [archive/](archive/), nhật ký triển khai ghi ở [CHANGE_LOG.md](CHANGE_LOG.md).
+
+## 1. Phản hồi của giảng viên
+
+1. Truy cập **nhiều hơn một tài khoản** trên cùng một ứng dụng.
+2. AI hiện chỉ hoạt động khi người dùng chat. Nghiệp vụ chính mong muốn: agent **tự động đọc** thông báo và nội dung
+   trên các nền tảng người dùng quan tâm, rồi **nhắc nhở và báo lại**.
+
+**Case study:** người dùng quan tâm một group public trên Facebook và muốn theo dõi các bài về một chủ đề. Mỗi ngày agent
+đọc group n lần và báo cáo. Với bài viết người dùng chỉ định, agent theo dõi cách các thành viên react và comment.
+
+**Thứ tự ưu tiên:** monitor là nghiệp vụ chính, làm trước. Memory giúp báo cáo sát nhu cầu hơn, làm sau và giữ phạm vi nhỏ.
+
+## 2. Nhiều tài khoản
+
+Code đã có: mỗi dịch vụ dùng một phiên riêng (`persist:service-<id>`), thông báo tách theo service id. Mới kiểm thử agent
+chọn đúng dịch vụ với 2 trang Wikipedia, **chưa kiểm thử với 2 tài khoản thật**.
+
+Việc cần làm:
+
+- [ ] Sửa cảnh báo `allowpopups` trong `SocialView.tsx` (đổi thành `allowpopups="true"`); kiểm tra popup đăng nhập mở được.
+- [ ] Đăng nhập 2 tài khoản Facebook hoặc Gmail thật, đặt tên phân biệt (vd. "FB cá nhân", "FB CLB").
+- [ ] Kiểm tra: phiên không lẫn nhau, thông báo đúng tài khoản, agent chọn đúng tài khoản theo tên.
+- [ ] Chuẩn bị kịch bản demo cho giảng viên.
+
+## 3. Monitor tự động
+
+### 3.1. Vì sao không dùng lại vòng lặp chat
+
+- `BrowserControl.open` luôn chuyển màn hình sang dịch vụ đang thao tác, sẽ làm gián đoạn người dùng khi chạy nền.
+- Đọc Facebook bằng agent mất 33–260 giây mỗi lần và từng chệch hướng (gõ nhầm trên Messenger).
+- Nội dung group public do người lạ viết (rủi ro prompt injection), nên luồng đọc nền **không được có công cụ gửi hay đăng**.
+
+### 3.2. Pipeline
+
+```
+Lịch n lần/ngày → cửa sổ ẩn dùng chung phiên đăng nhập → script trích xuất cố định
+→ so với SQLite → LLM lọc theo chủ đề và tóm tắt phần MỚI → báo cáo + thông báo
+```
+
+LLM chỉ tham gia ở bước cuối, chỉ nhận văn bản đã trích xuất và không có tool.
+
+### 3.3. Thành phần
+
+| Thành phần | Cách làm | Tận dụng |
+|---|---|---|
+| Lịch chạy | Timer kiểm tra mỗi phút, chạy bù lần lỡ khi mở lại app, giãn ngẫu nhiên vài phút | Mẫu của `reminders.ts` |
+| Đọc nền | `BrowserWindow` ẩn cùng partition với dịch vụ, tải URL của watch rồi đóng | `partitionFor` |
+| Chạy khi đóng cửa sổ | Thêm tray; đóng cửa sổ thì ẩn app thay vì thoát (`window-all-closed` hiện gọi `app.quit`) | |
+| Trích xuất | Script theo loại watch: cuộn, mở "Xem thêm", lấy bài/comment; không gõ và không bấm nút tương tác | `READER` trong `browser.ts` |
+| Báo cáo | Ghi thành item `kind='report'` (mở rộng `Item.kind`) | Inbox, FTS5, Notification |
+| Tạo watch | Tool chat `create_watch`, `list_watches`, `remove_watch`; nút "Theo dõi bài này" trên báo cáo | `tools.ts` |
+| Quản lý | Màn hình danh sách watch: bật/tắt, sửa chủ đề và lịch, xem lần chạy gần nhất và lỗi | |
+
+Ba loại watch:
+
+- `notifications`: đọc trang thông báo của dịch vụ, bổ sung cho việc chỉ bắt thông báo do trang tự phát.
+- `group`: đọc bài mới theo thứ tự thời gian, lọc theo chủ đề.
+- `post`: đọc reaction và toàn bộ comment của một bài, báo phần thay đổi.
+
+### 3.4. Dữ liệu
+
+```sql
+watches(id, service_id, kind, url, topic, times_per_day, enabled, last_run_at, last_error)
+observed_posts(watch_id, post_key, author, text, url, reactions, comments, first_seen, last_seen)
+observed_comments(post_key, comment_key, author, text, first_seen)
+```
+
+`post_key` lấy từ permalink, nếu không có thì băm tác giả + nội dung. Xoá service thì xoá watch và dữ liệu liên quan.
+
+### 3.5. Luồng case study
+
+1. Người dùng chat: "Theo dõi group X, chủ đề học bổng, 3 lần/ngày".
+2. Mỗi lần chạy, app đọc bài mới; chỉ bài đúng chủ đề mới vào báo cáo.
+3. Người dùng bấm "Theo dõi bài này", hệ thống tạo watch loại `post`.
+4. Các lần sau báo phần thay đổi, vd. "+12 reaction, +5 comment, đa số hỏi về hạn nộp, 1 comment phản đối".
+
+## 4. Memory (lấy ý tưởng từ Hermes Agent, thu hẹp)
+
+| Hermes Agent | Ubox | Quyết định |
+|---|---|---|
+| Hồ sơ người dùng | Bảng ngắn về sở thích, đưa vào prompt; người dùng xem và sửa được | Làm |
+| Nhớ theo phiên (FTS5) | Thêm báo cáo và chat vào tìm kiếm FTS5 | Làm |
+| Tự cải thiện | 👍/👎 trên báo cáo; LLM định kỳ gộp thành tiêu chí của từng watch | Làm, điểm nhấn của đồ án |
+| Tự tạo skill | Agent tự viết quy trình | Hoãn |
+
+**Quy tắc bắt buộc:** memory chỉ được ghi từ lời người dùng và phản hồi của họ, không bao giờ từ nội dung trang, để một bài
+đăng độc hại không thể cài chỉ dẫn lâu dài. Tiêu chí do LLM gộp phải hiển thị và sửa được.
+
+**Đánh giá:** so độ chính xác của bộ lọc chủ đề trước và sau khi có phản hồi, trên cùng một tập bài đã gán nhãn.
+
+## 5. Thứ tự triển khai
+
+Kế hoạch lập ngày 2026-11-08. Điền ngày bắt đầu và hoàn thành khi thực hiện; hạn chót chưa chốt.
+
+| # | Việc | Nhánh | Lên kế hoạch | Bắt đầu | Hoàn thành | Điều kiện hoàn thành |
+|---|---|---|---|---|---|---|
+| 1 | Demo nhiều tài khoản (mục 2) | `dev` | 2026-11-08 | Chưa | Chưa | 2 tài khoản thật chạy song song, không lẫn phiên |
+| 2 | Làm thử cửa sổ ẩn + trích xuất group | `dev` | 2026-11-08 | Chưa | Chưa | Đọc đúng các bài mới nhất của một group thật mà không chuyển màn hình |
+| 3 | Watch, lịch, so sánh, báo cáo; tray | `dev` | 2026-11-08 | Chưa | Chưa | Chạy theo lịch, lần 2 chỉ báo bài mới, có thông báo |
+| 4 | Watch `post` và `notifications` | `dev` | 2026-11-08 | Chưa | Chưa | Báo đúng số reaction/comment tăng thêm và tóm tắt comment mới |
+| 5 | Memory và phản hồi | `dev` | 2026-11-08 | Chưa | Chưa | Có số liệu độ chính xác trước/sau |
+
+Bước 2 là rủi ro lớn nhất, kết quả có thể làm thay đổi thiết kế các bước sau.
+
+**Kiểm thử:** unit test cho so sánh thay đổi, tính lịch chạy và chạy bù, `post_key`; lưu HTML mẫu của group làm fixture cho
+script trích xuất; E2E trên group thật bằng tài khoản phụ.
+
+## 6. Rủi ro
+
+| Rủi ro | Giảm thiểu |
+|---|---|
+| DOM Facebook bị làm rối, danh sách ảo hoá, comment mặc định lọc "phù hợp nhất" | Làm thử sớm (bước 2); chuyển bộ lọc sang tất cả comment; báo lỗi rõ khi không trích xuất được |
+| Cửa sổ ẩn có thể không render đủ hoặc bị giảm tốc | Kiểm chứng ở bước 2; tắt `backgroundThrottling` |
+| Tự động đọc có thể vi phạm điều khoản, tài khoản bị hạn chế | Tần suất thấp, giãn ngẫu nhiên, demo bằng tài khoản phụ |
+| Phiên hết hạn hoặc gặp captcha | Dừng watch, báo người dùng đăng nhập lại; không tự vượt |
+| Máy tắt hoặc app không chạy | Chạy bù khi mở lại và nêu rõ khoảng thời gian đã lỡ |
+| Comment của thành viên group là dữ liệu cá nhân | Chỉ lưu cục bộ, xoá theo watch, nêu rõ trong đồ án; chỉ gửi đoạn cần tóm tắt tới LLM và nói rõ với người dùng |
+| Prompt injection trong bài đăng | Luồng nền không có tool; memory không ghi từ nội dung trang |
+
+## 7. Tham khảo
+
+- [Hermes Agent docs](https://hermes-agent.nousresearch.com/docs)
+- [Inside Hermes Agent: How a Self-Improving AI Agent Actually Works](https://mranand.substack.com/p/inside-hermes-agent-how-a-self-improving)
