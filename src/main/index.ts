@@ -129,6 +129,7 @@ app.whenReady().then(async () => {
   const webviews = new Webviews(registry, join(here, '../preload/webview-notify.cjs'), () => settings.get(), (item, service) =>
     downloads.track(item, service)
   )
+  webviews.onCrash = (id, reason) => send('service:crashed', id, reason)
   seedServices(db)
   db.listServices().forEach((svc) => webviews.configure(svc))
   const browser = new BrowserControl(webviews, db, (id) => send('navigate', { view: `service:${id}` }))

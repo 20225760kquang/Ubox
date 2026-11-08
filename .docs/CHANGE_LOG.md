@@ -1,3 +1,7 @@
+## 2026-11-08 · `feat/service-recovery`
+
+- Màn hình lỗi và tải lại khi dịch vụ crash hoặc không tải được.
+
 ## 2026-11-08 · `feat/download-manager`
 
 - Quản lý tải xuống: tiến độ, huỷ, mở thư mục, chọn thư mục lưu.

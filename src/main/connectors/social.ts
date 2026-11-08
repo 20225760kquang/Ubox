@@ -48,6 +48,8 @@ export class Webviews {
   private bySession = new Map<Session, Service>()
   private guests = new Map<string, WebContents>()
   private ua = browserUserAgent()
+  /** Set by the app to tell the UI a service's page process died. */
+  onCrash: (serviceId: string, reason: string) => void = () => {}
 
   constructor(
     private registry: Registry,
@@ -103,7 +105,7 @@ export class Webviews {
   /** The live page of a service, for the AI agent's browser tools. */
   guest(serviceId: string): WebContents | undefined {
     const g = this.guests.get(serviceId)
-    return g && !g.isDestroyed() ? g : undefined
+    return g && !g.isDestroyed() && !g.isCrashed() ? g : undefined
   }
 
   /** Locks down every <webview> the renderer creates: fixed preload, known partitions only, no Node. */
@@ -129,6 +131,9 @@ export class Webviews {
         guest.setAudioMuted(this.policy(svc).silent)
       }
       attachContextMenu(guest)
+      guest.on('render-process-gone', (_e, details) => {
+        if (svc && details.reason !== 'clean-exit') this.onCrash(svc.id, details.reason)
+      })
       // Google refuses sign-in from "insecure" embedded browsers but accepts a Chrome UA without a version
       // (Ferdium's approach). Switch only after did-navigate: changing the UA mid-redirect cancels the navigation.
       const chromeless = this.ua.replace(/Chrome\/[\d.]+/, 'Chrome')

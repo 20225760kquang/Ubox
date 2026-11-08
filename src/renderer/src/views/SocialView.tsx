@@ -1,12 +1,16 @@
-import { useEffect, useRef } from 'react'
-import type { WebviewTag } from 'electron'
+import { useEffect, useRef, useState } from 'react'
+import type { DidFailLoadEvent, WebviewTag } from 'electron'
 import { partitionFor, serviceUrl, type Service } from '../../../main/recipes'
+import { Button } from '../ui'
 
 /** Parses the unread count sites put in the tab title, e.g. "(3) Facebook". */
 export function badgeFromTitle(title: string): number {
   const m = /^\((\d+)\+?\)/.exec(title.trim())
   return m ? Number(m[1]) : 0
 }
+
+/** Chromium's code for a navigation replaced by another one, which is not a failure. */
+const ERR_ABORTED = -3
 
 export default function SocialView({
   service,
@@ -23,22 +27,49 @@ export default function SocialView({
   const ref = useRef<HTMLWebViewElement>(null)
   const cb = useRef({ onBadge, onRef })
   cb.current = { onBadge, onRef }
+  const [failure, setFailure] = useState<string | null>(null)
+  // Changing this recreates the webview: the one reload that also works after its process crashed
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     const el = ref.current
     if (!el) return
     cb.current.onRef(el as unknown as WebviewTag)
     const onTitle = (e: Event): void => cb.current.onBadge(badgeFromTitle((e as Event & { title: string }).title))
+    const onFail = (e: Event): void => {
+      const { isMainFrame, errorCode, errorDescription } = e as DidFailLoadEvent
+      if (isMainFrame && errorCode !== ERR_ABORTED) setFailure(`Không tải được trang: ${errorDescription} (${errorCode})`)
+    }
+    const onLoaded = (): void => setFailure(null)
     el.addEventListener('page-title-updated', onTitle)
+    el.addEventListener('did-fail-load', onFail)
+    el.addEventListener('did-navigate', onLoaded)
+    const offCrash = window.api.services.onCrashed((id, reason) => id === service.id && setFailure(`Trang của dịch vụ đã dừng đột ngột (${reason}).`))
     return () => {
       el.removeEventListener('page-title-updated', onTitle)
+      el.removeEventListener('did-fail-load', onFail)
+      el.removeEventListener('did-navigate', onLoaded)
+      offCrash()
       cb.current.onRef(null)
     }
-  }, [])
+  }, [attempt, service.id])
+
+  const retry = (): void => {
+    setFailure(null)
+    setAttempt((n) => n + 1)
+  }
 
   return (
     <div className={`absolute inset-0 flex-col ${visible ? 'flex' : 'hidden'}`}>
+      {failure && (
+        <div role="alert" className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-slate-50 p-8 text-center">
+          <h2 className="text-lg font-semibold">{service.name} gặp sự cố</h2>
+          <p className="max-w-md text-sm text-slate-500">{failure}</p>
+          <Button onClick={retry}>Tải lại</Button>
+        </div>
+      )}
       <webview
+        key={attempt}
         ref={ref}
         src={serviceUrl(service)}
         partition={partitionFor(service.id)}

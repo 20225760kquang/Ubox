@@ -75,7 +75,8 @@ const api = {
     update: (id: string, patch: ServicePatch) =>
       invoke<void>('services:update', id, patch),
     remove: (id: string) => invoke<void>('services:remove', id),
-    reorder: (ids: string[]) => invoke<void>('services:reorder', ids)
+    reorder: (ids: string[]) => invoke<void>('services:reorder', ids),
+    onCrashed: (cb: (id: string, reason: string) => void) => on('service:crashed', cb)
   },
   workspaces: {
     list: () => invoke<Workspace[]>('workspaces:list'),
