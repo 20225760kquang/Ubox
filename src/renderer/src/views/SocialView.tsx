@@ -42,7 +42,7 @@ export default function SocialView({
         ref={ref}
         src={service.url ?? recipeOf(service.recipe).url}
         partition={partitionFor(service.id)}
-        allowpopups
+        allowpopups={"true" as unknown as boolean}
         className="flex-1"
       />
     </div>
