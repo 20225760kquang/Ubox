@@ -1,3 +1,8 @@
+## 2026-11-08 · `feat/app-lock`
+
+- Khoá ứng dụng bằng mật khẩu, phím tắt và tự khoá khi máy không dùng.
+- Khôi phục mật khẩu đã quên bằng mã khôi phục.
+
 ## 2026-11-08 · `feat/appearance`
 
 - Chế độ tối, icon tuỳ chỉnh, kéo thả sắp xếp dịch vụ, quick switcher (Ctrl+K).

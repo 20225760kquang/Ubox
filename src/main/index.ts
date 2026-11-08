@@ -1,6 +1,6 @@
 import './env'
 import { join } from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, safeStorage, shell, Tray } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, powerMonitor, safeStorage, shell, Tray } from 'electron'
 import { Db, type ListFilter } from './db'
 import { SettingsStore, type AppSettings, type SecretCodec } from './settings'
 import { Registry } from './connectors/registry'
@@ -18,6 +18,7 @@ import { BrowserControl } from './browser'
 import { HIDDEN_ARG, setAutoStart } from './autostart'
 import { setAppMenu } from './menu'
 import { Downloads } from './downloads'
+import { AppLock } from './lock'
 import trayIcon from '../../build/icon.png?asset'
 
 const here = import.meta.dirname
@@ -276,6 +277,29 @@ app.whenReady().then(async () => {
     const r = await dialog.showOpenDialog(win!, { properties: ['openDirectory', 'createDirectory'] })
     return r.canceled ? null : r.filePaths[0]
   })
+
+  const lock = new AppLock(db)
+  const lockNow = (): void => {
+    lock.lock()
+    send('lock:changed', lock.locked)
+  }
+  ipcMain.handle('lock:status', () => ({ enabled: lock.enabled, locked: lock.locked }))
+  ipcMain.handle('lock:now', lockNow)
+  ipcMain.handle('lock:set', (_e, next: string, current: string) => lock.setPassword(String(next), String(current)))
+  ipcMain.handle('lock:unlock', async (_e, password: string) => {
+    const ok = lock.unlock(String(password))
+    if (!ok) await new Promise((r) => setTimeout(r, 500)) // slows guessing at the keyboard
+    return ok
+  })
+  ipcMain.handle('lock:recover', async (_e, code: string, next: string) => {
+    const newCode = lock.recover(String(code), String(next))
+    if (!newCode) await new Promise((r) => setTimeout(r, 500))
+    return newCode
+  })
+  setInterval(() => {
+    const minutes = settings.get().lockIdleMinutes
+    if (minutes > 0 && lock.enabled && !lock.locked && powerMonitor.getSystemIdleTime() >= minutes * 60) lockNow()
+  }, 30_000)
 
   ipcMain.handle('workspaces:list', () => db.listWorkspaces())
   ipcMain.handle('workspaces:add', (_e, name: string) => db.addWorkspace(String(name).trim() || 'Workspace'))

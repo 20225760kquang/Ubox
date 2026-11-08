@@ -92,6 +92,14 @@ const api = {
     chooseDir: () => invoke<string | null>('downloads:chooseDir'),
     onChanged: (cb: (list: Download[]) => void) => on('downloads:changed', cb)
   },
+  lock: {
+    status: () => invoke<{ enabled: boolean; locked: boolean }>('lock:status'),
+    now: () => invoke<void>('lock:now'),
+    set: (next: string, current: string) => invoke<string | null>('lock:set', next, current),
+    recover: (code: string, next: string) => invoke<string | null>('lock:recover', code, next),
+    unlock: (password: string) => invoke<boolean>('lock:unlock', password),
+    onChanged: (cb: (locked: boolean) => void) => on('lock:changed', cb)
+  },
   onCommand: (cb: (name: string) => void) => on('command', cb),
   onNavigate: (cb: (target: { view: string; itemId?: string }) => void) => on('navigate', cb)
 }

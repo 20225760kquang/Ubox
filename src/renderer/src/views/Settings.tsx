@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AppSettings } from '../../../main/settings'
 import { PROVIDERS } from '../../../main/recipes'
+import { RecoveryCode } from './LockScreen'
 import { Button, inputClass } from '../ui'
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }): React.ReactNode {
@@ -16,6 +17,51 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 const KEY_PAGE: Record<string, string> = {
   openrouter: 'openrouter.ai/keys',
   together: 'api.together.ai/settings/api-keys'
+}
+
+function AppLockSection(): React.ReactNode {
+  const [enabled, setEnabled] = useState(false)
+  const [current, setCurrent] = useState('')
+  const [next, setNext] = useState('')
+  const [message, setMessage] = useState('')
+  const [code, setCode] = useState<string | null>(null)
+
+  useEffect(() => {
+    void window.api.lock.status().then((s) => setEnabled(s.enabled))
+  }, [])
+
+  const apply = async (password: string): Promise<void> => {
+    try {
+      setCode(await window.api.lock.set(password, current))
+      setEnabled(Boolean(password))
+      setCurrent('')
+      setNext('')
+      setMessage(password ? 'Đã đặt mật khẩu. Nhấn Ctrl+Shift+L để khoá.' : 'Đã bỏ khoá ứng dụng.')
+    } catch {
+      setMessage('Mật khẩu hiện tại không đúng')
+    }
+  }
+
+  return (
+    <section className="space-y-3 rounded-lg bg-white p-5 ring-1 ring-slate-200">
+      <h2 className="font-medium">Khoá ứng dụng</h2>
+      <p className="text-xs text-slate-500">Khi đặt mật khẩu, app cấp một mã khôi phục để dùng nếu quên. Mất cả mật khẩu lẫn mã thì không mở khoá được, trừ khi xoá dữ liệu ứng dụng.</p>
+      {code && <RecoveryCode code={code} onDone={() => setCode(null)} />}
+      {enabled && <input aria-label="Mật khẩu hiện tại" className={inputClass} type="password" placeholder="Mật khẩu hiện tại" value={current} onChange={(e) => setCurrent(e.target.value)} />}
+      <input aria-label="Mật khẩu mới" className={inputClass} type="password" placeholder="Mật khẩu mới" value={next} onChange={(e) => setNext(e.target.value)} />
+      <div className="flex items-center gap-2">
+        <Button type="button" disabled={!next} onClick={() => void apply(next)}>
+          {enabled ? 'Đổi mật khẩu' : 'Đặt mật khẩu'}
+        </Button>
+        {enabled && (
+          <Button type="button" variant="danger" onClick={() => void apply('')}>
+            Bỏ khoá
+          </Button>
+        )}
+        <span role="status" className="text-sm text-slate-500">{message}</span>
+      </div>
+    </section>
+  )
 }
 
 export default function Settings(): React.ReactNode {
@@ -200,10 +246,19 @@ export default function Settings(): React.ReactNode {
           </label>
         </section>
 
+        <section className="space-y-3 rounded-lg bg-white p-5 ring-1 ring-slate-200">
+          <h2 className="font-medium">Tự khoá</h2>
+          <Field label="Khoá sau khi máy không dùng (phút)" hint="0 = không tự khoá; cần đặt mật khẩu ở mục dưới">
+            <input className={inputClass} type="number" min={0} value={s.lockIdleMinutes} onChange={(e) => set('lockIdleMinutes', Number(e.target.value))} />
+          </Field>
+        </section>
+
         <div className="flex items-center justify-end gap-3">
           {saved && <span className="text-sm text-green-600">Đã lưu</span>}
           <Button onClick={() => void save()}>Lưu cài đặt</Button>
         </div>
+
+        <AppLockSection />
       </div>
     </div>
   )

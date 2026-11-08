@@ -15,6 +15,7 @@ export function setAppMenu(command: (name: string) => void): void {
         label: 'Xem',
         submenu: [
           item('Chuyển nhanh dịch vụ', 'CmdOrCtrl+K', 'quickSwitch'),
+          item('Khoá ứng dụng', 'CmdOrCtrl+Shift+L', 'lock'),
           item('Tìm trong trang', 'CmdOrCtrl+F', 'find'),
           item('Tải lại dịch vụ', 'CmdOrCtrl+R', 'reload'),
           { type: 'separator' },

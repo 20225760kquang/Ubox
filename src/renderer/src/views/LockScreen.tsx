@@ -1,0 +1,102 @@
+import { useState } from 'react'
+import { Button, inputClass } from '../ui'
+import uboxLogo from '../assets/ubox.svg'
+
+/** Shown once: only a hash of the code is stored. */
+export function RecoveryCode({ code, onDone }: { code: string; onDone: () => void }): React.ReactNode {
+  return (
+    <div role="status" className="space-y-2 rounded-md bg-amber-100 p-3 text-sm text-amber-800">
+      <p>Mã khôi phục dùng khi quên mật khẩu. Hãy lưu lại ở nơi an toàn ngoài máy này; mã chỉ hiện một lần và đổi sau mỗi lần đặt mật khẩu.</p>
+      <code className="block font-mono text-base select-all" data-recovery-code>
+        {code}
+      </code>
+      <div className="flex gap-2">
+        <Button type="button" variant="secondary" onClick={() => void navigator.clipboard.writeText(code)}>
+          Sao chép
+        </Button>
+        <Button type="button" onClick={onDone}>
+          Tôi đã lưu mã
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function RecoverForm({ onRecovered, onBack }: { onRecovered: (code: string) => void; onBack: () => void }): React.ReactNode {
+  const [code, setCode] = useState('')
+  const [next, setNext] = useState('')
+  const [wrong, setWrong] = useState(false)
+
+  return (
+    <form
+      className="flex flex-col items-center gap-3"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void window.api.lock.recover(code, next).then((newCode) => {
+          setWrong(!newCode)
+          if (newCode) onRecovered(newCode)
+        })
+      }}
+    >
+      <input autoFocus aria-label="Mã khôi phục" className={`${inputClass} w-64`} placeholder="Mã khôi phục" value={code} onChange={(e) => setCode(e.target.value)} />
+      <input type="password" aria-label="Mật khẩu mới" className={`${inputClass} w-64`} placeholder="Mật khẩu mới" value={next} onChange={(e) => setNext(e.target.value)} />
+      {wrong && <p role="alert" className="text-sm text-red-600">Mã khôi phục không đúng</p>}
+      <Button type="submit" disabled={!code || !next}>
+        Đặt lại mật khẩu
+      </Button>
+      <button type="button" className="text-sm text-slate-500" onClick={onBack}>
+        Quay lại
+      </button>
+    </form>
+  )
+}
+
+export default function LockScreen({ onUnlocked }: { onUnlocked: () => void }): React.ReactNode {
+  const [password, setPassword] = useState('')
+  const [wrong, setWrong] = useState(false)
+  const [recovering, setRecovering] = useState(false)
+  const [newCode, setNewCode] = useState<string | null>(null)
+
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-3">
+      <img src={uboxLogo} alt="" className="size-16 rounded-2xl" />
+      <h1 className="text-lg font-semibold">Ubox đang khoá</h1>
+      {newCode ? (
+        <div className="w-96">
+          <RecoveryCode code={newCode} onDone={onUnlocked} />
+        </div>
+      ) : recovering ? (
+        <RecoverForm onRecovered={setNewCode} onBack={() => setRecovering(false)} />
+      ) : (
+        <form
+          className="flex flex-col items-center gap-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void window.api.lock.unlock(password).then((ok) => {
+              setWrong(!ok)
+              setPassword('')
+              if (ok) onUnlocked()
+            })
+          }}
+        >
+          <input
+            autoFocus
+            type="password"
+            aria-label="Mật khẩu"
+            className={`${inputClass} w-64`}
+            placeholder="Mật khẩu"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+          {wrong && <p role="alert" className="text-sm text-red-600">Sai mật khẩu</p>}
+          <Button type="submit" disabled={!password}>
+            Mở khoá
+          </Button>
+          <button type="button" className="text-sm text-slate-500" onClick={() => setRecovering(true)}>
+            Quên mật khẩu?
+          </button>
+        </form>
+      )}
+    </div>
+  )
+}

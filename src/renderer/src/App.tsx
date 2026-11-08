@@ -12,6 +12,7 @@ import SocialView from './views/SocialView'
 import FindBar from './views/FindBar'
 import Downloads from './views/Downloads'
 import QuickSwitcher from './views/QuickSwitcher'
+import LockScreen from './views/LockScreen'
 import { Icon, ServiceIcon } from './ui'
 import uboxLogo from './assets/ubox.svg'
 
@@ -80,6 +81,8 @@ export default function App(): React.ReactNode {
   const [sleeping, setSleeping] = useState<ReadonlySet<string>>(new Set())
   const lastUsed = useRef(new Map<string, number>())
   const startedAt = useRef(Date.now())
+  // null until the main process answers, so nothing flashes on screen before the lock appears
+  const [locked, setLocked] = useState<boolean | null>(null)
   const [finding, setFinding] = useState(false)
   const [switching, setSwitching] = useState(false)
   const dragged = useRef<string | null>(null)
@@ -93,6 +96,7 @@ export default function App(): React.ReactNode {
 
   useEffect(() => {
     void reloadServices()
+    void window.api.lock.status().then((s) => setLocked(s.locked))
     void window.api.settings.get().then((r) => setNotificationsMuted(r.settings.notificationsMuted))
   }, [reloadServices])
 
@@ -143,6 +147,7 @@ export default function App(): React.ReactNode {
       }),
       window.api.items.onUpdated(refreshCounts),
       window.api.ai.onError(setAiError),
+      window.api.lock.onChanged(setLocked),
       window.api.onNavigate((t) => {
         setView(t.view as View)
         setFocusItem(t.itemId)
@@ -182,6 +187,8 @@ export default function App(): React.ReactNode {
   const currentView = current ? webviews.current.get(current.id) : undefined
 
   const runCommand = (name: string): void => {
+    if (locked !== false) return
+    if (name === 'lock') return void window.api.lock.now()
     if (name === 'next' || name === 'prev') {
       if (!shown.length) return
       const at = shown.findIndex((s) => s.id === current?.id)
@@ -211,7 +218,10 @@ export default function App(): React.ReactNode {
   useEffect(() => setFinding(false), [view])
 
   return (
-    <div className="flex h-full flex-col">
+    <>
+    {locked && <LockScreen onUnlocked={() => setLocked(false)} />}
+    {/* display:none rather than unmounting: webviews keep running and receive no keyboard input */}
+    <div className={locked === false ? 'flex h-full flex-col' : 'hidden'}>
       <header className="flex h-12 shrink-0 items-center gap-1 bg-indigo-600 px-3 text-white">
         <div className="mr-3 flex items-center gap-2 font-semibold">
           <img src={uboxLogo} alt="" className="size-6 rounded-md ring-1 ring-white/40" />
@@ -379,5 +389,6 @@ export default function App(): React.ReactNode {
         />
       )}
     </div>
+    </>
   )
 }
