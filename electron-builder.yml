@@ -1,6 +1,6 @@
-appId: vn.edu.capstone.unifyinbox
-productName: Unify Inbox
-artifactName: unify-inbox-${version}-${os}-${arch}.${ext}
+appId: vn.edu.capstone.ubox
+productName: Ubox
+artifactName: ubox-${version}-${os}-${arch}.${ext}
 directories:
   output: dist
   buildResources: build

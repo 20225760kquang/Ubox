@@ -17,6 +17,7 @@
     "package": "electron-vite build && electron-builder --publish never"
   },
   "dependencies": {
+    "@openai/agents": "0.21.0",
     "better-sqlite3": "^13.0.3",
     "openai": "^7.42.0",
     "teleproto": "^1.230.1",

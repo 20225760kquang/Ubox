@@ -47,14 +47,24 @@ describe('makeTransport', () => {
 })
 
 describe('notificationToItem', () => {
+  const work = { id: 'svc-1', recipe: 'gmail' as const, name: 'Gmail công ty' }
+  const home = { id: 'svc-2', recipe: 'gmail' as const, name: 'Gmail cá nhân' }
+
   it('dedupes the same notification within a minute', () => {
     const t = 1_700_000_040_000
-    const a = notificationToItem('facebook', { title: 'Facebook', body: 'An đã bình luận', ts: t })
-    const b = notificationToItem('facebook', { title: 'Facebook', body: 'An đã bình luận', ts: t + 5000 })
-    const c = notificationToItem('facebook', { title: 'Facebook', body: 'Bình đã thích', ts: t })
+    const a = notificationToItem(work, { title: 'Gmail', body: 'Hợp đồng mới', ts: t })
+    const b = notificationToItem(work, { title: 'Gmail', body: 'Hợp đồng mới', ts: t + 5000 })
+    const c = notificationToItem(work, { title: 'Gmail', body: 'Lịch họp', ts: t })
     expect(a.id).toBe(b.id)
     expect(a.id).not.toBe(c.id)
-    expect(a).toMatchObject({ kind: 'notification', threadId: 'facebook', threadTitle: 'Facebook' })
+    expect(a).toMatchObject({ kind: 'notification', source: 'gmail', accountId: 'svc-1', threadId: 'svc-1', threadTitle: 'Gmail công ty' })
+  })
+
+  it('keeps two accounts of one platform apart', () => {
+    const n = { title: 'Gmail', body: 'Hợp đồng mới', ts: 1_700_000_040_000 }
+    const [a, b] = [notificationToItem(work, n), notificationToItem(home, n)]
+    expect(a.id).not.toBe(b.id)
+    expect(a.threadId).not.toBe(b.threadId)
   })
 })
 

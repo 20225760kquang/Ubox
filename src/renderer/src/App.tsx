@@ -1,91 +1,281 @@
-import { useEffect, useState } from 'react'
-import type { Source } from '../../main/connectors/types'
-import type { SocialService } from '../../main/connectors/social'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { WebviewTag } from 'electron'
+import type { Item } from '../../main/connectors/types'
+import { recipeOf, type Service, type Workspace } from '../../main/recipes'
 import Inbox from './views/Inbox'
-import Assistant from './views/Assistant'
+import Assistant, { describeStep } from './views/Assistant'
+import type { AgentStep } from '../../main/ai/assistant'
 import Accounts from './views/Accounts'
 import Settings from './views/Settings'
+import Services from './views/Services'
 import SocialView from './views/SocialView'
-import { SourceDot } from './ui'
+import { Icon, ServiceIcon } from './ui'
+import uboxLogo from './assets/ubox.svg'
 
-type View = 'inbox' | 'assistant' | 'accounts' | 'settings' | `social:${Source}`
-type Service = SocialService & { partition: string }
+type View = 'inbox' | 'assistant' | 'accounts' | 'settings' | 'services' | `service:${string}`
+
+const ALL = ''
+const loadWorkspace = (): string => {
+  try {
+    return localStorage.getItem('workspace') ?? ALL
+  } catch {
+    return ALL
+  }
+}
+
+/** Icon button for the top bar; the label doubles as tooltip and accessible name. */
+function BarButton({
+  icon,
+  label,
+  onClick,
+  active,
+  badge,
+  disabled
+}: {
+  icon: Parameters<typeof Icon>[0]['name']
+  label: string
+  onClick: () => void
+  active?: boolean
+  badge?: number
+  disabled?: boolean
+}): React.ReactNode {
+  return (
+    <button
+      title={label}
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+      className={`relative rounded-md p-1.5 disabled:opacity-40 ${active ? 'bg-white/25' : 'hover:bg-white/15'}`}
+    >
+      <Icon name={icon} />
+      {badge ? (
+        <span className="absolute -top-1 -right-1 min-w-4 rounded-full bg-red-500 px-1 text-[10px] leading-4 text-white">
+          {badge > 99 ? '99+' : badge}
+        </span>
+      ) : null}
+    </button>
+  )
+}
 
 export default function App(): React.ReactNode {
-  const [view, setView] = useState<View>('inbox')
+  const [view, setView] = useState<View>('assistant')
   const [focusItem, setFocusItem] = useState<string | undefined>()
+  const [search, setSearch] = useState('')
+  const [inboxQuery, setInboxQuery] = useState('')
   const [services, setServices] = useState<Service[]>([])
+  const [workspaces, setWorkspaces] = useState<Workspace[]>([])
+  const [savedWorkspace, setWorkspace] = useState(loadWorkspace)
   const [badges, setBadges] = useState<Record<string, number>>({})
+  // Services that raised a notification since the user last opened them (for sites without a title count)
+  const [fresh, setFresh] = useState<Record<string, boolean>>({})
   const [counts, setCounts] = useState<Record<string, number>>({})
   const [aiError, setAiError] = useState<string | null>(null)
+  // Last browser step of a running agent turn, shown over the webview it is driving
+  const [agentStep, setAgentStep] = useState<AgentStep | null>(null)
+  const webviews = useRef(new Map<string, WebviewTag>())
+
+  const reloadServices = useCallback(async () => {
+    const [s, w] = await Promise.all([window.api.services.list(), window.api.workspaces.list()])
+    setServices(s)
+    setWorkspaces(w)
+  }, [])
 
   useEffect(() => {
-    void window.api.social.services().then(setServices)
+    void reloadServices()
+  }, [reloadServices])
+
+  useEffect(() => {
     const refreshCounts = (): void => void window.api.items.counts().then(setCounts)
     refreshCounts()
     const offs = [
-      window.api.items.onNew(refreshCounts),
+      window.api.items.onNew((items: Item[]) => {
+        refreshCounts()
+        setFresh((f) => ({ ...f, ...Object.fromEntries(items.filter((i) => i.kind === 'notification').map((i) => [i.accountId, true])) }))
+      }),
       window.api.items.onUpdated(refreshCounts),
       window.api.ai.onError(setAiError),
       window.api.onNavigate((t) => {
         setView(t.view as View)
         setFocusItem(t.itemId)
-      })
+        if (t.view === 'assistant') setAgentStep(null)
+      }),
+      window.api.chat.onStep((s) => s.tool.startsWith('browser_') && setAgentStep(s))
     ]
     return () => offs.forEach((off) => off())
   }, [])
 
-  const openSocial = (source: Source): void => setView(`social:${source}`)
-  const totalUnread = Object.values(counts).reduce((a, b) => a + b, 0)
+  const chooseWorkspace = (id: string): void => {
+    setWorkspace(id)
+    try {
+      localStorage.setItem('workspace', id)
+    } catch {
+      // per-viewer convenience only
+    }
+  }
 
-  const nav = (id: View, label: string, badge?: number, dot?: Source): React.ReactNode => (
-    <button
-      key={id}
-      onClick={() => setView(id)}
-      className={`flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm ${
-        view === id ? 'bg-indigo-50 font-medium text-indigo-700' : 'text-slate-700 hover:bg-slate-100'
-      }`}
-    >
-      {dot && <SourceDot source={dot} />}
-      <span className="flex-1 truncate">{label}</span>
-      {badge ? <span className="rounded-full bg-red-500 px-1.5 text-xs text-white">{badge}</span> : null}
-    </button>
-  )
+  const openService = (id: string): void => {
+    setView(`service:${id}`)
+    setFresh((f) => ({ ...f, [id]: false }))
+  }
+
+  const openItem = (item: Item): void => {
+    const svc = services.find((s) => s.id === item.accountId) ?? services.find((s) => s.recipe === item.source)
+    if (svc) openService(svc.id)
+    else setView('services')
+  }
+
+  // A workspace deleted in the meantime falls back to showing everything
+  const workspace = workspaces.some((w) => w.id === savedWorkspace) ? savedWorkspace : ALL
+  const enabled = services.filter((s) => s.enabled)
+  const shown = enabled.filter((s) => !workspace || !s.workspaceId || s.workspaceId === workspace)
+  const totalUnread = Object.values(counts).reduce((a, b) => a + b, 0)
+  const current = view.startsWith('service:') ? services.find((s) => `service:${s.id}` === view) : undefined
+  const currentView = current ? webviews.current.get(current.id) : undefined
 
   return (
-    <div className="flex h-full">
-      <aside className="flex w-56 shrink-0 flex-col gap-1 border-r border-slate-200 bg-white p-3">
-        <div className="mb-3 px-3 text-lg font-semibold">Unify Inbox</div>
-        {nav('inbox', 'Hộp thư', totalUnread)}
-        {nav('assistant', 'Trợ lý AI')}
-        <div className="mt-4 mb-1 px-3 text-xs font-medium tracking-wide text-slate-400 uppercase">Mạng xã hội</div>
-        {services.map((s) => nav(`social:${s.source}`, s.name, badges[s.source], s.source))}
-        <div className="flex-1" />
-        {nav('accounts', 'Tài khoản')}
-        {nav('settings', 'Cài đặt')}
-      </aside>
-
-      <main className="relative min-w-0 flex-1">
-        {aiError && (
-          <div className="absolute inset-x-0 top-0 z-10 flex items-center gap-3 bg-red-50 px-4 py-2 text-sm text-red-700">
-            <span className="flex-1">Lỗi AI: {aiError}</span>
-            <button onClick={() => setAiError(null)}>Đóng</button>
-          </div>
-        )}
-        {view === 'inbox' && <Inbox focusItemId={focusItem} onOpenSocial={openSocial} />}
-        {view === 'assistant' && <Assistant />}
-        {view === 'accounts' && <Accounts services={services} />}
-        {view === 'settings' && <Settings onSaved={() => void window.api.social.services().then(setServices)} />}
-        {/* Webviews stay mounted so pages keep running and raising notifications in the background */}
-        {services.map((s) => (
-          <SocialView
-            key={s.source}
-            service={s}
-            visible={view === `social:${s.source}`}
-            onBadge={(n) => setBadges((b) => ({ ...b, [s.source]: n }))}
+    <div className="flex h-full flex-col">
+      <header className="flex h-12 shrink-0 items-center gap-1 bg-indigo-600 px-3 text-white">
+        <div className="mr-3 flex items-center gap-2 font-semibold">
+          <img src={uboxLogo} alt="" className="size-6 rounded-md ring-1 ring-white/40" />
+          Ubox
+        </div>
+        <BarButton icon="back" label="Quay lại" disabled={!currentView} onClick={() => currentView?.goBack()} />
+        <BarButton icon="forward" label="Tiến tới" disabled={!currentView} onClick={() => currentView?.goForward()} />
+        <BarButton icon="reload" label="Tải lại" disabled={!currentView} onClick={() => currentView?.reload()} />
+        <BarButton
+          icon="home"
+          label="Trang chủ của dịch vụ"
+          disabled={!current}
+          onClick={() => current && void currentView?.loadURL(current.url ?? recipeOf(current.recipe).url)}
+        />
+        <form
+          className="mx-3 flex max-w-xl flex-1 items-center gap-2 rounded-md bg-white/15 px-3 py-1.5 focus-within:bg-white/25"
+          onSubmit={(e) => {
+            e.preventDefault()
+            setInboxQuery(search.trim())
+            setView('inbox')
+          }}
+        >
+          <Icon name="search" className="size-4 shrink-0 opacity-80" />
+          <input
+            aria-label="Tìm trong hộp thư"
+            className="w-full bg-transparent text-sm text-white placeholder:text-white/70 outline-none"
+            placeholder="Tìm tin nhắn, thông báo…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
           />
-        ))}
-      </main>
+        </form>
+        <select
+          aria-label="Workspace"
+          title="Workspace"
+          className="mr-2 max-w-40 rounded-md bg-white/15 px-2 py-1.5 text-sm text-white outline-none [&>option]:text-slate-900"
+          value={workspace}
+          onChange={(e) => chooseWorkspace(e.target.value)}
+        >
+          <option value={ALL}>Mọi workspace</option>
+          {workspaces.map((w) => (
+            <option key={w.id} value={w.id}>
+              {w.name}
+            </option>
+          ))}
+        </select>
+        <BarButton icon="inbox" label="Hộp thư hợp nhất" active={view === 'inbox'} badge={totalUnread} onClick={() => setView('inbox')} />
+        <BarButton icon="grid" label="Dịch vụ & Workspace" active={view === 'services'} onClick={() => setView('services')} />
+        <BarButton icon="user" label="Tài khoản" active={view === 'accounts'} onClick={() => setView('accounts')} />
+        <BarButton icon="settings" label="Cài đặt" active={view === 'settings'} onClick={() => setView('settings')} />
+      </header>
+
+      <div className="flex min-h-0 flex-1">
+        <nav aria-label="Dịch vụ" className="flex w-16 shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-slate-200 bg-white py-3">
+          {/* The built-in assistant is always the first "service": present from install, cannot be removed */}
+          <button
+            title="Trợ lý Ubox"
+            aria-label="Trợ lý Ubox"
+            aria-current={view === 'assistant' ? 'page' : undefined}
+            onClick={() => setView('assistant')}
+            className={`relative flex size-11 shrink-0 items-center justify-center rounded-xl ${
+              view === 'assistant' ? 'bg-indigo-50 ring-2 ring-indigo-500' : 'hover:bg-slate-100'
+            }`}
+          >
+            <img src={uboxLogo} alt="" className="size-8 rounded-lg" />
+            {agentStep && (
+              <span className="absolute top-0 right-0 size-2.5 animate-pulse rounded-full bg-amber-400 ring-2 ring-white" aria-label="Agent đang chạy" />
+            )}
+          </button>
+          <div className="h-px w-8 shrink-0 bg-slate-200" />
+          {shown.map((s) => {
+            const active = view === `service:${s.id}`
+            return (
+              <button
+                key={s.id}
+                title={`${s.name} (${recipeOf(s.recipe).name})`}
+                aria-label={s.name}
+                aria-current={active ? 'page' : undefined}
+                onClick={() => openService(s.id)}
+                className={`relative flex size-11 shrink-0 items-center justify-center rounded-xl ${
+                  active ? 'bg-indigo-50 ring-2 ring-indigo-500' : 'hover:bg-slate-100'
+                }`}
+              >
+                <ServiceIcon source={s.recipe} size="size-7" />
+                {badges[s.id] ? (
+                  <span className="absolute -top-1 -right-1 min-w-4 rounded-full bg-red-500 px-1 text-[10px] leading-4 text-white">
+                    {badges[s.id] > 99 ? '99+' : badges[s.id]}
+                  </span>
+                ) : fresh[s.id] && !active ? (
+                  <span className="absolute top-0 right-0 size-2.5 rounded-full bg-red-500 ring-2 ring-white" aria-label="Có thông báo mới" />
+                ) : null}
+              </button>
+            )
+          })}
+          <button
+            title="Thêm dịch vụ"
+            aria-label="Thêm dịch vụ"
+            onClick={() => setView('services')}
+            className="flex size-11 shrink-0 items-center justify-center rounded-xl border-2 border-dashed border-slate-300 text-slate-400 hover:border-indigo-400 hover:text-indigo-500"
+          >
+            <Icon name="plus" />
+          </button>
+        </nav>
+
+        <main className="flex min-w-0 flex-1 flex-col">
+          {aiError && (
+            <div className="flex items-center gap-3 bg-red-50 px-4 py-2 text-sm text-red-700">
+              <span className="flex-1">Lỗi AI: {aiError}</span>
+              <button onClick={() => setView('settings')}>Mở Cài đặt</button>
+              <button onClick={() => setAiError(null)}>Đóng</button>
+            </div>
+          )}
+          <div className="relative min-h-0 flex-1">
+            {view === 'inbox' && <Inbox key={inboxQuery} initialQuery={inboxQuery} focusItemId={focusItem} onOpenItem={openItem} />}
+            {/* Stays mounted so a running agent turn survives the agent switching to a service's webview */}
+            <div className={view === 'assistant' ? 'h-full' : 'hidden'}>
+              <Assistant onOpenSettings={() => setView('settings')} />
+            </div>
+            {view === 'accounts' && <Accounts />}
+            {view === 'settings' && <Settings />}
+            {view === 'services' && <Services services={services} workspaces={workspaces} onChanged={reloadServices} />}
+            {/* Webviews of every enabled service stay mounted, even outside the current workspace,
+                so pages keep running and raising notifications in the background */}
+            {enabled.map((s) => (
+              <SocialView
+                key={s.id}
+                service={s}
+                visible={view === `service:${s.id}`}
+                onBadge={(n) => setBadges((b) => ({ ...b, [s.id]: n }))}
+                onRef={(el) => (el ? webviews.current.set(s.id, el) : webviews.current.delete(s.id))}
+              />
+            ))}
+            {agentStep && view.startsWith('service:') && (
+              <div className="absolute inset-x-0 bottom-4 z-10 mx-auto flex w-fit max-w-[90%] items-center gap-3 rounded-full bg-indigo-600 px-4 py-2 text-sm text-white shadow-lg">
+                <span className="truncate">🤖 Agent: {describeStep(agentStep)}</span>
+                <button className="rounded-full bg-white/20 px-2 hover:bg-white/30" onClick={() => void window.api.chat.stop()}>
+                  Dừng
+                </button>
+              </div>
+            )}
+          </div>
+        </main>
+      </div>
     </div>
   )
 }

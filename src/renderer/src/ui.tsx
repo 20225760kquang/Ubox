@@ -1,21 +1,8 @@
 import type { ReactNode } from 'react'
 import type { Priority, Source } from '../../main/connectors/types'
+import { recipeOf, RECIPES } from '../../main/recipes'
 
-export const SOURCE_LABEL: Record<Source, string> = {
-  telegram: 'Telegram',
-  facebook: 'Facebook',
-  instagram: 'Instagram',
-  threads: 'Threads',
-  linkedin: 'LinkedIn'
-}
-
-export const SOURCE_COLOR: Record<Source, string> = {
-  telegram: 'bg-sky-500',
-  facebook: 'bg-blue-600',
-  instagram: 'bg-pink-500',
-  threads: 'bg-neutral-800',
-  linkedin: 'bg-cyan-700'
-}
+export const SOURCE_LABEL = Object.fromEntries(RECIPES.map((r) => [r.id, r.name])) as Record<Source, string>
 
 export const PRIORITY_LABEL: Record<Priority, string> = {
   urgent: 'Gấp',
@@ -41,7 +28,15 @@ export function PriorityBadge({ priority }: { priority: Priority | null }): Reac
 }
 
 export function SourceDot({ source }: { source: Source }): ReactNode {
-  return <span className={`inline-block size-2.5 shrink-0 rounded-full ${SOURCE_COLOR[source]}`} title={SOURCE_LABEL[source]} />
+  const r = recipeOf(source)
+  return <span className="inline-block size-2.5 shrink-0 rounded-full" style={{ background: r.color }} title={r.name} />
+}
+
+const LOGOS = import.meta.glob<string>('./assets/logos/*.png', { eager: true, import: 'default' })
+
+/** The platform's own logo, bundled so it shows offline and before the service has loaded. */
+export function ServiceIcon({ source, size = 'size-6' }: { source: Source; size?: string }): ReactNode {
+  return <img src={LOGOS[`./assets/logos/${source}.png`]} alt="" className={`${size} shrink-0 rounded object-contain`} />
 }
 
 export function timeAgo(ts: number): string {
@@ -74,3 +69,56 @@ export function Button({
 
 export const inputClass =
   'w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500'
+
+const ICONS = {
+  back: <path d="m15 18-6-6 6-6" />,
+  forward: <path d="m9 18 6-6-6-6" />,
+  reload: (
+    <>
+      <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+      <path d="M21 3v5h-5" />
+    </>
+  ),
+  home: <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />,
+  search: (
+    <>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
+    </>
+  ),
+  inbox: (
+    <>
+      <path d="M22 12h-6l-2 3h-4l-2-3H2" />
+      <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
+    </>
+  ),
+  grid: (
+    <>
+      <rect x="3" y="3" width="7" height="7" rx="1" />
+      <rect x="14" y="3" width="7" height="7" rx="1" />
+      <rect x="3" y="14" width="7" height="7" rx="1" />
+      <rect x="14" y="14" width="7" height="7" rx="1" />
+    </>
+  ),
+  user: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21a8 8 0 0 1 16 0" />
+    </>
+  ),
+  settings: (
+    <>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1" />
+    </>
+  ),
+  plus: <path d="M12 5v14M5 12h14" />
+}
+
+export function Icon({ name, className = 'size-5' }: { name: keyof typeof ICONS; className?: string }): ReactNode {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      {ICONS[name]}
+    </svg>
+  )
+}

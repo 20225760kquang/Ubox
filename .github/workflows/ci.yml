@@ -42,7 +42,7 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - uses: actions/upload-artifact@v7
         with:
-          name: unify-inbox-${{ matrix.os }}
+          name: ubox-${{ matrix.os }}
           if-no-files-found: error
           path: |
             dist/*.AppImage

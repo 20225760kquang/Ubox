@@ -1,19 +1,25 @@
+import './env'
 import { join } from 'node:path'
 import { app, BrowserWindow, ipcMain, safeStorage, shell } from 'electron'
 import { Db, type ListFilter } from './db'
 import { SettingsStore, type AppSettings, type SecretCodec } from './settings'
 import { Registry } from './connectors/registry'
 import { TelegramConnector } from './connectors/telegram'
-import { SocialConnector, SOCIAL_SERVICES, partitionFor } from './connectors/social'
-import type { Source } from './connectors/types'
-import { createLlm } from './ai/client'
+import { Webviews } from './connectors/social'
+import { SOURCES, type Source } from './connectors/types'
+import { PROVIDERS, RECIPES, type Service } from './recipes'
+import { createLlm, listModels } from './ai/client'
 import { classifyPending } from './ai/classify'
 import { draftReply } from './ai/draft'
-import { runAssistant, type ChatTurn } from './ai/assistant'
+import { chat } from './ai/assistant'
 import { PendingStore } from './ai/pending'
 import { startReminders } from './reminders'
+import { BrowserControl } from './browser'
 
 const here = import.meta.dirname
+
+// Keep the data folder of the "unify-inbox" builds so renaming to Ubox keeps services, chats and logins
+if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', join(app.getPath('appData'), 'unify-inbox'))
 
 /**
  * OS keyring when available (Keychain/DPAPI/libsecret); otherwise base64 so the app still runs.
@@ -32,15 +38,16 @@ async function makeCodec(): Promise<SecretCodec> {
 }
 
 let win: BrowserWindow | null = null
+let webviewsRef: Webviews | null = null
 const send = (channel: string, ...args: unknown[]): void => win?.webContents.send(channel, ...args)
 
-function createWindow(): BrowserWindow {
+function createWindow(webviews: Webviews): BrowserWindow {
   const w = new BrowserWindow({
     width: 1280,
     height: 820,
     minWidth: 900,
     minHeight: 600,
-    title: 'Unify Inbox',
+    title: 'Ubox',
     autoHideMenuBar: true,
     webPreferences: {
       preload: join(here, '../preload/index.cjs'),
@@ -50,7 +57,7 @@ function createWindow(): BrowserWindow {
       webviewTag: true
     }
   })
-  SocialConnector.guardWebviews(w.webContents)
+  webviews.guard(w.webContents)
   // Links clicked inside the app open in the system browser
   w.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/.test(url)) void shell.openExternal(url)
@@ -69,7 +76,10 @@ app.whenReady().then(async () => {
   const pending = new PendingStore()
   const telegram = new TelegramConnector(registry, settings)
   registry.register(telegram)
-  SocialConnector.setup(registry, join(here, '../preload/webview-notify.cjs'))
+  const webviews = new Webviews(registry, join(here, '../preload/webview-notify.cjs'))
+  seedServices(db)
+  db.listServices().forEach((svc) => webviews.configure(svc))
+  const browser = new BrowserControl(webviews, db, (id) => send('navigate', { view: `service:${id}` }))
 
   // Classification runs a few seconds after new items arrive, one batch at a time
   let classifyTimer: NodeJS.Timeout | undefined
@@ -106,14 +116,19 @@ app.whenReady().then(async () => {
 
   ipcMain.handle('settings:get', () => ({
     settings: settings.get(),
-    secrets: { llmApiKey: settings.hasSecret('llmApiKey'), telegramApiHash: settings.hasSecret('telegramApiHash') }
+    secrets: {
+      llmApiKeys: Object.fromEntries(PROVIDERS.map((p) => [p.id, Boolean(settings.llmKey(p.id))])),
+      telegramApiHash: settings.hasSecret('telegramApiHash')
+    }
   }))
   ipcMain.handle(
     'settings:update',
     async (_e, patch: Partial<AppSettings>, secrets: { llmApiKey?: string; telegramApiHash?: string } = {}) => {
-      if (secrets.llmApiKey !== undefined) await settings.setSecret('llmApiKey', secrets.llmApiKey)
+      const next = settings.update(patch)
+      // The key belongs to the provider being saved alongside it
+      if (secrets.llmApiKey !== undefined) await settings.setSecret(`llmApiKey:${next.llmProvider}`, secrets.llmApiKey)
       if (secrets.telegramApiHash !== undefined) await settings.setSecret('telegramApiHash', secrets.telegramApiHash)
-      return settings.update(patch)
+      return next
     }
   )
 
@@ -124,9 +139,29 @@ app.whenReady().then(async () => {
   ipcMain.handle('telegram:logout', () => telegram.logout())
 
   ipcMain.handle('ai:draft', (_e, itemId: string, instruction?: string) => draftReply(db, createLlm(settings), itemId, instruction))
-  ipcMain.handle('ai:chat', (_e, history: ChatTurn[]) =>
-    runAssistant(history, { db, registry, pending, llm: createLlm(settings) })
-  )
+  ipcMain.handle('ai:models', (_e, providerId: string) => listModels(settings, String(providerId)))
+
+  ipcMain.handle('chat:list', () => db.listConversations())
+  ipcMain.handle('chat:get', (_e, id: string) => db.getChat(String(id)))
+  ipcMain.handle('chat:delete', (_e, id: string) => db.deleteConversation(String(id)))
+  // One agent run at a time; the chat UI disables sending while busy
+  let running: AbortController | null = null
+  ipcMain.handle('chat:send', async (_e, conversationId: string | null, text: string) => {
+    const ctx = { db, registry, pending, browser, llm: createLlm(settings) }
+    running = new AbortController()
+    browser.touched = false
+    try {
+      return await chat(conversationId ? String(conversationId) : null, String(text), ctx, {
+        signal: running.signal,
+        onStep: (step) => send('agent:step', step)
+      })
+    } finally {
+      running = null
+      // The agent switched to a service to work in it; bring the user back to read the answer
+      if (browser.touched) send('navigate', { view: 'assistant' })
+    }
+  })
+  ipcMain.handle('chat:stop', () => running?.abort())
   ipcMain.handle('ai:classifyNow', () => classifySoon(0))
 
   // Writes: only ever triggered by an explicit click in the UI
@@ -143,12 +178,35 @@ app.whenReady().then(async () => {
     db.markThreadRead(source, threadId)
   })
 
-  ipcMain.handle('social:services', () => {
-    const enabled = new Set(settings.get().enabledSocial)
-    return SOCIAL_SERVICES.filter((s) => enabled.has(s.source)).map((s) => ({ ...s, partition: partitionFor(s.source) }))
+  ipcMain.handle('services:list', () => db.listServices())
+  ipcMain.handle('services:add', (_e, recipe: Source, name: string, workspaceId?: string | null) => {
+    if (!SOURCES.includes(recipe)) throw new Error('Nền tảng không hợp lệ')
+    const svc = db.addService({ recipe, name: String(name).trim() || recipeName(recipe), workspaceId: workspaceId ?? null })
+    webviews.configure(svc)
+    return svc
   })
+  ipcMain.handle(
+    'services:update',
+    (_e, id: string, patch: Partial<Pick<Service, 'name' | 'url' | 'workspaceId' | 'enabled'>>) => {
+      if (patch.url && !/^https:\/\//.test(patch.url)) throw new Error('URL phải bắt đầu bằng https://')
+      db.updateService(String(id), patch)
+      const svc = db.getService(String(id))
+      if (svc) webviews.configure(svc)
+    }
+  )
+  ipcMain.handle('services:remove', async (_e, id: string) => {
+    db.removeService(String(id))
+    await webviews.remove(String(id))
+  })
+  ipcMain.handle('services:reorder', (_e, ids: string[]) => db.reorderServices(ids.map(String)))
 
-  win = createWindow()
+  ipcMain.handle('workspaces:list', () => db.listWorkspaces())
+  ipcMain.handle('workspaces:add', (_e, name: string) => db.addWorkspace(String(name).trim() || 'Workspace'))
+  ipcMain.handle('workspaces:rename', (_e, id: string, name: string) => db.renameWorkspace(String(id), String(name)))
+  ipcMain.handle('workspaces:remove', (_e, id: string) => db.removeWorkspace(String(id)))
+
+  webviewsRef = webviews
+  win = createWindow(webviews)
   void telegram.start()
   classifySoon(3000)
   startReminders(db, settings, (item) => {
@@ -168,5 +226,19 @@ app.on('window-all-closed', () => {
 })
 
 app.on('activate', () => {
-  if (!BrowserWindow.getAllWindows().length) win = createWindow()
+  if (!BrowserWindow.getAllWindows().length && webviewsRef) win = createWindow(webviewsRef)
 })
+
+const recipeName = (id: Source): string => RECIPES.find((r) => r.id === id)?.name ?? id
+
+/**
+ * First run after the multi-account change: turn the old fixed social list into services.
+ * Their sessions move to new partitions, so the user logs in once more.
+ */
+function seedServices(db: Db): void {
+  if (db.getSetting('servicesSeeded')) return
+  const raw = JSON.parse(db.getSetting('app') ?? '{}') as { enabledSocial?: Source[] }
+  for (const recipe of raw.enabledSocial ?? ['facebook', 'instagram', 'threads', 'linkedin'])
+    if (SOURCES.includes(recipe)) db.addService({ recipe, name: recipeName(recipe) })
+  db.setSetting('servicesSeeded', '1')
+}

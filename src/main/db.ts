@@ -1,5 +1,7 @@
 import Database from 'better-sqlite3'
+import { randomUUID } from 'node:crypto'
 import type { Item, NewItem, Priority, Source } from './connectors/types'
+import type { Service, Workspace } from './recipes'
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS items (
@@ -39,6 +41,37 @@ CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS workspaces (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  position INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS services (
+  id TEXT PRIMARY KEY,
+  recipe TEXT NOT NULL,
+  name TEXT NOT NULL,
+  url TEXT,
+  workspace_id TEXT REFERENCES workspaces(id) ON DELETE SET NULL,
+  position INTEGER NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS conversations (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id INTEGER PRIMARY KEY,
+  conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  role TEXT NOT NULL,
+  content TEXT NOT NULL,
+  ts INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS chat_messages_conv ON chat_messages(conversation_id, id);
 `
 
 interface ItemRow {
@@ -105,6 +138,7 @@ export class Db {
   constructor(path: string) {
     this.db = new Database(path)
     this.db.pragma('journal_mode = WAL')
+    this.db.pragma('foreign_keys = ON')
     this.db.exec(SCHEMA)
   }
 
@@ -227,4 +261,141 @@ export class Db {
   deleteSetting(key: string): void {
     this.db.prepare('DELETE FROM settings WHERE key = ?').run(key)
   }
+
+  listWorkspaces(): Workspace[] {
+    return this.db.prepare('SELECT * FROM workspaces ORDER BY position').all() as Workspace[]
+  }
+
+  addWorkspace(name: string): Workspace {
+    const w: Workspace = { id: randomUUID(), name, position: this.nextPosition('workspaces') }
+    this.db.prepare('INSERT INTO workspaces (id, name, position) VALUES (@id, @name, @position)').run(w)
+    return w
+  }
+
+  renameWorkspace(id: string, name: string): void {
+    this.db.prepare('UPDATE workspaces SET name = ? WHERE id = ?').run(name, id)
+  }
+
+  /** Services in it fall back to "every workspace" (ON DELETE SET NULL). */
+  removeWorkspace(id: string): void {
+    this.db.prepare('DELETE FROM workspaces WHERE id = ?').run(id)
+  }
+
+  listServices(): Service[] {
+    const rows = this.db.prepare('SELECT * FROM services ORDER BY position').all() as ServiceRow[]
+    return rows.map(toService)
+  }
+
+  getService(id: string): Service | undefined {
+    const row = this.db.prepare('SELECT * FROM services WHERE id = ?').get(id) as ServiceRow | undefined
+    return row && toService(row)
+  }
+
+  addService(s: Pick<Service, 'recipe' | 'name'> & Partial<Pick<Service, 'url' | 'workspaceId'>>): Service {
+    const svc: Service = {
+      id: randomUUID(),
+      recipe: s.recipe,
+      name: s.name,
+      url: s.url || null,
+      workspaceId: s.workspaceId ?? null,
+      position: this.nextPosition('services'),
+      enabled: true
+    }
+    this.db
+      .prepare(
+        `INSERT INTO services (id, recipe, name, url, workspace_id, position, enabled)
+         VALUES (@id, @recipe, @name, @url, @workspaceId, @position, 1)`
+      )
+      .run(svc)
+    return svc
+  }
+
+  updateService(id: string, patch: Partial<Pick<Service, 'name' | 'url' | 'workspaceId' | 'enabled'>>): void {
+    const cur = this.getService(id)
+    if (!cur) return
+    const next = { ...cur, ...patch }
+    this.db
+      .prepare('UPDATE services SET name = @name, url = @url, workspace_id = @workspaceId, enabled = @enabled WHERE id = @id')
+      .run({ ...next, url: next.url || null, enabled: next.enabled ? 1 : 0 })
+  }
+
+  removeService(id: string): void {
+    this.db.prepare('DELETE FROM services WHERE id = ?').run(id)
+  }
+
+  /** Rewrites positions in the given order; callers pass every service id. */
+  reorderServices(ids: string[]): void {
+    const stmt = this.db.prepare('UPDATE services SET position = ? WHERE id = ?')
+    this.db.transaction(() => ids.forEach((id, i) => stmt.run(i, id)))()
+  }
+
+  private nextPosition(table: 'services' | 'workspaces'): number {
+    const row = this.db.prepare(`SELECT COALESCE(MAX(position), -1) + 1 AS p FROM ${table}`).get() as { p: number }
+    return row.p
+  }
+
+  listConversations(): Conversation[] {
+    return this.db
+      .prepare('SELECT id, title, updated_at AS updatedAt FROM conversations ORDER BY updated_at DESC LIMIT ?')
+      .all(MAX_ROWS) as Conversation[]
+  }
+
+  createConversation(title: string): Conversation {
+    const c: Conversation = { id: randomUUID(), title, updatedAt: Date.now() }
+    this.db.prepare('INSERT INTO conversations (id, title, updated_at) VALUES (@id, @title, @updatedAt)').run(c)
+    return c
+  }
+
+  deleteConversation(id: string): void {
+    this.db.prepare('DELETE FROM conversations WHERE id = ?').run(id)
+  }
+
+  /** Last `limit` messages of a conversation, oldest first. */
+  getChat(conversationId: string, limit = MAX_ROWS): ChatMessage[] {
+    const rows = this.db
+      .prepare('SELECT role, content, ts FROM chat_messages WHERE conversation_id = ? ORDER BY id DESC LIMIT ?')
+      .all(conversationId, clampLimit(limit, MAX_ROWS)) as ChatMessage[]
+    return rows.reverse()
+  }
+
+  addChatMessage(conversationId: string, role: ChatMessage['role'], content: string, ts = Date.now()): void {
+    this.db.transaction(() => {
+      this.db
+        .prepare('INSERT INTO chat_messages (conversation_id, role, content, ts) VALUES (?, ?, ?, ?)')
+        .run(conversationId, role, content, ts)
+      this.db.prepare('UPDATE conversations SET updated_at = ? WHERE id = ?').run(ts, conversationId)
+    })()
+  }
+}
+
+interface ServiceRow {
+  id: string
+  recipe: Source
+  name: string
+  url: string | null
+  workspace_id: string | null
+  position: number
+  enabled: number
+}
+
+const toService = (r: ServiceRow): Service => ({
+  id: r.id,
+  recipe: r.recipe,
+  name: r.name,
+  url: r.url,
+  workspaceId: r.workspace_id,
+  position: r.position,
+  enabled: r.enabled === 1
+})
+
+export interface Conversation {
+  id: string
+  title: string
+  updatedAt: number
+}
+
+export interface ChatMessage {
+  role: 'user' | 'assistant'
+  content: string
+  ts: number
 }

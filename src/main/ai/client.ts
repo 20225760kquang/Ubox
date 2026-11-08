@@ -1,20 +1,23 @@
 import OpenAI from 'openai'
 import type { SettingsStore } from '../settings'
 import { makeFetch } from '../net'
+import { PROVIDERS } from '../recipes'
 
 export interface Llm {
   client: OpenAI
   model: string
 }
 
-/** Builds an OpenAI-compatible client from current settings (aigw/LiteLLM, OpenAI, local servers…). */
+/** Builds an OpenAI-compatible client for the provider chosen in settings. */
 export function createLlm(settings: SettingsStore): Llm {
   const s = settings.get()
-  if (!s.llmBaseUrl || !s.llmModel) throw new Error('Chưa cấu hình LLM (base URL và model) trong Cài đặt')
+  const provider = PROVIDERS.find((p) => p.id === s.llmProvider && p.available)
+  if (!provider) throw new Error('Nhà cung cấp AI chưa được hỗ trợ; hãy chọn OpenRouter trong Cài đặt')
+  const apiKey = settings.llmKey(provider.id)
+  if (!apiKey || !s.llmModel) throw new Error(`Chưa nhập API key hoặc model ${provider.name} trong Cài đặt`)
   const client = new OpenAI({
-    baseURL: s.llmBaseUrl,
-    // Local servers often need no key, but the SDK requires a value
-    apiKey: settings.getSecret('llmApiKey') || 'not-needed',
+    baseURL: provider.baseUrl,
+    apiKey,
     fetch: makeFetch(s.httpProxy),
     timeout: 60_000,
     maxRetries: 2
@@ -28,4 +31,20 @@ export function extractJson(text: string): unknown {
   const end = text.lastIndexOf('}')
   if (start < 0 || end <= start) throw new Error('Phản hồi của model không chứa JSON')
   return JSON.parse(text.slice(start, end + 1))
+}
+
+/**
+ * Model ids a provider lists. OpenRouter's catalogue is public; Together needs the saved key
+ * and answers with a bare array instead of `{ data: [...] }`.
+ */
+export async function listModels(settings: SettingsStore, providerId: string): Promise<string[]> {
+  const provider = PROVIDERS.find((p) => p.id === providerId && p.available)
+  if (!provider) return []
+  const key = settings.llmKey(provider.id)
+  const res = await makeFetch(settings.get().httpProxy)(`${provider.baseUrl}/models`, {
+    headers: key ? { Authorization: `Bearer ${key}` } : {}
+  })
+  if (!res.ok) throw new Error(`Không tải được danh sách model (HTTP ${res.status})`)
+  const body = (await res.json()) as { id: string }[] | { data?: { id: string }[] }
+  return (Array.isArray(body) ? body : (body.data ?? [])).map((m) => m.id).sort()
 }

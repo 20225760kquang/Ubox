@@ -1,23 +1,28 @@
 Đồ án tốt nghiệp
 20225760 - Nguyễn Khắc Quang
 
-# Unify Inbox (MVP)
+# Ubox (MVP)
 
-Ứng dụng desktop gom tin nhắn và thông báo từ nhiều nền tảng vào một hộp thư, kèm trợ lý AI:
-phân loại mức ưu tiên, nhắc tin chưa trả lời, soạn nháp, tìm kiếm và trả lời theo yêu cầu.
+Ứng dụng desktop gom 12 nền tảng mạng xã hội, email và nhắn tin vào một giao diện (kiểu Ferdium/Rambox),
+kèm trợ lý AI: phân loại mức ưu tiên, nhắc tin chưa trả lời, soạn nháp, tìm kiếm và trả lời theo yêu cầu.
+Tài liệu thiết kế: [`.docs/OVERVIEW.md`](.docs/OVERVIEW.md), [`.docs/MVP_PLAN.md`](.docs/MVP_PLAN.md).
 
 | Nền tảng | Cách kết nối | Đọc | Ghi |
 |---|---|---|---|
-| Telegram | API chính thức MTProto (`teleproto`) | Tin mới + tin chưa đọc lúc khởi động | Gửi tin sau khi người dùng duyệt |
-| Facebook, Instagram, Threads, LinkedIn | Webview đăng nhập trên máy người dùng | Thông báo mà trang tự hiển thị (Web Notifications) | Không tự động: AI soạn nháp, người dùng tự gửi trên trang |
+| Telegram | API chính thức MTProto (`teleproto`); có thể thêm web.telegram.org để xem | Tin mới + tin chưa đọc lúc khởi động | Gửi tin sau khi người dùng duyệt |
+| Facebook, Instagram, Threads, LinkedIn, Gmail, Outlook, Zalo, Messenger, Discord, Teams, Slack | Webview đăng nhập trên máy người dùng, mỗi tài khoản một phiên riêng | Thông báo mà trang tự hiển thị (Web Notifications); agent đọc trang khi được yêu cầu | Agent thao tác trên trang (click, gõ, gửi) khi người dùng yêu cầu trong khung chat |
+
+Dịch vụ được thêm qua UI (thêm cùng nền tảng nhiều lần = nhiều tài khoản) và nhóm theo Workspace.
 
 ## Kiến trúc
 
 ```
 src/main/            tiến trình chính (Electron)
-  connectors/        Telegram, mạng xã hội (webview), registry, kiểu Item chung
-  ai/                client OpenAI-compatible, phân loại, soạn nháp, trợ lý + tools
-  db.ts              SQLite + FTS5 (tìm kiếm không dấu)
+  recipes.ts         catalog 12 nền tảng, kiểu Service/Workspace, danh sách nhà cung cấp AI
+  connectors/        Telegram, webview (phiên theo dịch vụ), registry, kiểu Item chung
+  ai/                client LLM, phân loại, soạn nháp; trợ lý = harness OpenAI Agents SDK + tools
+  browser.ts         agent điều khiển <webview> của dịch vụ: snapshot có ref, click/gõ bằng sự kiện input thật
+  db.ts              SQLite + FTS5 (tìm kiếm không dấu); dịch vụ, workspace, lịch sử chat
   settings.ts        cài đặt; secret mã hoá bằng keyring hệ điều hành
   reminders.ts       nhắc tin cần trả lời
 src/preload/         cầu nối IPC cho UI; hook thông báo cho webview
@@ -25,8 +30,10 @@ src/renderer/        giao diện React + Tailwind
 ```
 
 Nguyên tắc an toàn:
-- AI chỉ đọc dữ liệu đã có trong app, mỗi lần tối đa 100 mục; không có chức năng thu thập hàng loạt.
-- Mọi thao tác gửi đều cần người dùng bấm duyệt; với mạng xã hội app không bao giờ tự gửi.
+- Tool hộp thư chỉ đọc dữ liệu đã có trong app, mỗi lần tối đa 100 mục; không có chức năng thu thập hàng loạt.
+- Gửi Telegram qua API cần người dùng bấm duyệt.
+- **Bản demo**: agent thao tác trình duyệt chưa có guardrail; nó làm đúng yêu cầu trong khung chat, kể cả bấm gửi
+  trên trang. Guardrail để giai đoạn 2 (xem `.docs/OVERVIEW.md` §3.4).
 
 ## Chạy thử
 
@@ -55,10 +62,23 @@ Workflow `.github/workflows/ci.yml`:
 Đóng gói tại máy: `pnpm package` (kết quả trong `dist/`). Bản cài chưa được ký nên Windows/macOS sẽ cảnh báo.
 AppImage do electron-builder tạo cần `libfuse2`; nếu máy không có, chạy với `--appimage-extract-and-run`.
 
+### `.env` (chỉ khi phát triển)
+
+Đặt ở thư mục gốc, đã có trong `.gitignore` và không được đóng gói:
+
+```
+TOGETHER_API_KEY=...
+TOGETHER_DEFAULT_MODEL=zai-org/GLM-5.3-Flash
+```
+
+Key trong `.env` (`<PROVIDER>_API_KEY`) được dùng khi chưa nhập key trong Cài đặt; key nhập trong Cài đặt được ưu tiên.
+
 ### Cấu hình trong app (mục Cài đặt)
 
-- **Mô hình AI**: base URL tương thích OpenAI (OpenAI, LiteLLM/aigw, Ollama…), model, API key.
-  Proxy để trống thì dùng `HTTPS_PROXY`; với localhost không bao giờ đi proxy.
+- **Mô hình AI**: nhà cung cấp (bản MVP: OpenRouter hoặc Together AI), model (gợi ý từ danh sách của nhà cung cấp)
+  và API key riêng cho từng nhà cung cấp, tạo tại <https://openrouter.ai/keys> hoặc
+  <https://api.together.ai/settings/api-keys>. Proxy để trống thì dùng `HTTPS_PROXY`.
 - **Telegram**: `api_id`/`api_hash` tạo tại <https://my.telegram.org>. Mạng chặn Telegram thì đặt
   proxy dạng `http://host:port` (HTTP CONNECT) hoặc `socks5://host:port`. Sau đó đăng nhập ở mục Tài khoản.
-- **Mạng xã hội**: mở từng mạng ở thanh bên, đăng nhập và bật thông báo trình duyệt trong cài đặt của trang.
+- **Dịch vụ**: "Thêm / quản lý dịch vụ" ở thanh bên → chọn nền tảng, đặt tên, gán workspace; mở dịch vụ, đăng nhập
+  và bật thông báo trình duyệt trong cài đặt của trang.

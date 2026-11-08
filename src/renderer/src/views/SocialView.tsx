@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { WebviewTag } from 'electron'
-import type { SocialService } from '../../../main/connectors/social'
+import { partitionFor, recipeOf, type Service } from '../../../main/recipes'
 
 /** Parses the unread count sites put in the tab title, e.g. "(3) Facebook". */
 export function badgeFromTitle(title: string): number {
@@ -11,35 +11,40 @@ export function badgeFromTitle(title: string): number {
 export default function SocialView({
   service,
   visible,
-  onBadge
+  onBadge,
+  onRef
 }: {
-  service: SocialService & { partition: string }
+  service: Service
   visible: boolean
   onBadge: (n: number) => void
+  /** Hands the webview to the navbar's back/forward/reload/home buttons */
+  onRef: (el: WebviewTag | null) => void
 }): React.ReactNode {
   const ref = useRef<HTMLWebViewElement>(null)
-  const onBadgeRef = useRef(onBadge)
-  onBadgeRef.current = onBadge
+  const cb = useRef({ onBadge, onRef })
+  cb.current = { onBadge, onRef }
 
   useEffect(() => {
     const el = ref.current
     if (!el) return
-    const onTitle = (e: Event): void => onBadgeRef.current(badgeFromTitle((e as Event & { title: string }).title))
+    cb.current.onRef(el as unknown as WebviewTag)
+    const onTitle = (e: Event): void => cb.current.onBadge(badgeFromTitle((e as Event & { title: string }).title))
     el.addEventListener('page-title-updated', onTitle)
-    return () => el.removeEventListener('page-title-updated', onTitle)
+    return () => {
+      el.removeEventListener('page-title-updated', onTitle)
+      cb.current.onRef(null)
+    }
   }, [])
 
   return (
     <div className={`absolute inset-0 flex-col ${visible ? 'flex' : 'hidden'}`}>
-      <div className="flex items-center gap-2 border-b border-slate-200 bg-white px-4 py-2 text-sm">
-        <span className="font-medium">{service.name}</span>
-        <span className="text-slate-400">· đăng nhập trực tiếp trên trang; app chỉ ghi nhận thông báo trang hiển thị</span>
-        <div className="flex-1" />
-        <button className="text-slate-500 hover:text-slate-800" onClick={() => (ref.current as unknown as WebviewTag | null)?.reload()}>
-          Tải lại
-        </button>
-      </div>
-      <webview ref={ref} src={service.url} partition={service.partition} allowpopups className="flex-1" />
+      <webview
+        ref={ref}
+        src={service.url ?? recipeOf(service.recipe).url}
+        partition={partitionFor(service.id)}
+        allowpopups
+        className="flex-1"
+      />
     </div>
   )
 }

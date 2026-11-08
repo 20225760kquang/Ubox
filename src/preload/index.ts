@@ -1,10 +1,10 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type { Item, Source, ConnectorStatus } from '../main/connectors/types'
-import type { ListFilter } from '../main/db'
+import type { ChatMessage, Conversation, ListFilter } from '../main/db'
 import type { AppSettings } from '../main/settings'
-import type { ChatTurn } from '../main/ai/assistant'
 import type { PendingAction } from '../main/ai/pending'
-import type { SocialService } from '../main/connectors/social'
+import type { AgentStep } from '../main/ai/assistant'
+import type { Service, Workspace } from '../main/recipes'
 
 type Unsubscribe = () => void
 
@@ -28,7 +28,10 @@ const api = {
     onUpdated: (cb: () => void) => on('items:updated', cb)
   },
   settings: {
-    get: () => invoke<{ settings: AppSettings; secrets: { llmApiKey: boolean; telegramApiHash: boolean } }>('settings:get'),
+    get: () =>
+      invoke<{ settings: AppSettings; secrets: { llmApiKeys: Record<string, boolean>; telegramApiHash: boolean } }>(
+        'settings:get'
+      ),
     update: (patch: Partial<AppSettings>, secrets?: { llmApiKey?: string; telegramApiHash?: string }) =>
       invoke<AppSettings>('settings:update', patch, secrets)
   },
@@ -44,7 +47,7 @@ const api = {
   },
   ai: {
     draft: (itemId: string, instruction?: string) => invoke<string>('ai:draft', itemId, instruction),
-    chat: (history: ChatTurn[]) => invoke<string>('ai:chat', history),
+    models: (providerId: string) => invoke<string[]>('ai:models', providerId),
     classifyNow: () => invoke<void>('ai:classifyNow'),
     onError: (cb: (message: string) => void) => on('ai:error', cb)
   },
@@ -55,8 +58,29 @@ const api = {
     onChanged: (cb: (list: PendingAction[]) => void) => on('actions:changed', cb)
   },
   sendDirect: (source: Source, threadId: string, text: string) => invoke<void>('send:direct', source, threadId, text),
-  social: {
-    services: () => invoke<(SocialService & { partition: string })[]>('social:services')
+  chat: {
+    list: () => invoke<Conversation[]>('chat:list'),
+    get: (id: string) => invoke<ChatMessage[]>('chat:get', id),
+    remove: (id: string) => invoke<void>('chat:delete', id),
+    send: (conversationId: string | null, text: string) =>
+      invoke<{ conversationId: string; reply: string }>('chat:send', conversationId, text),
+    stop: () => invoke<void>('chat:stop'),
+    onStep: (cb: (step: AgentStep) => void) => on('agent:step', cb)
+  },
+  services: {
+    list: () => invoke<Service[]>('services:list'),
+    add: (recipe: Source, name: string, workspaceId?: string | null) =>
+      invoke<Service>('services:add', recipe, name, workspaceId),
+    update: (id: string, patch: Partial<Pick<Service, 'name' | 'url' | 'workspaceId' | 'enabled'>>) =>
+      invoke<void>('services:update', id, patch),
+    remove: (id: string) => invoke<void>('services:remove', id),
+    reorder: (ids: string[]) => invoke<void>('services:reorder', ids)
+  },
+  workspaces: {
+    list: () => invoke<Workspace[]>('workspaces:list'),
+    add: (name: string) => invoke<Workspace>('workspaces:add', name),
+    rename: (id: string, name: string) => invoke<void>('workspaces:rename', id, name),
+    remove: (id: string) => invoke<void>('workspaces:remove', id)
   },
   onNavigate: (cb: (target: { view: string; itemId?: string }) => void) => on('navigate', cb)
 }

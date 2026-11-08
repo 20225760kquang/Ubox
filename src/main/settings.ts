@@ -1,8 +1,9 @@
 import type { Db } from './db'
-import type { SocialSource } from './connectors/types'
+import { PROVIDERS } from './recipes'
 
 export interface AppSettings {
-  llmBaseUrl: string
+  /** Id from PROVIDERS in recipes.ts */
+  llmProvider: string
   llmModel: string
   /** HTTP(S) proxy for LLM calls; empty = use HTTPS_PROXY env, "direct" = none */
   httpProxy: string
@@ -10,21 +11,20 @@ export interface AppSettings {
   /** Proxy for Telegram: "http://host:port" (CONNECT) or "socks5://host:port"; empty = direct */
   telegramProxy: string
   reminderMinutes: number
-  enabledSocial: SocialSource[]
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  llmBaseUrl: 'https://api.openai.com/v1',
-  llmModel: 'gpt-4o-mini',
+  llmProvider: 'together',
+  llmModel: process.env.TOGETHER_DEFAULT_MODEL || PROVIDERS.find((p) => p.id === 'together')!.defaultModel,
   httpProxy: '',
   telegramApiId: '',
   telegramProxy: '',
-  reminderMinutes: 30,
-  enabledSocial: ['facebook', 'instagram', 'threads', 'linkedin']
+  reminderMinutes: 30
 }
 
-export type SecretKey = 'llmApiKey' | 'telegramApiHash' | 'telegramSession'
-const SECRET_KEYS: SecretKey[] = ['llmApiKey', 'telegramApiHash', 'telegramSession']
+/** One LLM key per provider, so switching provider never sends a key to the wrong service. */
+export type SecretKey = `llmApiKey:${string}` | 'telegramApiHash' | 'telegramSession'
+const SECRET_KEYS: SecretKey[] = [...PROVIDERS.map((p) => `llmApiKey:${p.id}` as const), 'telegramApiHash', 'telegramSession']
 
 export interface SecretCodec {
   encrypt(plain: string): Promise<string>
@@ -83,5 +83,10 @@ export class SettingsStore {
 
   hasSecret(key: SecretKey): boolean {
     return this.secrets.has(key)
+  }
+
+  /** Saved key, else `<PROVIDER>_API_KEY` from the environment (.env in development). */
+  llmKey(providerId: string): string {
+    return this.getSecret(`llmApiKey:${providerId}`) || process.env[`${providerId.toUpperCase()}_API_KEY`] || ''
   }
 }

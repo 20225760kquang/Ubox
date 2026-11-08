@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { AppSettings } from '../../../main/settings'
-import { SOCIAL_SOURCES, type SocialSource } from '../../../main/connectors/types'
-import { Button, inputClass, SOURCE_LABEL } from '../ui'
+import { PROVIDERS } from '../../../main/recipes'
+import { Button, inputClass } from '../ui'
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }): React.ReactNode {
   return (
@@ -13,12 +13,21 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   )
 }
 
-export default function Settings({ onSaved }: { onSaved: () => void }): React.ReactNode {
+const KEY_PAGE: Record<string, string> = {
+  openrouter: 'openrouter.ai/keys',
+  together: 'api.together.ai/settings/api-keys'
+}
+
+export default function Settings(): React.ReactNode {
   const [s, setS] = useState<AppSettings | null>(null)
-  const [hasSecret, setHasSecret] = useState({ llmApiKey: false, telegramApiHash: false })
+  const [hasSecret, setHasSecret] = useState<{ llmApiKeys: Record<string, boolean>; telegramApiHash: boolean }>({
+    llmApiKeys: {},
+    telegramApiHash: false
+  })
   const [llmApiKey, setLlmApiKey] = useState('')
   const [apiHash, setApiHash] = useState('')
   const [saved, setSaved] = useState(false)
+  const [models, setModels] = useState<string[]>([])
 
   useEffect(() => {
     void window.api.settings.get().then((r) => {
@@ -27,7 +36,16 @@ export default function Settings({ onSaved }: { onSaved: () => void }): React.Re
     })
   }, [])
 
+  const provider = s?.llmProvider
+  const providerHasKey = provider ? hasSecret.llmApiKeys[provider] : false
+  useEffect(() => {
+    if (!provider) return
+    // Only for autocomplete; typing a model id still works when the list cannot load
+    window.api.ai.models(provider).then(setModels, () => setModels([]))
+  }, [provider, providerHasKey])
+
   if (!s) return null
+  const current = PROVIDERS.find((p) => p.id === s.llmProvider) ?? PROVIDERS[0]
   const set = <K extends keyof AppSettings>(k: K, v: AppSettings[K]): void => setS({ ...s, [k]: v })
 
   const save = async (): Promise<void> => {
@@ -35,16 +53,15 @@ export default function Settings({ onSaved }: { onSaved: () => void }): React.Re
       ...(llmApiKey ? { llmApiKey } : {}),
       ...(apiHash ? { telegramApiHash: apiHash } : {})
     })
-    setHasSecret({ llmApiKey: hasSecret.llmApiKey || !!llmApiKey, telegramApiHash: hasSecret.telegramApiHash || !!apiHash })
+    setHasSecret({
+      llmApiKeys: { ...hasSecret.llmApiKeys, [s.llmProvider]: hasSecret.llmApiKeys[s.llmProvider] || !!llmApiKey },
+      telegramApiHash: hasSecret.telegramApiHash || !!apiHash
+    })
     setLlmApiKey('')
     setApiHash('')
     setSaved(true)
     setTimeout(() => setSaved(false), 2000)
-    onSaved()
   }
-
-  const toggleSocial = (src: SocialSource, on: boolean): void =>
-    set('enabledSocial', on ? [...s.enabledSocial, src] : s.enabledSocial.filter((x) => x !== src))
 
   return (
     <div className="h-full overflow-y-auto p-8">
@@ -52,18 +69,46 @@ export default function Settings({ onSaved }: { onSaved: () => void }): React.Re
         <h1 className="text-xl font-semibold">Cài đặt</h1>
 
         <section className="space-y-4 rounded-lg bg-white p-5 ring-1 ring-slate-200">
-          <h2 className="font-medium">Mô hình AI (tương thích OpenAI)</h2>
-          <Field label="Base URL" hint="Ví dụ gateway LiteLLM/aigw, https://api.openai.com/v1, hoặc http://localhost:11434/v1">
-            <input className={inputClass} value={s.llmBaseUrl} onChange={(e) => set('llmBaseUrl', e.target.value)} />
+          <h2 className="font-medium">Mô hình AI</h2>
+          <Field label="Nhà cung cấp" hint="Bản MVP tích hợp OpenRouter và Together AI; các nhà cung cấp khác sẽ có sau">
+            <select
+              className={inputClass}
+              value={s.llmProvider}
+              onChange={(e) => {
+                const p = PROVIDERS.find((x) => x.id === e.target.value)!
+                setS({ ...s, llmProvider: p.id, llmModel: p.defaultModel })
+                setLlmApiKey('')
+              }}
+            >
+              {PROVIDERS.map((p) => (
+                <option key={p.id} value={p.id} disabled={!p.available}>
+                  {p.name}
+                  {p.available ? '' : ' (sắp có)'}
+                </option>
+              ))}
+            </select>
           </Field>
-          <Field label="Model">
-            <input className={inputClass} value={s.llmModel} onChange={(e) => set('llmModel', e.target.value)} />
+          <Field
+            label="Model"
+            hint={`Mã model của ${current.name}, ví dụ ${current.defaultModel}${
+              current.id === 'together' && !providerHasKey ? ' · lưu API key để hiện danh sách gợi ý' : ''
+            }`}
+          >
+            <input className={inputClass} list="llm-models" value={s.llmModel} onChange={(e) => set('llmModel', e.target.value)} />
+            <datalist id="llm-models">
+              {models.map((m) => (
+                <option key={m} value={m} />
+              ))}
+            </datalist>
           </Field>
-          <Field label="API key" hint="Lưu mã hoá bằng keyring của hệ điều hành">
+          <Field
+            label={`API key ${current.name}`}
+            hint={`Tạo tại ${KEY_PAGE[current.id] ?? current.baseUrl} · mỗi nhà cung cấp một key riêng, lưu mã hoá bằng keyring của hệ điều hành`}
+          >
             <input
               className={inputClass}
               type="password"
-              placeholder={hasSecret.llmApiKey ? '•••••• (đã lưu, nhập để thay)' : ''}
+              placeholder={providerHasKey ? '•••••• (đã lưu, nhập để thay)' : ''}
               value={llmApiKey}
               onChange={(e) => setLlmApiKey(e.target.value)}
             />
@@ -93,7 +138,7 @@ export default function Settings({ onSaved }: { onSaved: () => void }): React.Re
         </section>
 
         <section className="space-y-4 rounded-lg bg-white p-5 ring-1 ring-slate-200">
-          <h2 className="font-medium">Nhắc nhở & mạng xã hội</h2>
+          <h2 className="font-medium">Nhắc nhở</h2>
           <Field label="Nhắc tin cần trả lời sau (phút)" hint="0 = tắt nhắc nhở">
             <input
               className={inputClass}
@@ -103,19 +148,6 @@ export default function Settings({ onSaved }: { onSaved: () => void }): React.Re
               onChange={(e) => set('reminderMinutes', Number(e.target.value))}
             />
           </Field>
-          <div className="space-y-1">
-            <span className="text-sm font-medium text-slate-700">Mạng xã hội hiển thị</span>
-            {SOCIAL_SOURCES.map((src) => (
-              <label key={src} className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={s.enabledSocial.includes(src)}
-                  onChange={(e) => toggleSocial(src, e.target.checked)}
-                />
-                {SOURCE_LABEL[src]}
-              </label>
-            ))}
-          </div>
         </section>
 
         <div className="flex items-center justify-end gap-3">

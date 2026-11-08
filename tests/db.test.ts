@@ -57,4 +57,34 @@ describe('Db', () => {
     db.insertItems([newItem({ fromMe: true }), newItem()])
     expect(db.unclassified()).toHaveLength(1)
   })
+
+  it('keeps several accounts of a platform and orders them', () => {
+    const a = db.addService({ recipe: 'gmail', name: 'Gmail công ty' })
+    const b = db.addService({ recipe: 'gmail', name: 'Gmail cá nhân' })
+    expect(db.listServices().map((s) => s.name)).toEqual(['Gmail công ty', 'Gmail cá nhân'])
+    db.reorderServices([b.id, a.id])
+    db.updateService(a.id, { enabled: false, url: '' })
+    expect(db.listServices()).toMatchObject([{ id: b.id }, { id: a.id, enabled: false, url: null }])
+    db.removeService(a.id)
+    expect(db.getService(a.id)).toBeUndefined()
+  })
+
+  it('moves services to every workspace when theirs is deleted', () => {
+    const w = db.addWorkspace('Công việc')
+    const s = db.addService({ recipe: 'slack', name: 'Slack', workspaceId: w.id })
+    expect(db.getService(s.id)?.workspaceId).toBe(w.id)
+    db.removeWorkspace(w.id)
+    expect(db.getService(s.id)?.workspaceId).toBeNull()
+  })
+
+  it('stores chat history per conversation and deletes it with the conversation', () => {
+    const c = db.createConversation('Hỏi lịch họp')
+    db.addChatMessage(c.id, 'user', 'Mai có họp không?', 1)
+    db.addChatMessage(c.id, 'assistant', 'Có, lúc 9h.', 2)
+    expect(db.getChat(c.id).map((m) => m.content)).toEqual(['Mai có họp không?', 'Có, lúc 9h.'])
+    expect(db.getChat(c.id, 1).map((m) => m.role)).toEqual(['assistant'])
+    expect(db.listConversations()[0]).toMatchObject({ id: c.id, updatedAt: 2 })
+    db.deleteConversation(c.id)
+    expect(db.getChat(c.id)).toEqual([])
+  })
 })

@@ -2,9 +2,10 @@ import { z } from 'zod'
 import type OpenAI from 'openai'
 import type { Db } from '../db'
 import type { Registry } from '../connectors/registry'
-import type { Item } from '../connectors/types'
+import { SOURCES, type Item } from '../connectors/types'
 import type { PendingStore } from './pending'
 import type { Llm } from './client'
+import type { BrowserControl } from '../browser'
 import { draftReply } from './draft'
 import { itemLine } from './format'
 
@@ -13,9 +14,9 @@ export interface ToolContext {
   registry: Registry
   pending: PendingStore
   llm: Llm
+  browser: BrowserControl
 }
 
-const SOURCES = ['telegram', 'facebook', 'instagram', 'threads', 'linkedin'] as const
 const PRIORITY = ['urgent', 'needs_reply', 'fyi', 'noise'] as const
 
 interface ToolDef<S extends z.ZodType> {
@@ -29,10 +30,13 @@ const tool = <S extends z.ZodType>(d: ToolDef<S>): ToolDef<S> => d
 const lines = (items: Item[]): string =>
   items.length ? items.map((it) => itemLine(it)).join('\n') : 'Không có kết quả.'
 
+const service = z.string().describe('id của dịch vụ (từ browser_list_services) hoặc tên dịch vụ')
+const ref = z.number().int().min(1).describe('số ref trong snapshot gần nhất')
+
 /**
- * Tools only see the local inbox and are capped at 100 rows per call (see MAX_ROWS),
- * so the assistant cannot be used to crawl a platform. The only write is `send_message`,
- * which creates a pending action for the user to approve.
+ * Inbox tools only see the local inbox and are capped at 100 rows per call (see MAX_ROWS).
+ * `send_message` creates a pending action for the user to approve.
+ * Browser tools drive the user's logged-in webviews; demo only, no guardrails yet (see MVP_PLAN).
  */
 export const TOOLS = {
   list_unread: tool({
@@ -78,10 +82,67 @@ export const TOOLS = {
       const it = db.getItem(a.item_id)
       if (!it) return 'Không tìm thấy mục.'
       if (!registry.canSend(it.source))
-        return `Không thể gửi tự động qua ${it.source}. Hãy đưa bản nháp cho người dùng tự gửi trong ứng dụng.`
+        return `Không thể gửi tự động qua ${it.source}. Nếu người dùng yêu cầu gửi, dùng các tool browser_* trên dịch vụ đó; nếu không, đưa bản nháp cho người dùng.`
       const action = pending.add({ source: it.source, threadId: it.threadId, threadTitle: it.threadTitle, text: a.text })
       return `Đã tạo yêu cầu gửi (id ${action.id}) tới "${it.threadTitle}". Đang chờ người dùng duyệt; chưa gửi.`
     }
+  }),
+
+  browser_list_services: tool({
+    description: 'Liệt kê các dịch vụ web (Facebook, Gmail, Zalo…) người dùng đã thêm vào app, kèm id và URL hiện tại.',
+    schema: z.object({}),
+    run: (_a, { browser }) => browser.listServices()
+  }),
+
+  browser_snapshot: tool({
+    description:
+      'Mở dịch vụ trên màn hình và chụp snapshot dạng text: các phần tử tương tác được đánh số [ref] và nội dung rút gọn.',
+    schema: z.object({ service }),
+    run: (a, { browser }) => browser.snapshot(a.service)
+  }),
+
+  browser_click: tool({
+    description: 'Click vào phần tử theo ref. Trả về snapshot mới sau khi click.',
+    schema: z.object({ service, ref }),
+    run: (a, { browser }) => browser.click(a.service, a.ref)
+  }),
+
+  browser_type: tool({
+    description:
+      'Gõ text vào ô nhập (input, ô tìm kiếm, ô soạn tin) theo ref, thay nội dung cũ. submit=true để nhấn Enter sau khi gõ.',
+    schema: z.object({ service, ref, text: z.string(), submit: z.boolean().optional() }),
+    run: (a, { browser }) => browser.type(a.service, a.ref, a.text, a.submit ?? false)
+  }),
+
+  browser_press: tool({
+    description: 'Nhấn một phím: Enter, Escape, Tab, Backspace, ArrowDown, ArrowUp, PageDown…',
+    schema: z.object({ service, key: z.string().min(1) }),
+    run: (a, { browser }) => browser.press(a.service, a.key)
+  }),
+
+  browser_scroll: tool({
+    description:
+      'Cuộn lên/xuống. Truyền ref của một phần tử nằm trong khung cần cuộn (vd. một mục trong danh sách chat bật lên) để cuộn đúng khung đó thay vì trang phía sau.',
+    schema: z.object({ service, direction: z.enum(['up', 'down']), ref: ref.optional() }),
+    run: (a, { browser }) => browser.scroll(a.service, a.direction, a.ref)
+  }),
+
+  browser_navigate: tool({
+    description: 'Mở một địa chỉ https:// trong dịch vụ (vd. trang tìm kiếm của nền tảng).',
+    schema: z.object({ service, url: z.string() }),
+    run: (a, { browser }) => browser.navigate(a.service, a.url)
+  }),
+
+  browser_back: tool({
+    description: 'Quay lại trang trước trong dịch vụ.',
+    schema: z.object({ service }),
+    run: (a, { browser }) => browser.back(a.service)
+  }),
+
+  browser_read_text: tool({
+    description: 'Đọc toàn bộ nội dung text chính của trang đang mở (tối đa 12.000 ký tự), dùng để tóm tắt hoặc trả lời câu hỏi.',
+    schema: z.object({ service }),
+    run: (a, { browser }) => browser.readText(a.service)
   })
 }
 

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import type { ConnectorStatus } from '../../../main/connectors/types'
-import type { SocialService } from '../../../main/connectors/social'
 import { Button, inputClass, SourceDot } from '../ui'
 
 const STATE_LABEL: Record<ConnectorStatus['state'], string> = {
@@ -12,7 +11,7 @@ const STATE_LABEL: Record<ConnectorStatus['state'], string> = {
   error: 'Lỗi'
 }
 
-export default function Accounts({ services }: { services: SocialService[] }): React.ReactNode {
+export default function Accounts(): React.ReactNode {
   const [tg, setTg] = useState<ConnectorStatus>({ state: 'disconnected' })
   const [phone, setPhone] = useState('')
   const [code, setCode] = useState('')
@@ -90,19 +89,12 @@ export default function Accounts({ services }: { services: SocialService[] }): R
         </section>
 
         <section className="space-y-3 rounded-lg bg-white p-5 ring-1 ring-slate-200">
-          <h2 className="font-medium">Mạng xã hội</h2>
+          <h2 className="font-medium">Dịch vụ web</h2>
           <p className="text-sm text-slate-500">
-            Mở từng mạng ở thanh bên và đăng nhập như trên trình duyệt. App chỉ ghi nhận thông báo mà trang hiển thị cho
-            bạn, không tự thu thập dữ liệu và không tự đăng hay gửi thay bạn. Nhớ bật thông báo trên trình duyệt trong cài
-            đặt của từng mạng.
+            Các nền tảng khác chạy dưới dạng trang web nhúng: thêm ở mục "Thêm / quản lý dịch vụ" trên thanh bên, mở và
+            đăng nhập như trên trình duyệt. App ghi nhận thông báo mà trang hiển thị cho bạn; Trợ lý AI chỉ thao tác trên trang khi bạn yêu cầu trong khung chat.
+            Nhớ bật thông báo trình duyệt trong cài đặt của từng trang.
           </p>
-          <ul className="space-y-1 text-sm">
-            {services.map((s) => (
-              <li key={s.source} className="flex items-center gap-2">
-                <SourceDot source={s.source} /> {s.name}
-              </li>
-            ))}
-          </ul>
         </section>
       </div>
     </div>

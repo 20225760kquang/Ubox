@@ -1,7 +1,19 @@
-export type Source = 'telegram' | 'facebook' | 'instagram' | 'threads' | 'linkedin'
-
-export const SOCIAL_SOURCES = ['facebook', 'instagram', 'threads', 'linkedin'] as const
-export type SocialSource = (typeof SOCIAL_SOURCES)[number]
+/** Every platform in scope; also the value of `items.source`. Details live in `recipes.ts`. */
+export const SOURCES = [
+  'facebook',
+  'instagram',
+  'threads',
+  'linkedin',
+  'gmail',
+  'outlook',
+  'zalo',
+  'messenger',
+  'telegram',
+  'discord',
+  'teams',
+  'slack'
+] as const
+export type Source = (typeof SOURCES)[number]
 
 export type Priority = 'urgent' | 'needs_reply' | 'fyi' | 'noise'
 
@@ -37,8 +49,8 @@ export interface ConnectorStatus {
 }
 
 /**
- * A source of items. Message platforms implement `send`; webview-backed
- * social sources do not, because writes there stay manual.
+ * A source of items reached through an API. Only these can `send`;
+ * webview-backed services have no connector and writes there stay manual.
  */
 export interface Connector {
   readonly source: Source

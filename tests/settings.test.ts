@@ -18,16 +18,16 @@ describe('SettingsStore', () => {
   it('stores secrets encrypted and reloads them', async () => {
     const db = new Db(':memory:')
     const a = new SettingsStore(db, codec)
-    await a.setSecret('llmApiKey', 'sk-123')
-    expect(db.getSetting('secret:llmApiKey')).toBe('x321-ks')
+    await a.setSecret('llmApiKey:openrouter', 'sk-123')
+    expect(db.getSetting('secret:llmApiKey:openrouter')).toBe('x321-ks')
 
     const b = new SettingsStore(db, codec)
-    expect(b.hasSecret('llmApiKey')).toBe(false)
+    expect(b.hasSecret('llmApiKey:openrouter')).toBe(false)
     await b.load()
-    expect(b.getSecret('llmApiKey')).toBe('sk-123')
+    expect(b.getSecret('llmApiKey:openrouter')).toBe('sk-123')
 
-    await b.setSecret('llmApiKey', '')
-    expect(b.hasSecret('llmApiKey')).toBe(false)
-    expect(db.getSetting('secret:llmApiKey')).toBeUndefined()
+    await b.setSecret('llmApiKey:openrouter', '')
+    expect(b.hasSecret('llmApiKey:openrouter')).toBe(false)
+    expect(db.getSetting('secret:llmApiKey:openrouter')).toBeUndefined()
   })
 })

@@ -25,7 +25,7 @@ beforeEach(() => {
     newItem({ id: 'tg1', text: 'Mai họp lúc 9h được không?' }),
     newItem({ id: 'fb1', source: 'facebook', kind: 'notification', threadId: 'facebook', text: 'An đã nhắc đến bạn' })
   ])
-  ctx = { db, registry, pending: new PendingStore(), llm: {} as ToolContext['llm'] }
+  ctx = { db, registry, pending: new PendingStore(), llm: {} as ToolContext['llm'], browser: {} as ToolContext['browser'] }
 })
 
 describe('assistant tools', () => {

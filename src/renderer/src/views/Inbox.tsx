@@ -6,17 +6,20 @@ const SOURCES = Object.keys(SOURCE_LABEL) as Source[]
 const PRIORITIES = Object.keys(PRIORITY_LABEL) as Priority[]
 
 export default function Inbox({
+  initialQuery = '',
   focusItemId,
-  onOpenSocial
+  onOpenItem
 }: {
+  /** From the navbar search box */
+  initialQuery?: string
   focusItemId?: string
-  onOpenSocial: (s: Source) => void
+  onOpenItem: (item: Item) => void
 }): React.ReactNode {
   const [items, setItems] = useState<Item[]>([])
   const [source, setSource] = useState<Source | ''>('')
   const [priority, setPriority] = useState<Priority | ''>('')
   const [unreadOnly, setUnreadOnly] = useState(false)
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState(initialQuery)
   const [selected, setSelected] = useState<Item | null>(null)
 
   const load = useCallback(async () => {
@@ -84,7 +87,7 @@ export default function Inbox({
         <ul className="flex-1 overflow-y-auto">
           {items.length === 0 && (
             <li className="p-6 text-center text-sm text-slate-400">
-              Chưa có gì. Kết nối Telegram ở mục Tài khoản hoặc đăng nhập mạng xã hội ở thanh bên.
+              Chưa có gì. Kết nối Telegram ở mục Tài khoản hoặc thêm dịch vụ ở thanh bên.
             </li>
           )}
           {items.map((it) => (
@@ -115,7 +118,7 @@ export default function Inbox({
         </ul>
       </section>
       {selected ? (
-        <ThreadPane key={selected.id} item={selected} onOpenSocial={onOpenSocial} onChanged={load} />
+        <ThreadPane key={selected.id} item={selected} onOpenItem={onOpenItem} onChanged={load} />
       ) : (
         <div className="flex flex-1 items-center justify-center text-sm text-slate-400">Chọn một mục để xem</div>
       )}
@@ -125,11 +128,11 @@ export default function Inbox({
 
 function ThreadPane({
   item,
-  onOpenSocial,
+  onOpenItem,
   onChanged
 }: {
   item: Item
-  onOpenSocial: (s: Source) => void
+  onOpenItem: (item: Item) => void
   onChanged: () => void
 }): React.ReactNode {
   const [thread, setThread] = useState<Item[]>([])
@@ -175,7 +178,7 @@ function ThreadPane({
 
   const copyAndOpen = async (): Promise<void> => {
     await navigator.clipboard.writeText(draft)
-    onOpenSocial(item.source)
+    onOpenItem(item)
   }
 
   return (
@@ -187,7 +190,7 @@ function ThreadPane({
           <div className="text-xs text-slate-500">{SOURCE_LABEL[item.source]}</div>
         </div>
         {item.source !== 'telegram' && (
-          <Button variant="secondary" onClick={() => onOpenSocial(item.source)}>
+          <Button variant="secondary" onClick={() => onOpenItem(item)}>
             Mở {SOURCE_LABEL[item.source]}
           </Button>
         )}
@@ -254,7 +257,7 @@ function ThreadPane({
       {!isMessage && (
         <footer className="flex items-center justify-between border-t border-slate-200 bg-white p-4 text-sm text-slate-500">
           Thông báo được ghi nhận từ trang {SOURCE_LABEL[item.source]}. Thao tác trả lời thực hiện trực tiếp trên trang.
-          <Button onClick={() => onOpenSocial(item.source)}>Mở {SOURCE_LABEL[item.source]}</Button>
+          <Button onClick={() => onOpenItem(item)}>Mở {SOURCE_LABEL[item.source]}</Button>
         </footer>
       )}
     </section>
