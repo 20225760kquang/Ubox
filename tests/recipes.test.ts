@@ -38,4 +38,11 @@ describe('checkOptions', () => {
     expect(() => checkOptions({ icon: 'data:image/svg+xml;base64,AAAA' })).toThrow()
     expect(() => checkOptions({ icon: 'https://evil.example/x.png' })).toThrow()
   })
+
+  it('validates proxy and user agent', () => {
+    expect(() => checkOptions({ proxy: 'socks5://127.0.0.1:1080', userAgent: 'Mozilla/5.0' })).not.toThrow()
+    expect(() => checkOptions({ proxy: 'ftp://x:1' })).toThrow()
+    expect(() => checkOptions({ proxy: 'http://user:pw@x:1' })).toThrow()
+    expect(() => checkOptions({ userAgent: 'a\r\nX-Evil: 1' })).toThrow()
+  })
 })

@@ -133,7 +133,8 @@ app.whenReady().then(async () => {
   )
   webviews.onCrash = (id, reason) => send('service:crashed', id, reason)
   seedServices(db)
-  db.listServices().forEach((svc) => webviews.configure(svc))
+  // Awaited so no page loads before its proxy is in place
+  await Promise.all(db.listServices().map((svc) => webviews.configure(svc)))
   const browser = new BrowserControl(webviews, db, (id) => send('navigate', { view: `service:${id}` }))
 
   // Classification runs a few seconds after new items arrive, one batch at a time
@@ -182,7 +183,7 @@ app.whenReady().then(async () => {
       const next = settings.update(patch)
       if (patch.autoStart !== undefined) setAutoStart(next.autoStart)
       nativeTheme.themeSource = next.theme
-      db.listServices().forEach((svc) => webviews.configure(svc))
+      await Promise.all(db.listServices().map((svc) => webviews.configure(svc)))
       // The key belongs to the provider being saved alongside it
       if (secrets.llmApiKey !== undefined) await settings.setSecret(`llmApiKey:${next.llmProvider}`, secrets.llmApiKey)
       if (secrets.telegramApiHash !== undefined) await settings.setSecret('telegramApiHash', secrets.telegramApiHash)
@@ -237,7 +238,7 @@ app.whenReady().then(async () => {
   })
 
   ipcMain.handle('services:list', () => db.listServices())
-  ipcMain.handle('services:add', (_e, recipe: Source, name: string, workspaceId?: string | null, url?: string) => {
+  ipcMain.handle('services:add', async (_e, recipe: Source, name: string, workspaceId?: string | null, url?: string) => {
     if (!SOURCES.includes(recipe)) throw new Error('Nền tảng không hợp lệ')
     if (recipe === 'custom' && !isHttpsUrl(String(url))) throw new Error('URL phải là địa chỉ https:// hợp lệ')
     const svc = db.addService({
@@ -246,18 +247,18 @@ app.whenReady().then(async () => {
       workspaceId: workspaceId ?? null,
       url: recipe === 'custom' ? String(url) : null
     })
-    webviews.configure(svc)
+    await webviews.configure(svc)
     return svc
   })
   ipcMain.handle(
     'services:update',
-    (_e, id: string, patch: ServicePatch) => {
+    async (_e, id: string, patch: ServicePatch) => {
       if (patch.url && !isHttpsUrl(patch.url)) throw new Error('URL phải là địa chỉ https:// hợp lệ')
       if ('url' in patch && !patch.url && db.getService(String(id))?.recipe === 'custom') throw new Error('Web app tuỳ chỉnh phải có URL')
       if (patch.options) checkOptions(patch.options)
       db.updateService(String(id), patch)
       const svc = db.getService(String(id))
-      if (svc) webviews.configure(svc)
+      if (svc) await webviews.configure(svc)
     }
   )
   ipcMain.handle('services:remove', async (_e, id: string) => {

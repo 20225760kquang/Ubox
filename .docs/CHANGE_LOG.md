@@ -1,3 +1,7 @@
+## 2026-11-08 · `feat/service-options`
+
+- Kiểm tra chính tả, proxy và user agent theo từng dịch vụ.
+
 ## 2026-11-08 · `feat/app-lock`
 
 - Khoá ứng dụng bằng mật khẩu, phím tắt và tự khoá khi máy không dùng.

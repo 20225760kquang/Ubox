@@ -44,6 +44,12 @@ export function setAppMenu(command: (name: string) => void): void {
 export function attachContextMenu(guest: WebContents): void {
   guest.on('context-menu', (_e, p) => {
     const items: MenuItemConstructorOptions[] = []
+    if (p.misspelledWord)
+      items.push(
+        ...p.dictionarySuggestions.slice(0, 5).map((word) => ({ label: word, click: () => guest.replaceMisspelling(word) })),
+        { label: 'Thêm vào từ điển', click: () => guest.session.addWordToSpellCheckerDictionary(p.misspelledWord) },
+        { type: 'separator' }
+      )
     if (/^https?:/.test(p.linkURL))
       items.push(
         { label: 'Mở bằng trình duyệt', click: () => void shell.openExternal(p.linkURL) },

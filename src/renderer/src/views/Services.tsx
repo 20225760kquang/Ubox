@@ -152,7 +152,8 @@ export default function Services({
                   [
                     ['notifications', 'Thông báo'],
                     ['sound', 'Âm thanh'],
-                    ['autoHibernate', 'Tự ngủ đông']
+                    ['autoHibernate', 'Tự ngủ đông'],
+                    ['spellcheck', 'Kiểm tra chính tả']
                   ] as const
                 ).map(([key, label]) => (
                   <label key={key} className="flex items-center gap-1">
@@ -174,6 +175,20 @@ export default function Services({
                   </button>
                 )}
               </div>
+              <input
+                aria-label="Proxy"
+                className={`${inputClass} w-56 flex-1`}
+                placeholder="Proxy: socks5://host:port (trống = hệ thống)"
+                defaultValue={s.options.proxy}
+                onBlur={(e) => e.target.value.trim() !== s.options.proxy && void run(() => window.api.services.update(s.id, { options: { proxy: e.target.value.trim() } }))}
+              />
+              <input
+                aria-label="User agent"
+                className={`${inputClass} w-56 flex-1`}
+                placeholder="User agent (trống = mặc định)"
+                defaultValue={s.options.userAgent}
+                onBlur={(e) => e.target.value.trim() !== s.options.userAgent && void run(() => window.api.services.update(s.id, { options: { userAgent: e.target.value.trim() } }))}
+              />
             </div>
           ))}
           <p className="text-xs text-slate-500">

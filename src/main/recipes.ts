@@ -57,9 +57,14 @@ export interface ServiceOptions {
   autoHibernate: boolean
   /** Custom icon as a data: URL; empty = the platform logo */
   icon: string
+  spellcheck: boolean
+  /** http://, https://, socks4:// or socks5://host:port; empty = system proxy */
+  proxy: string
+  /** Empty = the app's default Chrome user agent */
+  userAgent: string
 }
 
-export const DEFAULT_SERVICE_OPTIONS: ServiceOptions = { notifications: true, sound: true, autoHibernate: true, icon: '' }
+export const DEFAULT_SERVICE_OPTIONS: ServiceOptions = { notifications: true, sound: true, autoHibernate: true, icon: '', spellcheck: true, proxy: '', userAgent: '' }
 
 export type ServicePatch = Partial<Pick<Service, 'name' | 'url' | 'workspaceId' | 'enabled'>> & { options?: Partial<ServiceOptions> }
 
@@ -76,6 +81,9 @@ export function checkOptions(o: Partial<ServiceOptions>): void {
   // No SVG: it can carry scripts
   if (o.icon && (o.icon.length > MAX_ICON_CHARS || !/^data:image\/(png|jpeg|webp|gif);base64,[\w+/=]+$/.test(o.icon)))
     throw new Error('Icon phải là ảnh PNG, JPEG, WebP hoặc GIF dưới 200 KB')
+  if (o.proxy && !/^(https?|socks[45]):\/\/[^\s/@:]+:\d{1,5}$/.test(o.proxy))
+    throw new Error('Proxy phải có dạng http://host:port hoặc socks5://host:port')
+  if (o.userAgent && (o.userAgent.length > 512 || /[\x00-\x1f\x7f]/.test(o.userAgent))) throw new Error('User agent không hợp lệ')
 }
 
 /** New order after dragging `id` onto `target`: it takes the target's place. */

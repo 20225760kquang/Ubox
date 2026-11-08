@@ -48,6 +48,7 @@ export class Webviews {
   private bySession = new Map<Session, Service>()
   private guests = new Map<string, WebContents>()
   private ua = browserUserAgent()
+  private proxies = new Map<string, string>()
   /** Set by the app to tell the UI a service's page process died. */
   onCrash: (serviceId: string, reason: string) => void = () => {}
 
@@ -78,10 +79,13 @@ export class Webviews {
   }
 
   /** Prepares (or refreshes the cached name of) a service's session. Safe to call repeatedly. */
-  configure(svc: Service): void {
+  async configure(svc: Service): Promise<void> {
     const ses = session.fromPartition(partitionFor(svc.id))
     if (!this.bySession.has(ses)) {
-      ses.setUserAgent(this.ua)
+      if (process.platform !== 'darwin') {
+        const languages = ['en-US', 'vi'].filter((l) => ses.availableSpellCheckerLanguages.includes(l))
+        if (languages.length) ses.setSpellCheckerLanguages(languages)
+      }
       // Also stops service-worker notifications, which never pass through the page hook
       const allowed = (permission: string): boolean => {
         const current = this.bySession.get(ses)
@@ -93,6 +97,17 @@ export class Webviews {
     }
     this.bySession.set(ses, svc)
     this.guest(svc.id)?.setAudioMuted(this.policy(svc).silent)
+    ses.setSpellCheckerEnabled(svc.options.spellcheck)
+    const ua = svc.options.userAgent || this.ua
+    if (ses.getUserAgent() !== ua) {
+      ses.setUserAgent(ua)
+      this.guest(svc.id)?.setUserAgent(ua) // takes effect on the next load
+    }
+    if (this.proxies.get(svc.id) !== svc.options.proxy) {
+      this.proxies.set(svc.id, svc.options.proxy)
+      await ses.setProxy(svc.options.proxy ? { proxyRules: svc.options.proxy } : { mode: 'system' })
+      await ses.closeAllConnections() // open sockets would keep using the old route
+    }
   }
 
   /** Forgets the service and wipes its cookies/storage, i.e. logs that account out. */
@@ -137,7 +152,10 @@ export class Webviews {
       // Google refuses sign-in from "insecure" embedded browsers but accepts a Chrome UA without a version
       // (Ferdium's approach). Switch only after did-navigate: changing the UA mid-redirect cancels the navigation.
       const chromeless = this.ua.replace(/Chrome\/[\d.]+/, 'Chrome')
-      guest.on('did-navigate', (_e, url) => guest.setUserAgent(url.startsWith('https://accounts.google.com') ? chromeless : this.ua))
+      guest.on('did-navigate', (_e, url) => {
+        const custom = this.bySession.get(guest.session)?.options.userAgent
+        guest.setUserAgent(custom || (url.startsWith('https://accounts.google.com') ? chromeless : this.ua))
+      })
       guest.setWindowOpenHandler(({ url }) => (/^https?:/.test(url) ? { action: 'allow' } : { action: 'deny' }))
     })
   }
