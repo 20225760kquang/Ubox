@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isHttpsUrl, sameSite } from '../src/main/recipes'
+import { checkOptions, isHttpsUrl, moveTo, sameSite } from '../src/main/recipes'
 
 describe('isHttpsUrl', () => {
   it('accepts only well-formed https addresses', () => {
@@ -20,5 +20,22 @@ describe('sameSite', () => {
     expect(sameSite('https://google.com.evil.io/', 'https://google.com/')).toBe(false)
     expect(sameSite('https://a.com.vn', 'https://b.com.vn')).toBe(false)
     expect(sameSite('not a url', 'https://google.com/')).toBe(false)
+  })
+})
+
+describe('moveTo', () => {
+  it('moves both directions and can reach the ends', () => {
+    expect(moveTo(['a', 'b', 'c'], 'a', 'c')).toEqual(['b', 'c', 'a'])
+    expect(moveTo(['a', 'b', 'c'], 'c', 'a')).toEqual(['c', 'a', 'b'])
+    expect(moveTo(['a', 'b'], 'a', 'zzz')).toEqual(['a', 'b'])
+  })
+})
+
+describe('checkOptions', () => {
+  it('accepts raster data URLs and rejects SVG', () => {
+    expect(() => checkOptions({ icon: 'data:image/png;base64,AAAA' })).not.toThrow()
+    expect(() => checkOptions({ icon: '' })).not.toThrow()
+    expect(() => checkOptions({ icon: 'data:image/svg+xml;base64,AAAA' })).toThrow()
+    expect(() => checkOptions({ icon: 'https://evil.example/x.png' })).toThrow()
   })
 })

@@ -1,13 +1,13 @@
 import './env'
 import { join } from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, safeStorage, shell, Tray } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, safeStorage, shell, Tray } from 'electron'
 import { Db, type ListFilter } from './db'
 import { SettingsStore, type AppSettings, type SecretCodec } from './settings'
 import { Registry } from './connectors/registry'
 import { TelegramConnector } from './connectors/telegram'
 import { Webviews } from './connectors/social'
 import { SOURCES, type Source } from './connectors/types'
-import { isHttpsUrl, PROVIDERS, RECIPES, type ServicePatch } from './recipes'
+import { checkOptions, isHttpsUrl, PROVIDERS, RECIPES, type ServicePatch } from './recipes'
 import { createLlm, listModels } from './ai/client'
 import { classifyPending } from './ai/classify'
 import { draftReply } from './ai/draft'
@@ -118,6 +118,7 @@ app.whenReady().then(async () => {
   const db = new Db(join(app.getPath('userData'), 'unify.db'))
   const settings = new SettingsStore(db, await makeCodec())
   await settings.load()
+  nativeTheme.themeSource = settings.get().theme
   const registry = new Registry(db)
   const pending = new PendingStore()
   const telegram = new TelegramConnector(registry, settings)
@@ -179,6 +180,7 @@ app.whenReady().then(async () => {
     async (_e, patch: Partial<AppSettings>, secrets: { llmApiKey?: string; telegramApiHash?: string } = {}) => {
       const next = settings.update(patch)
       if (patch.autoStart !== undefined) setAutoStart(next.autoStart)
+      nativeTheme.themeSource = next.theme
       db.listServices().forEach((svc) => webviews.configure(svc))
       // The key belongs to the provider being saved alongside it
       if (secrets.llmApiKey !== undefined) await settings.setSecret(`llmApiKey:${next.llmProvider}`, secrets.llmApiKey)
@@ -251,6 +253,7 @@ app.whenReady().then(async () => {
     (_e, id: string, patch: ServicePatch) => {
       if (patch.url && !isHttpsUrl(patch.url)) throw new Error('URL phải là địa chỉ https:// hợp lệ')
       if ('url' in patch && !patch.url && db.getService(String(id))?.recipe === 'custom') throw new Error('Web app tuỳ chỉnh phải có URL')
+      if (patch.options) checkOptions(patch.options)
       db.updateService(String(id), patch)
       const svc = db.getService(String(id))
       if (svc) webviews.configure(svc)

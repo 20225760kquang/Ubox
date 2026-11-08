@@ -55,9 +55,11 @@ export interface ServiceOptions {
   sound: boolean
   /** May be hibernated automatically after inactivity */
   autoHibernate: boolean
+  /** Custom icon as a data: URL; empty = the platform logo */
+  icon: string
 }
 
-export const DEFAULT_SERVICE_OPTIONS: ServiceOptions = { notifications: true, sound: true, autoHibernate: true }
+export const DEFAULT_SERVICE_OPTIONS: ServiceOptions = { notifications: true, sound: true, autoHibernate: true, icon: '' }
 
 export type ServicePatch = Partial<Pick<Service, 'name' | 'url' | 'workspaceId' | 'enabled'>> & { options?: Partial<ServiceOptions> }
 
@@ -65,6 +67,24 @@ export interface Workspace {
   id: string
   name: string
   position: number
+}
+
+export const MAX_ICON_CHARS = 300_000
+
+/** Validates option values arriving from the renderer before they are stored. */
+export function checkOptions(o: Partial<ServiceOptions>): void {
+  // No SVG: it can carry scripts
+  if (o.icon && (o.icon.length > MAX_ICON_CHARS || !/^data:image\/(png|jpeg|webp|gif);base64,[\w+/=]+$/.test(o.icon)))
+    throw new Error('Icon phải là ảnh PNG, JPEG, WebP hoặc GIF dưới 200 KB')
+}
+
+/** New order after dragging `id` onto `target`: it takes the target's place. */
+export function moveTo(ids: string[], id: string, target: string): string[] {
+  const to = ids.indexOf(target)
+  if (to < 0 || !ids.includes(id)) return ids
+  const next = ids.filter((x) => x !== id)
+  next.splice(to, 0, id)
+  return next
 }
 
 export const serviceUrl = (s: Pick<Service, 'recipe' | 'url'>): string => s.url ?? recipeOf(s.recipe).url

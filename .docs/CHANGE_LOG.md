@@ -1,3 +1,7 @@
+## 2026-11-08 · `feat/appearance`
+
+- Chế độ tối, icon tuỳ chỉnh, kéo thả sắp xếp dịch vụ, quick switcher (Ctrl+K).
+
 ## 2026-11-08 · `feat/service-recovery`
 
 - Màn hình lỗi và tải lại khi dịch vụ crash hoặc không tải được.

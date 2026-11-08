@@ -18,6 +18,7 @@ export interface AppSettings {
   downloadDir: string
   /** Ask where to save each file instead of using downloadDir */
   askDownloadPath: boolean
+  theme: 'system' | 'light' | 'dark'
   closeToTray: boolean
   /** App-wide switches, on top of each service's own */
   notificationsMuted: boolean
@@ -35,6 +36,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   hibernateMinutes: 0,
   downloadDir: '',
   askDownloadPath: false,
+  theme: 'system',
   closeToTray: true,
   notificationsMuted: false,
   soundMuted: false,

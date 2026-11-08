@@ -157,6 +157,13 @@ export default function Settings(): React.ReactNode {
 
         <section className="space-y-3 rounded-lg bg-white p-5 ring-1 ring-slate-200">
           <h2 className="font-medium">Ứng dụng</h2>
+          <Field label="Giao diện">
+            <select className={inputClass} value={s.theme} onChange={(e) => set('theme', e.target.value as AppSettings['theme'])}>
+              <option value="system">Theo hệ thống</option>
+              <option value="light">Sáng</option>
+              <option value="dark">Tối</option>
+            </select>
+          </Field>
           <Field label="Tự ngủ đông dịch vụ không dùng sau (phút)" hint="0 = không tự ngủ đông. Dịch vụ ngủ đông giải phóng RAM, giữ đăng nhập, nhưng không nhận thông báo cho tới khi mở lại">
             <input className={inputClass} type="number" min={0} value={s.hibernateMinutes} onChange={(e) => set('hibernateMinutes', Number(e.target.value))} />
           </Field>

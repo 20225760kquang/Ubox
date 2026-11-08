@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CATEGORY_LABEL, RECIPES, recipeOf, type Recipe, type Service, type Workspace } from '../../../main/recipes'
+import { CATEGORY_LABEL, MAX_ICON_CHARS, RECIPES, recipeOf, type Recipe, type Service, type Workspace } from '../../../main/recipes'
 import { Button, inputClass, ServiceIcon } from '../ui'
 
 const CATEGORIES = (Object.keys(CATEGORY_LABEL) as Recipe['category'][]).filter((c) => c !== 'custom')
@@ -37,6 +37,14 @@ export default function Services({
     const ids = services.map((s) => s.id)
     ;[ids[i], ids[i + by]] = [ids[i + by], ids[i]]
     return run(() => window.api.services.reorder(ids))
+  }
+
+  const chooseIcon = (s: Service, file: File | undefined): void => {
+    if (!file) return
+    if (file.size * 1.4 > MAX_ICON_CHARS) return setError('Icon phải nhỏ hơn 200 KB')
+    const reader = new FileReader()
+    reader.onload = () => void run(() => window.api.services.update(s.id, { options: { icon: String(reader.result) } }))
+    reader.readAsDataURL(file)
   }
 
   const remove = (s: Service): Promise<void> | undefined => {
@@ -95,7 +103,7 @@ export default function Services({
           {services.length === 0 && <p className="text-sm text-slate-400">Chưa có dịch vụ nào.</p>}
           {services.map((s, i) => (
             <div key={s.id} className="flex flex-wrap items-center gap-2 border-b border-slate-100 pb-3 last:border-0">
-              <ServiceIcon source={s.recipe} name={s.name} />
+              <ServiceIcon source={s.recipe} name={s.name} icon={s.options.icon} />
               <input
                 aria-label="Tên dịch vụ"
                 className={`${inputClass} w-40 flex-1`}
@@ -156,6 +164,15 @@ export default function Services({
                     {label}
                   </label>
                 ))}
+                <label className="flex cursor-pointer items-center gap-1 text-indigo-600">
+                  Đổi icon
+                  <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only" onChange={(e) => chooseIcon(s, e.target.files?.[0])} />
+                </label>
+                {s.options.icon && (
+                  <button className="text-slate-500" onClick={() => void run(() => window.api.services.update(s.id, { options: { icon: '' } }))}>
+                    Bỏ icon
+                  </button>
+                )}
               </div>
             </div>
           ))}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { WebviewTag } from 'electron'
 import type { Item } from '../../main/connectors/types'
-import { recipeOf, serviceUrl, type Service, type Workspace } from '../../main/recipes'
+import { moveTo, recipeOf, serviceUrl, type Service, type Workspace } from '../../main/recipes'
 import Inbox from './views/Inbox'
 import Assistant, { describeStep } from './views/Assistant'
 import type { AgentStep } from '../../main/ai/assistant'
@@ -11,6 +11,7 @@ import Services from './views/Services'
 import SocialView from './views/SocialView'
 import FindBar from './views/FindBar'
 import Downloads from './views/Downloads'
+import QuickSwitcher from './views/QuickSwitcher'
 import { Icon, ServiceIcon } from './ui'
 import uboxLogo from './assets/ubox.svg'
 
@@ -80,6 +81,8 @@ export default function App(): React.ReactNode {
   const lastUsed = useRef(new Map<string, number>())
   const startedAt = useRef(Date.now())
   const [finding, setFinding] = useState(false)
+  const [switching, setSwitching] = useState(false)
+  const dragged = useRef<string | null>(null)
   const webviews = useRef(new Map<string, WebviewTag>())
 
   const reloadServices = useCallback(async () => {
@@ -189,6 +192,7 @@ export default function App(): React.ReactNode {
       const target = shown[Number(name.slice('service:'.length)) - 1]
       return target && openService(target.id)
     }
+    if (name === 'quickSwitch') return setSwitching(true)
     if (!currentView) return
     if (name === 'find') setFinding(true)
     if (name === 'reload') currentView.reload()
@@ -196,6 +200,11 @@ export default function App(): React.ReactNode {
     if (name === 'zoomOut') currentView.setZoomLevel(currentView.getZoomLevel() - 0.5)
     if (name === 'zoomReset') currentView.setZoomLevel(0)
   }
+  const dropOn = (target: string): void => {
+    if (!dragged.current || dragged.current === target) return
+    void window.api.services.reorder(moveTo(services.map((s) => s.id), dragged.current, target)).then(reloadServices)
+  }
+
   const commandRef = useRef(runCommand)
   commandRef.current = runCommand
   useEffect(() => window.api.onCommand((name) => commandRef.current(name)), [])
@@ -289,11 +298,15 @@ export default function App(): React.ReactNode {
                 aria-label={s.name}
                 aria-current={active ? 'page' : undefined}
                 onClick={() => openService(s.id)}
+                draggable
+                onDragStart={() => (dragged.current = s.id)}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={() => dropOn(s.id)}
                 className={`relative flex size-11 shrink-0 items-center justify-center rounded-xl ${
                   active ? 'bg-indigo-50 ring-2 ring-indigo-500' : 'hover:bg-slate-100'
                 } ${sleeping.has(s.id) ? 'opacity-40 grayscale' : ''}`}
               >
-                <ServiceIcon source={s.recipe} name={s.name} size="size-7" />
+                <ServiceIcon source={s.recipe} name={s.name} icon={s.options.icon} size="size-7" />
                 {badges[s.id] ? (
                   <span className="absolute -top-1 -right-1 min-w-4 rounded-full bg-red-500 px-1 text-[10px] leading-4 text-white">
                     {badges[s.id] > 99 ? '99+' : badges[s.id]}
@@ -355,6 +368,16 @@ export default function App(): React.ReactNode {
           </div>
         </main>
       </div>
+      {switching && (
+        <QuickSwitcher
+          services={enabled}
+          onClose={() => setSwitching(false)}
+          onPick={(id) => {
+            setSwitching(false)
+            openService(id)
+          }}
+        />
+      )}
     </div>
   )
 }

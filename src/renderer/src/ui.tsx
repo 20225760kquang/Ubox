@@ -35,8 +35,8 @@ export function SourceDot({ source }: { source: Source }): ReactNode {
 const LOGOS = import.meta.glob<string>('./assets/logos/*.png', { eager: true, import: 'default' })
 
 /** The platform's own logo, bundled so it shows offline and before the service has loaded. */
-export function ServiceIcon({ source, name, size = 'size-6' }: { source: Source; name?: string; size?: string }): ReactNode {
-  const logo = LOGOS[`./assets/logos/${source}.png`]
+export function ServiceIcon({ source, name, icon, size = 'size-6' }: { source: Source; name?: string; icon?: string; size?: string }): ReactNode {
+  const logo = icon || LOGOS[`./assets/logos/${source}.png`]
   if (logo) return <img src={logo} alt="" className={`${size} shrink-0 rounded object-contain`} />
   // Web apps added by URL have no bundled logo: first letter of their name
   return (
