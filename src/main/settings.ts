@@ -12,6 +12,8 @@ export interface AppSettings {
   telegramProxy: string
   reminderMinutes: number
   /** Closing the window keeps the app running in the tray */
+  /** Hibernate services unused for this long; 0 = never */
+  hibernateMinutes: number
   closeToTray: boolean
   /** App-wide switches, on top of each service's own */
   notificationsMuted: boolean
@@ -26,6 +28,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   telegramApiId: '',
   telegramProxy: '',
   reminderMinutes: 30,
+  hibernateMinutes: 0,
   closeToTray: true,
   notificationsMuted: false,
   soundMuted: false,

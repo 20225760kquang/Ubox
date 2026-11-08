@@ -73,6 +73,10 @@ export default function App(): React.ReactNode {
   // Last browser step of a running agent turn, shown over the webview it is driving
   const [agentStep, setAgentStep] = useState<AgentStep | null>(null)
   const [notificationsMuted, setNotificationsMuted] = useState(false)
+  // Hibernated services have no webview at all, which is what frees their memory; the session stays on disk
+  const [sleeping, setSleeping] = useState<ReadonlySet<string>>(new Set())
+  const lastUsed = useRef(new Map<string, number>())
+  const startedAt = useRef(Date.now())
   const webviews = useRef(new Map<string, WebviewTag>())
 
   const reloadServices = useCallback(async () => {
@@ -85,6 +89,38 @@ export default function App(): React.ReactNode {
     void reloadServices()
     void window.api.settings.get().then((r) => setNotificationsMuted(r.settings.notificationsMuted))
   }, [reloadServices])
+
+  // Covers every way of arriving at a service, including the agent navigating there
+  useEffect(() => {
+    if (!view.startsWith('service:')) return
+    const id = view.slice('service:'.length)
+    lastUsed.current.set(id, Date.now())
+    setSleeping((s) => {
+      if (!s.has(id)) return s
+      const next = new Set(s)
+      next.delete(id)
+      return next
+    })
+    return () => void lastUsed.current.set(id, Date.now())
+  }, [view])
+
+  const hibernate = (id: string): void => {
+    setSleeping((s) => new Set(s).add(id))
+    setView('assistant')
+  }
+
+  useEffect(() => {
+    const timer = setInterval(async () => {
+      const minutes = (await window.api.settings.get()).settings.hibernateMinutes
+      if (minutes <= 0) return
+      const cutoff = Date.now() - minutes * 60_000
+      const idle = services.filter(
+        (s) => s.options.autoHibernate && view !== `service:${s.id}` && (lastUsed.current.get(s.id) ?? startedAt.current) < cutoff
+      )
+      if (idle.length) setSleeping((s) => new Set([...s, ...idle.map((x) => x.id)]))
+    }, 30_000)
+    return () => clearInterval(timer)
+  }, [services, view])
 
   const toggleNotifications = (): void => {
     setNotificationsMuted(!notificationsMuted)
@@ -155,6 +191,7 @@ export default function App(): React.ReactNode {
           disabled={!current}
           onClick={() => current && void currentView?.loadURL(serviceUrl(current))}
         />
+        <BarButton icon="moon" label="Ngủ đông dịch vụ này" disabled={!current} onClick={() => current && hibernate(current.id)} />
         <form
           className="mx-3 flex max-w-xl flex-1 items-center gap-2 rounded-md bg-white/15 px-3 py-1.5 focus-within:bg-white/25"
           onSubmit={(e) => {
@@ -221,13 +258,13 @@ export default function App(): React.ReactNode {
             return (
               <button
                 key={s.id}
-                title={`${s.name} (${recipeOf(s.recipe).name})`}
+                title={`${s.name} (${recipeOf(s.recipe).name})${sleeping.has(s.id) ? ' · đang ngủ đông' : ''}`}
                 aria-label={s.name}
                 aria-current={active ? 'page' : undefined}
                 onClick={() => openService(s.id)}
                 className={`relative flex size-11 shrink-0 items-center justify-center rounded-xl ${
                   active ? 'bg-indigo-50 ring-2 ring-indigo-500' : 'hover:bg-slate-100'
-                }`}
+                } ${sleeping.has(s.id) ? 'opacity-40 grayscale' : ''}`}
               >
                 <ServiceIcon source={s.recipe} name={s.name} size="size-7" />
                 {badges[s.id] ? (
@@ -269,7 +306,7 @@ export default function App(): React.ReactNode {
             {view === 'services' && <Services services={services} workspaces={workspaces} onChanged={reloadServices} />}
             {/* Webviews of every enabled service stay mounted, even outside the current workspace,
                 so pages keep running and raising notifications in the background */}
-            {enabled.map((s) => (
+            {enabled.filter((s) => !sleeping.has(s.id)).map((s) => (
               <SocialView
                 key={s.id}
                 service={s}

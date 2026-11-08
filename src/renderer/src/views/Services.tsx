@@ -143,7 +143,8 @@ export default function Services({
                 {(
                   [
                     ['notifications', 'Thông báo'],
-                    ['sound', 'Âm thanh']
+                    ['sound', 'Âm thanh'],
+                    ['autoHibernate', 'Tự ngủ đông']
                   ] as const
                 ).map(([key, label]) => (
                   <label key={key} className="flex items-center gap-1">

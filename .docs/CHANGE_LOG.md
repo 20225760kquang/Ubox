@@ -1,3 +1,7 @@
+## 2026-11-08 · `feat/service-hibernation`
+
+- Ngủ đông dịch vụ thủ công và tự động; agent tự đánh thức dịch vụ đang ngủ.
+
 ## 2026-11-08 · `feat/notification-controls`
 
 - Tắt thông báo và âm thanh theo dịch vụ và toàn app; hộp thư vẫn ghi nhận.

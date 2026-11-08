@@ -157,6 +157,9 @@ export default function Settings(): React.ReactNode {
 
         <section className="space-y-3 rounded-lg bg-white p-5 ring-1 ring-slate-200">
           <h2 className="font-medium">Ứng dụng</h2>
+          <Field label="Tự ngủ đông dịch vụ không dùng sau (phút)" hint="0 = không tự ngủ đông. Dịch vụ ngủ đông giải phóng RAM, giữ đăng nhập, nhưng không nhận thông báo cho tới khi mở lại">
+            <input className={inputClass} type="number" min={0} value={s.hibernateMinutes} onChange={(e) => set('hibernateMinutes', Number(e.target.value))} />
+          </Field>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={s.closeToTray} onChange={(e) => set('closeToTray', e.target.checked)} />
             Đóng cửa sổ thì chạy nền trong khay hệ thống

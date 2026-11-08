@@ -53,9 +53,11 @@ export interface Service {
 export interface ServiceOptions {
   notifications: boolean
   sound: boolean
+  /** May be hibernated automatically after inactivity */
+  autoHibernate: boolean
 }
 
-export const DEFAULT_SERVICE_OPTIONS: ServiceOptions = { notifications: true, sound: true }
+export const DEFAULT_SERVICE_OPTIONS: ServiceOptions = { notifications: true, sound: true, autoHibernate: true }
 
 export type ServicePatch = Partial<Pick<Service, 'name' | 'url' | 'workspaceId' | 'enabled'>> & { options?: Partial<ServiceOptions> }
 

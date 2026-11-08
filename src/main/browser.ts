@@ -223,11 +223,16 @@ export class BrowserControl {
     const q = service.trim().toLowerCase()
     const svc = all.find((s) => s.id === service) ?? all.find((s) => s.name.toLowerCase() === q)
     if (!svc) throw new Error(`Không tìm thấy dịch vụ "${service}". Gọi browser_list_services để xem danh sách.`)
-    const guest = this.webviews.guest(svc.id)
-    if (!guest) throw new Error(`Dịch vụ "${svc.name}" chưa tải xong, thử lại sau.`)
     this.touched = true
-    this.show(svc.id)
+    this.show(svc.id) // also wakes a hibernated service, whose webview only exists after this
+    let guest = this.webviews.guest(svc.id)
+    for (let waited = 0; !guest && waited < LOAD_TIMEOUT_MS; waited += 250) {
+      await sleep(250)
+      guest = this.webviews.guest(svc.id)
+    }
+    if (!guest) throw new Error(`Dịch vụ "${svc.name}" chưa tải xong, thử lại sau.`)
     await sleep(300)
+    if (guest.isLoading()) await this.settle(guest)
     if (!anywhere && this.outside(svc, guest)) throw new Error(this.outsideNote(svc, guest))
     return { svc, guest }
   }
