@@ -1,0 +1,118 @@
+import { createHash } from 'node:crypto'
+import { app, ipcMain, session, type IpcMainEvent, type Session, type WebContents } from 'electron'
+import type { Registry } from './registry'
+import { makeItemId, type NewItem } from './types'
+import { partitionFor, type Service } from '../recipes'
+
+export interface SocialNotification {
+  title: string
+  body: string
+  ts: number
+}
+
+/** One thread per service instance, so two Gmail accounts stay apart in the inbox. */
+export function notificationToItem(svc: Pick<Service, 'id' | 'recipe' | 'name'>, n: SocialNotification): NewItem {
+  // Same text within the same minute is one notification (pages often fire duplicates)
+  const minute = Math.floor(n.ts / 60_000)
+  const hash = createHash('sha1').update(`${n.title}\n${n.body}\n${minute}`).digest('hex').slice(0, 16)
+  return {
+    id: makeItemId(svc.recipe, svc.id, hash),
+    source: svc.recipe,
+    accountId: svc.id,
+    kind: 'notification',
+    threadId: svc.id,
+    threadTitle: svc.name,
+    sender: n.title.slice(0, 200) || svc.name,
+    fromMe: false,
+    text: n.body.slice(0, 2000),
+    ts: n.ts,
+    unread: true
+  }
+}
+
+/** A Chrome user agent without the Electron/app tokens, so sites serve their normal web app. */
+function browserUserAgent(): string {
+  return session.defaultSession
+    .getUserAgent()
+    .replace(/\s?Electron\/\S+/, '')
+    .replace(` ${app.getName()}/${app.getVersion()}`, '')
+}
+
+/**
+ * Web services run in <webview>s with one persistent session per service instance.
+ * Nothing is fetched in the background; we only record notifications the page itself raises.
+ */
+export class Webviews {
+  private bySession = new Map<Session, Service>()
+  private guests = new Map<string, WebContents>()
+  private ua = browserUserAgent()
+
+  constructor(
+    private registry: Registry,
+    private preloadPath: string
+  ) {
+    ipcMain.on('social:notification', (e: IpcMainEvent, payload: unknown) => {
+      // The sending page's session tells us which service it is; the payload cannot claim another one
+      const svc = this.bySession.get(e.sender.session)
+      if (!svc || !isNotification(payload)) return
+      // The MTProto connector already records Telegram messages; the web client would duplicate them
+      if (svc.recipe === 'telegram' && registry.get('telegram')?.status().state === 'connected') return
+      registry.ingest([notificationToItem(svc, payload)])
+    })
+  }
+
+  /** Prepares (or refreshes the cached name of) a service's session. Safe to call repeatedly. */
+  configure(svc: Service): void {
+    const ses = session.fromPartition(partitionFor(svc.id))
+    if (!this.bySession.has(ses)) {
+      ses.setUserAgent(this.ua)
+      ses.setPermissionRequestHandler((_wc, permission, callback) => callback(permission === 'notifications'))
+      ses.setPermissionCheckHandler((_wc, permission) => permission === 'notifications')
+    }
+    this.bySession.set(ses, svc)
+  }
+
+  /** Forgets the service and wipes its cookies/storage, i.e. logs that account out. */
+  async remove(serviceId: string): Promise<void> {
+    const ses = session.fromPartition(partitionFor(serviceId))
+    this.bySession.delete(ses)
+    await ses.clearStorageData()
+  }
+
+  /** The live page of a service, for the AI agent's browser tools. */
+  guest(serviceId: string): WebContents | undefined {
+    const g = this.guests.get(serviceId)
+    return g && !g.isDestroyed() ? g : undefined
+  }
+
+  /** Locks down every <webview> the renderer creates: fixed preload, known partitions only, no Node. */
+  guard(contents: WebContents): void {
+    contents.on('will-attach-webview', (event, prefs, params) => {
+      const known = [...this.bySession.values()].some((s) => partitionFor(s.id) === params.partition)
+      if (!known) {
+        event.preventDefault()
+        return
+      }
+      prefs.preload = this.preloadPath
+      prefs.nodeIntegration = false
+      prefs.contextIsolation = true
+      prefs.sandbox = false
+    })
+    // Popups (e.g. "log in with Google") open as windows in the same session
+    contents.on('did-attach-webview', (_e, guest) => {
+      const svc = this.bySession.get(guest.session)
+      if (svc) this.guests.set(svc.id, guest)
+      // Google refuses sign-in from "insecure" embedded browsers but accepts a Chrome UA without a version
+      // (Ferdium's approach). Switch only after did-navigate: changing the UA mid-redirect cancels the navigation.
+      const chromeless = this.ua.replace(/Chrome\/[\d.]+/, 'Chrome')
+      guest.on('did-navigate', (_e, url) => guest.setUserAgent(url.startsWith('https://accounts.google.com') ? chromeless : this.ua))
+      guest.setWindowOpenHandler(({ url }) => (/^https?:/.test(url) ? { action: 'allow' } : { action: 'deny' }))
+    })
+  }
+}
+
+function isNotification(p: unknown): p is SocialNotification {
+  if (!p || typeof p !== 'object') return false
+  const o = p as Record<string, unknown>
+  return typeof o.title === 'string' && typeof o.body === 'string' && typeof o.ts === 'number'
+}

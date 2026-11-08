@@ -1,0 +1,160 @@
+import { useEffect, useState } from 'react'
+import type { AppSettings } from '../../../main/settings'
+import { PROVIDERS } from '../../../main/recipes'
+import { Button, inputClass } from '../ui'
+
+function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }): React.ReactNode {
+  return (
+    <label className="block space-y-1">
+      <span className="text-sm font-medium text-slate-700">{label}</span>
+      {children}
+      {hint && <span className="block text-xs text-slate-500">{hint}</span>}
+    </label>
+  )
+}
+
+const KEY_PAGE: Record<string, string> = {
+  openrouter: 'openrouter.ai/keys',
+  together: 'api.together.ai/settings/api-keys'
+}
+
+export default function Settings(): React.ReactNode {
+  const [s, setS] = useState<AppSettings | null>(null)
+  const [hasSecret, setHasSecret] = useState<{ llmApiKeys: Record<string, boolean>; telegramApiHash: boolean }>({
+    llmApiKeys: {},
+    telegramApiHash: false
+  })
+  const [llmApiKey, setLlmApiKey] = useState('')
+  const [apiHash, setApiHash] = useState('')
+  const [saved, setSaved] = useState(false)
+  const [models, setModels] = useState<string[]>([])
+
+  useEffect(() => {
+    void window.api.settings.get().then((r) => {
+      setS(r.settings)
+      setHasSecret(r.secrets)
+    })
+  }, [])
+
+  const provider = s?.llmProvider
+  const providerHasKey = provider ? hasSecret.llmApiKeys[provider] : false
+  useEffect(() => {
+    if (!provider) return
+    // Only for autocomplete; typing a model id still works when the list cannot load
+    window.api.ai.models(provider).then(setModels, () => setModels([]))
+  }, [provider, providerHasKey])
+
+  if (!s) return null
+  const current = PROVIDERS.find((p) => p.id === s.llmProvider) ?? PROVIDERS[0]
+  const set = <K extends keyof AppSettings>(k: K, v: AppSettings[K]): void => setS({ ...s, [k]: v })
+
+  const save = async (): Promise<void> => {
+    await window.api.settings.update(s, {
+      ...(llmApiKey ? { llmApiKey } : {}),
+      ...(apiHash ? { telegramApiHash: apiHash } : {})
+    })
+    setHasSecret({
+      llmApiKeys: { ...hasSecret.llmApiKeys, [s.llmProvider]: hasSecret.llmApiKeys[s.llmProvider] || !!llmApiKey },
+      telegramApiHash: hasSecret.telegramApiHash || !!apiHash
+    })
+    setLlmApiKey('')
+    setApiHash('')
+    setSaved(true)
+    setTimeout(() => setSaved(false), 2000)
+  }
+
+  return (
+    <div className="h-full overflow-y-auto p-8">
+      <div className="mx-auto max-w-2xl space-y-6">
+        <h1 className="text-xl font-semibold">Cài đặt</h1>
+
+        <section className="space-y-4 rounded-lg bg-white p-5 ring-1 ring-slate-200">
+          <h2 className="font-medium">Mô hình AI</h2>
+          <Field label="Nhà cung cấp" hint="Bản MVP tích hợp OpenRouter và Together AI; các nhà cung cấp khác sẽ có sau">
+            <select
+              className={inputClass}
+              value={s.llmProvider}
+              onChange={(e) => {
+                const p = PROVIDERS.find((x) => x.id === e.target.value)!
+                setS({ ...s, llmProvider: p.id, llmModel: p.defaultModel })
+                setLlmApiKey('')
+              }}
+            >
+              {PROVIDERS.map((p) => (
+                <option key={p.id} value={p.id} disabled={!p.available}>
+                  {p.name}
+                  {p.available ? '' : ' (sắp có)'}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field
+            label="Model"
+            hint={`Mã model của ${current.name}, ví dụ ${current.defaultModel}${
+              current.id === 'together' && !providerHasKey ? ' · lưu API key để hiện danh sách gợi ý' : ''
+            }`}
+          >
+            <input className={inputClass} list="llm-models" value={s.llmModel} onChange={(e) => set('llmModel', e.target.value)} />
+            <datalist id="llm-models">
+              {models.map((m) => (
+                <option key={m} value={m} />
+              ))}
+            </datalist>
+          </Field>
+          <Field
+            label={`API key ${current.name}`}
+            hint={`Tạo tại ${KEY_PAGE[current.id] ?? current.baseUrl} · mỗi nhà cung cấp một key riêng, lưu mã hoá bằng keyring của hệ điều hành`}
+          >
+            <input
+              className={inputClass}
+              type="password"
+              placeholder={providerHasKey ? '•••••• (đã lưu, nhập để thay)' : ''}
+              value={llmApiKey}
+              onChange={(e) => setLlmApiKey(e.target.value)}
+            />
+          </Field>
+          <Field label="Proxy HTTP cho AI" hint='Trống = dùng biến môi trường HTTPS_PROXY; "direct" = không dùng proxy'>
+            <input className={inputClass} value={s.httpProxy} onChange={(e) => set('httpProxy', e.target.value)} />
+          </Field>
+        </section>
+
+        <section className="space-y-4 rounded-lg bg-white p-5 ring-1 ring-slate-200">
+          <h2 className="font-medium">Telegram</h2>
+          <Field label="api_id" hint="Tạo tại my.telegram.org → API development tools">
+            <input className={inputClass} value={s.telegramApiId} onChange={(e) => set('telegramApiId', e.target.value)} />
+          </Field>
+          <Field label="api_hash">
+            <input
+              className={inputClass}
+              type="password"
+              placeholder={hasSecret.telegramApiHash ? '•••••• (đã lưu, nhập để thay)' : ''}
+              value={apiHash}
+              onChange={(e) => setApiHash(e.target.value)}
+            />
+          </Field>
+          <Field label="Proxy cho Telegram" hint="http://host:port hoặc socks5://host:port; trống = kết nối trực tiếp">
+            <input className={inputClass} value={s.telegramProxy} onChange={(e) => set('telegramProxy', e.target.value)} />
+          </Field>
+        </section>
+
+        <section className="space-y-4 rounded-lg bg-white p-5 ring-1 ring-slate-200">
+          <h2 className="font-medium">Nhắc nhở</h2>
+          <Field label="Nhắc tin cần trả lời sau (phút)" hint="0 = tắt nhắc nhở">
+            <input
+              className={inputClass}
+              type="number"
+              min={0}
+              value={s.reminderMinutes}
+              onChange={(e) => set('reminderMinutes', Number(e.target.value))}
+            />
+          </Field>
+        </section>
+
+        <div className="flex items-center justify-end gap-3">
+          {saved && <span className="text-sm text-green-600">Đã lưu</span>}
+          <Button onClick={() => void save()}>Lưu cài đặt</Button>
+        </div>
+      </div>
+    </div>
+  )
+}

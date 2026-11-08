@@ -1,0 +1,85 @@
+import type { Source } from './connectors/types'
+
+/** A platform the user can add as a webview service. No Node imports: the renderer uses this too. */
+export interface Recipe {
+  id: Source
+  name: string
+  url: string
+  category: 'social' | 'email' | 'message'
+  /** Brand colour for the fallback icon before the site's favicon loads */
+  color: string
+}
+
+export const RECIPES: Recipe[] = [
+  { id: 'facebook', name: 'Facebook', url: 'https://www.facebook.com/', category: 'social', color: '#1877f2' },
+  { id: 'instagram', name: 'Instagram', url: 'https://www.instagram.com/', category: 'social', color: '#e1306c' },
+  { id: 'threads', name: 'Threads', url: 'https://www.threads.com/', category: 'social', color: '#171717' },
+  { id: 'linkedin', name: 'LinkedIn', url: 'https://www.linkedin.com/', category: 'social', color: '#0a66c2' },
+  { id: 'gmail', name: 'Gmail', url: 'https://mail.google.com/', category: 'email', color: '#ea4335' },
+  { id: 'outlook', name: 'Outlook', url: 'https://outlook.live.com/mail/', category: 'email', color: '#0078d4' },
+  { id: 'zalo', name: 'Zalo', url: 'https://chat.zalo.me/', category: 'message', color: '#0068ff' },
+  { id: 'messenger', name: 'Messenger', url: 'https://www.facebook.com/messages/', category: 'message', color: '#a334fa' },
+  { id: 'telegram', name: 'Telegram', url: 'https://web.telegram.org/a/', category: 'message', color: '#229ed9' },
+  { id: 'discord', name: 'Discord', url: 'https://discord.com/app', category: 'message', color: '#5865f2' },
+  { id: 'teams', name: 'Teams', url: 'https://teams.microsoft.com/', category: 'message', color: '#5059c9' },
+  { id: 'slack', name: 'Slack', url: 'https://app.slack.com/client', category: 'message', color: '#4a154b' }
+]
+
+export const recipeOf = (id: Source): Recipe => RECIPES.find((r) => r.id === id)!
+
+export const CATEGORY_LABEL: Record<Recipe['category'], string> = {
+  social: 'Mạng xã hội',
+  email: 'Email',
+  message: 'Nhắn tin'
+}
+
+/** A user-added instance of a recipe; several instances of one recipe = several accounts. */
+export interface Service {
+  id: string
+  recipe: Source
+  name: string
+  /** null = the recipe's URL (set e.g. outlook.office.com for a work account) */
+  url: string | null
+  /** null = shown in every workspace */
+  workspaceId: string | null
+  position: number
+  enabled: boolean
+}
+
+export interface Workspace {
+  id: string
+  name: string
+  position: number
+}
+
+export const partitionFor = (serviceId: string): string => `persist:service-${serviceId}`
+
+export interface Provider {
+  id: string
+  name: string
+  baseUrl: string
+  /** Shown but not selectable until integrated */
+  available: boolean
+  /** Picked when the user switches to this provider; model ids differ between providers */
+  defaultModel: string
+}
+
+export const PROVIDERS: Provider[] = [
+  { id: 'openrouter', name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', available: true, defaultModel: 'openai/gpt-4o-mini' },
+  {
+    id: 'together',
+    name: 'Together AI',
+    baseUrl: 'https://api.together.xyz/v1',
+    available: true,
+    defaultModel: 'meta-llama/Llama-3.3-70B-Instruct-Turbo'
+  },
+  { id: 'openai', name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', available: false, defaultModel: 'gpt-4o-mini' },
+  { id: 'anthropic', name: 'Anthropic', baseUrl: 'https://api.anthropic.com/v1', available: false, defaultModel: 'claude-sonnet-4-5' },
+  {
+    id: 'gemini',
+    name: 'Google Gemini',
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    available: false,
+    defaultModel: 'gemini-2.5-flash'
+  }
+]

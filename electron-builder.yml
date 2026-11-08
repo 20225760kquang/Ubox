@@ -1,0 +1,22 @@
+appId: vn.edu.capstone.ubox
+productName: Ubox
+artifactName: ubox-${version}-${os}-${arch}.${ext}
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**/*
+  - package.json
+linux:
+  target: AppImage
+  category: Network
+mac:
+  target: dmg
+  category: public.app-category.productivity
+  # Unsigned until a Developer ID certificate is added as a secret
+  identity: null
+win:
+  target: nsis
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
