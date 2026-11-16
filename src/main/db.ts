@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3'
 import { randomUUID } from 'node:crypto'
 import type { Item, NewItem, Priority, Source } from './connectors/types'
+import type { Schedule } from './agent/schedule'
 import { DEFAULT_SERVICE_OPTIONS, type Service, type ServicePatch, type Workspace } from './recipes'
 
 const SCHEMA = `
@@ -72,6 +73,45 @@ CREATE TABLE IF NOT EXISTS chat_messages (
   ts INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS chat_messages_conv ON chat_messages(conversation_id, id);
+
+-- Agent jobs. Deleting a service deletes its watches and what they observed.
+CREATE TABLE IF NOT EXISTS jobs (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  schedule TEXT,
+  prompt TEXT NOT NULL DEFAULT '',
+  service_id TEXT REFERENCES services(id) ON DELETE CASCADE,
+  url TEXT,
+  topic TEXT NOT NULL DEFAULT '',
+  source TEXT,
+  keyword TEXT NOT NULL DEFAULT '',
+  enabled INTEGER NOT NULL DEFAULT 1,
+  next_run_at INTEGER,
+  last_run_at INTEGER,
+  last_status TEXT,
+  last_error TEXT,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS job_runs (
+  id INTEGER PRIMARY KEY,
+  job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+  started_at INTEGER NOT NULL,
+  finished_at INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  output TEXT NOT NULL DEFAULT '',
+  note TEXT
+);
+CREATE INDEX IF NOT EXISTS job_runs_job ON job_runs(job_id, id DESC);
+
+-- Feed items a watch has already reported, by itemKey()
+CREATE TABLE IF NOT EXISTS observed (
+  job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+  key TEXT NOT NULL,
+  first_seen INTEGER NOT NULL,
+  PRIMARY KEY (job_id, key)
+);
 `
 
 interface ItemRow {
@@ -337,6 +377,75 @@ export class Db {
     return row.p
   }
 
+  listJobs(): Job[] {
+    return (this.db.prepare('SELECT * FROM jobs ORDER BY created_at').all() as JobRow[]).map(toJob)
+  }
+
+  getJob(id: string): Job | undefined {
+    const row = this.db.prepare('SELECT * FROM jobs WHERE id = ?').get(id) as JobRow | undefined
+    return row && toJob(row)
+  }
+
+  /** Enabled scheduled jobs whose time has come. */
+  dueJobs(now: number): Job[] {
+    const rows = this.db
+      .prepare('SELECT * FROM jobs WHERE enabled = 1 AND next_run_at IS NOT NULL AND next_run_at <= ? ORDER BY next_run_at')
+      .all(now) as JobRow[]
+    return rows.map(toJob)
+  }
+
+  saveJob(j: Job): void {
+    this.db
+      .prepare(
+        `INSERT INTO jobs (id, name, kind, schedule, prompt, service_id, url, topic, source, keyword, enabled,
+           next_run_at, last_run_at, last_status, last_error, created_at)
+         VALUES (@id, @name, @kind, @schedule, @prompt, @serviceId, @url, @topic, @source, @keyword, @enabled,
+           @nextRunAt, @lastRunAt, @lastStatus, @lastError, @createdAt)
+         ON CONFLICT(id) DO UPDATE SET name = excluded.name, kind = excluded.kind, schedule = excluded.schedule,
+           prompt = excluded.prompt, service_id = excluded.service_id, url = excluded.url, topic = excluded.topic,
+           source = excluded.source, keyword = excluded.keyword, enabled = excluded.enabled,
+           next_run_at = excluded.next_run_at, last_run_at = excluded.last_run_at, last_status = excluded.last_status,
+           last_error = excluded.last_error`
+      )
+      .run({ ...j, schedule: j.schedule && JSON.stringify(j.schedule), enabled: j.enabled ? 1 : 0 })
+  }
+
+  removeJob(id: string): void {
+    this.db.prepare('DELETE FROM jobs WHERE id = ?').run(id)
+  }
+
+  /** Records a finished run and keeps the last 50 per job. */
+  addJobRun(r: Omit<JobRun, 'id'>): void {
+    this.db.transaction(() => {
+      this.db
+        .prepare('INSERT INTO job_runs (job_id, started_at, finished_at, status, output, note) VALUES (@jobId, @startedAt, @finishedAt, @status, @output, @note)')
+        .run(r)
+      this.db
+        .prepare('DELETE FROM job_runs WHERE job_id = ? AND id NOT IN (SELECT id FROM job_runs WHERE job_id = ? ORDER BY id DESC LIMIT 50)')
+        .run(r.jobId, r.jobId)
+    })()
+  }
+
+  listJobRuns(jobId: string, limit = 20): JobRun[] {
+    return this.db
+      .prepare(
+        `SELECT id, job_id AS jobId, started_at AS startedAt, finished_at AS finishedAt, status, output, note
+         FROM job_runs WHERE job_id = ? ORDER BY id DESC LIMIT ?`
+      )
+      .all(jobId, clampLimit(limit, 20)) as JobRun[]
+  }
+
+  /** The keys a watch has not reported yet. */
+  unseenKeys(jobId: string, keys: string[]): Set<string> {
+    const stmt = this.db.prepare('SELECT 1 FROM observed WHERE job_id = ? AND key = ?')
+    return new Set(keys.filter((k) => !stmt.get(jobId, k)))
+  }
+
+  markSeen(jobId: string, keys: string[], at = Date.now()): void {
+    const stmt = this.db.prepare('INSERT OR IGNORE INTO observed (job_id, key, first_seen) VALUES (?, ?, ?)')
+    this.db.transaction(() => keys.forEach((k) => stmt.run(jobId, k, at)))()
+  }
+
   listConversations(): Conversation[] {
     return this.db
       .prepare('SELECT id, title, updated_at AS updatedAt FROM conversations ORDER BY updated_at DESC LIMIT ?')
@@ -391,6 +500,83 @@ const toService = (r: ServiceRow): Service => ({
   position: r.position,
   enabled: r.enabled === 1,
   options: { ...DEFAULT_SERVICE_OPTIONS, ...(JSON.parse(r.options) as Partial<Service['options']>) }
+})
+
+export type JobKind = 'prompt' | 'watch' | 'event'
+/** ok = reported; silent = ran, nothing worth saying; no_change = watch found nothing new, no LLM call */
+export type JobStatus = 'ok' | 'silent' | 'no_change' | 'error'
+
+export interface Job {
+  id: string
+  name: string
+  kind: JobKind
+  /** null for event jobs, which run when matching items arrive */
+  schedule: Schedule | null
+  /** What the agent should do (prompt and event jobs) */
+  prompt: string
+  /** watch: the service whose login is used to read `url` */
+  serviceId: string | null
+  url: string | null
+  /** watch: only report posts about this; empty = every new post */
+  topic: string
+  /** event: only items from this platform; null = any */
+  source: Source | null
+  /** event: only items containing this text (accents ignored); empty = any */
+  keyword: string
+  enabled: boolean
+  nextRunAt: number | null
+  lastRunAt: number | null
+  lastStatus: JobStatus | null
+  lastError: string | null
+  createdAt: number
+}
+
+export interface JobRun {
+  id: number
+  jobId: string
+  startedAt: number
+  finishedAt: number
+  status: JobStatus
+  output: string
+  note: string | null
+}
+
+interface JobRow {
+  id: string
+  name: string
+  kind: JobKind
+  schedule: string | null
+  prompt: string
+  service_id: string | null
+  url: string | null
+  topic: string
+  source: Source | null
+  keyword: string
+  enabled: number
+  next_run_at: number | null
+  last_run_at: number | null
+  last_status: JobStatus | null
+  last_error: string | null
+  created_at: number
+}
+
+const toJob = (r: JobRow): Job => ({
+  id: r.id,
+  name: r.name,
+  kind: r.kind,
+  schedule: r.schedule ? (JSON.parse(r.schedule) as Schedule) : null,
+  prompt: r.prompt,
+  serviceId: r.service_id,
+  url: r.url,
+  topic: r.topic,
+  source: r.source,
+  keyword: r.keyword,
+  enabled: r.enabled === 1,
+  nextRunAt: r.next_run_at,
+  lastRunAt: r.last_run_at,
+  lastStatus: r.last_status,
+  lastError: r.last_error,
+  createdAt: r.created_at
 })
 
 export interface Conversation {

@@ -57,4 +57,23 @@ describe('assistant tools', () => {
     expect(specs.map((s) => s.type === 'function' && s.function.name)).toContain('send_message')
     for (const s of specs) if (s.type === 'function') expect(s.function.parameters).not.toHaveProperty('$schema')
   })
+
+  it('manage_jobs creates, finds by name, pauses and removes jobs; refuses in background runs', async () => {
+    const { Scheduler } = await import('../src/main/agent/scheduler')
+    const noop = async (): Promise<never> => Promise.reject(new Error('unused'))
+    const jobs = new Scheduler({ db: ctx.db, runAgent: noop, summarize: noop, read: noop, notify: () => {}, changed: () => {} })
+    expect(await runTool('manage_jobs', JSON.stringify({ action: 'list' }), ctx)).toMatch(/Không khả dụng/)
+    ctx.jobs = jobs
+    const created = await runTool(
+      'manage_jobs',
+      JSON.stringify({ action: 'create', kind: 'prompt', name: 'Tóm tắt sáng', schedule: 'every day at 8am', prompt: 'Tóm tắt tin chưa đọc' }),
+      ctx
+    )
+    expect(created).toMatch(/Đã tạo/)
+    expect(await runTool('manage_jobs', JSON.stringify({ action: 'pause', job: 'tóm tắt sáng' }), ctx)).toMatch(/tạm dừng/)
+    expect(ctx.db.listJobs()[0]).toMatchObject({ enabled: false, schedule: { kind: 'cron', expr: '0 8 * * *' } })
+    expect(await runTool('manage_jobs', JSON.stringify({ action: 'create', kind: 'prompt', schedule: 'khi nào rảnh', prompt: 'x' }), ctx)).toMatch(/Lỗi: Lịch/)
+    expect(await runTool('manage_jobs', JSON.stringify({ action: 'remove', job: 'Tóm tắt sáng' }), ctx)).toMatch(/Đã xoá/)
+    expect(ctx.db.listJobs()).toEqual([])
+  })
 })

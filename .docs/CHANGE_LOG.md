@@ -1,3 +1,7 @@
+## 2026-11-17 · `feat/monitor`
+
+- Agent chạy nền theo kiểu Hermes: lịch, chạy bù, theo dõi trang, nhiệm vụ theo lịch, xử lý tin mới; tool chat `manage_jobs`; màn hình Tự động.
+
 ## 2026-11-17 · `feat/background-reader`
 
 - Cửa sổ ẩn đọc trang của dịch vụ trong nền, dùng chung phiên đăng nhập, chỉ đọc.

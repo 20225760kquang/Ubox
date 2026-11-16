@@ -31,6 +31,10 @@ export interface AgentStep {
 export interface RunOptions {
   signal?: AbortSignal
   onStep?: (step: AgentStep) => void
+  /** Replaces the chat instructions (background runs) */
+  instructions?: string
+  /** Only these tools; default all */
+  tools?: string[]
 }
 
 const instructions = (): string => `Bạn là trợ lý của ứng dụng Ubox, nơi người dùng gom các dịch vụ ${RECIPES.map((r) => r.name).join(', ')}.
@@ -39,6 +43,9 @@ Thời điểm hiện tại: ${new Date().toLocaleString('vi-VN')}.
 Hộp thư:
 - Dùng tool hộp thư (list_unread, search_items, get_thread…) để tra cứu tin đã ghi nhận; đừng đoán nội dung.
 - Gửi tin Telegram qua send_message; tin chỉ được gửi sau khi người dùng duyệt.
+
+Tự động hoá: khi người dùng muốn theo dõi định kỳ (group, bài viết, trang thông báo), nhắc việc theo lịch, hoặc tự xử lý tin
+mới đến, dùng manage_jobs. Hỏi lại nếu thiếu dịch vụ, địa chỉ hoặc lịch; xác nhận lại job đã tạo.
 
 Thao tác trình duyệt (khi cần làm việc trực tiếp trên một dịch vụ web):
 1. browser_list_services để biết id các dịch vụ; chọn đúng dịch vụ (và đúng tài khoản nếu có nhiều).
@@ -58,9 +65,9 @@ Thao tác trình duyệt (khi cần làm việc trực tiếp trên một dịch
 Trả lời ngắn gọn bằng tiếng Việt, nêu rõ đã làm gì và kết quả.`
 
 /** The existing zod-validated tools, exposed to the SDK. Validation and errors stay in `runTool`. */
-export function sdkTools(ctx: ToolContext, onStep?: (step: AgentStep) => void): ReturnType<typeof tool>[] {
+export function sdkTools(ctx: ToolContext, onStep?: (step: AgentStep) => void, only?: string[]): ReturnType<typeof tool>[] {
   return toolSpecs().flatMap((spec) => {
-    if (spec.type !== 'function') return []
+    if (spec.type !== 'function' || (only && !only.includes(spec.function.name))) return []
     const { name, description = '', parameters = {} } = spec.function
     return [
       tool({
@@ -87,10 +94,10 @@ export function sdkTools(ctx: ToolContext, onStep?: (step: AgentStep) => void): 
 export async function runAssistant(history: ChatTurn[], ctx: ToolContext, opts: RunOptions = {}): Promise<string> {
   const agent = new Agent({
     name: 'Ubox',
-    instructions: instructions(),
+    instructions: opts.instructions ?? instructions(),
     model: new OpenAIChatCompletionsModel(ctx.llm.client, ctx.llm.model),
     modelSettings: { temperature: 0.2 },
-    tools: sdkTools(ctx, opts.onStep)
+    tools: sdkTools(ctx, opts.onStep, opts.tools)
   })
   const input = history.slice(-20).map((t) => (t.role === 'user' ? user(t.content) : assistant(t.content)))
   try {

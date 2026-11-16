@@ -16,6 +16,7 @@ const STEP_LABEL: Record<string, string> = {
   get_thread: '💬 Đọc cuộc trò chuyện',
   draft_reply: '✍️ Soạn nháp',
   send_message: '📤 Tạo yêu cầu gửi',
+  manage_jobs: '⏰ Quản lý việc tự động',
   browser_list_services: '🗂 Xem danh sách dịch vụ',
   browser_snapshot: '👀 Xem trang',
   browser_click: '🖱 Click',

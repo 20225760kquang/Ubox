@@ -6,6 +6,7 @@ import { SOURCES, type Item } from '../connectors/types'
 import type { PendingStore } from './pending'
 import type { Llm } from './client'
 import type { BrowserControl } from '../browser'
+import type { Scheduler } from '../agent/scheduler'
 import { draftReply } from './draft'
 import { itemLine } from './format'
 
@@ -15,6 +16,8 @@ export interface ToolContext {
   pending: PendingStore
   llm: Llm
   browser: BrowserControl
+  /** Only in the user's chat: background runs never manage jobs */
+  jobs?: Scheduler
 }
 
 const PRIORITY = ['urgent', 'needs_reply', 'fyi', 'noise'] as const
@@ -85,6 +88,57 @@ export const TOOLS = {
         return `Không thể gửi tự động qua ${it.source}. Nếu người dùng yêu cầu gửi, dùng các tool browser_* trên dịch vụ đó; nếu không, đưa bản nháp cho người dùng.`
       const action = pending.add({ source: it.source, threadId: it.threadId, threadTitle: it.threadTitle, text: a.text })
       return `Đã tạo yêu cầu gửi (id ${action.id}) tới "${it.threadTitle}". Đang chờ người dùng duyệt; chưa gửi.`
+    }
+  }),
+
+  // Modelled on Hermes Agent's single `cronjob_manage` tool with action-style operations
+  manage_jobs: tool({
+    description:
+      'Quản lý việc tự động chạy nền của Ubox. action: create | list | update | pause | resume | run | remove. ' +
+      'kind: "watch" = định kỳ đọc một trang (group, bài viết, trang thông báo) của dịch vụ đã đăng nhập và báo bài MỚI theo topic; ' +
+      '"prompt" = định kỳ giao một nhiệm vụ cho agent (vd. tóm tắt tin chưa đọc lúc 8h); ' +
+      '"event" = chạy prompt mỗi khi có tin/thông báo mới khớp source/keyword (vd. soạn trả lời và đề xuất gửi). ' +
+      'schedule (watch, prompt): "every 2h", "30m" (lặp), "in 30m" (một lần), "every monday 9am", "weekdays at 9am", cron "0 9 * * *". ' +
+      'Viết prompt tự đủ ngữ cảnh vì mỗi lần chạy là phiên mới. Chỉ tạo job khi người dùng yêu cầu.',
+    schema: z.object({
+      action: z.enum(['create', 'list', 'update', 'pause', 'resume', 'run', 'remove']),
+      job: z.string().optional().describe('id hoặc tên job (update/pause/resume/run/remove)'),
+      kind: z.enum(['prompt', 'watch', 'event']).optional(),
+      name: z.string().optional(),
+      schedule: z.string().optional(),
+      prompt: z.string().optional(),
+      service: z.string().optional().describe('watch: id hoặc tên dịch vụ (browser_list_services)'),
+      url: z.string().optional().describe('watch: địa chỉ https:// cần theo dõi trong dịch vụ đó'),
+      topic: z.string().optional().describe('watch: chủ đề cần lọc'),
+      source: z.enum(SOURCES).optional().describe('event: chỉ tin từ nền tảng này'),
+      keyword: z.string().optional().describe('event: chỉ tin chứa từ này')
+    }),
+    run: async (a, { jobs, db }) => {
+      if (!jobs) return 'Không khả dụng trong lần chạy nền.'
+      const all = db.listJobs()
+      if (a.action === 'list') return all.length ? all.map((j) => jobs.describe(j)).join('\n') : 'Chưa có job nào.'
+      const serviceId = a.service
+        ? (db.listServices().find((s) => s.id === a.service || s.name.toLowerCase() === a.service!.trim().toLowerCase())?.id ?? a.service)
+        : undefined
+      const fields = { name: a.name, schedule: a.schedule, prompt: a.prompt, serviceId, url: a.url, topic: a.topic, source: a.source, keyword: a.keyword }
+      const defined = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined))
+      if (a.action === 'create') {
+        if (!a.kind) return 'Cần kind: watch, prompt hoặc event.'
+        return `Đã tạo:\n${jobs.describe(jobs.create({ kind: a.kind, ...defined }))}`
+      }
+      const q = (a.job ?? '').trim().toLowerCase()
+      const job = all.find((j) => j.id === a.job) ?? all.find((j) => j.name.toLowerCase() === q)
+      if (!job) return `Không tìm thấy job "${a.job ?? ''}". Gọi action=list để xem.`
+      if (a.action === 'remove') {
+        jobs.remove(job.id)
+        return `Đã xoá job "${job.name}".`
+      }
+      if (a.action === 'run') {
+        void jobs.runNow(job.id)
+        return `Đã cho chạy "${job.name}"; kết quả sẽ có trong màn hình Tự động và thông báo.`
+      }
+      const patch = a.action === 'pause' ? { enabled: false } : a.action === 'resume' ? { enabled: true } : { ...defined, kind: a.kind ?? job.kind }
+      return `Đã cập nhật:\n${jobs.describe(jobs.update(job.id, patch))}`
     }
   }),
 

@@ -1,0 +1,123 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Db } from '../src/main/db'
+import { Scheduler, type SchedulerDeps } from '../src/main/agent/scheduler'
+import { newItem } from './helpers'
+
+const MIN = 60_000
+const post = (topic: string): string => `Lan Anh\n2 giờ\nThông báo về ${topic}: hạn nộp hồ sơ là cuối tháng này, mọi người lưu ý nhé\n5 bình luận`
+
+function setup(over: Partial<SchedulerDeps> = {}) {
+  const db = new Db(':memory:')
+  const svc = db.addService({ recipe: 'facebook', name: 'FB CLB' })
+  let now = new Date('2026-11-17T08:00:00').getTime()
+  let page = [post('học bổng A'), post('cuộc thi B')]
+  const deps = {
+    db,
+    now: () => now,
+    runAgent: vi.fn(async (_p: string) => 'Báo cáo của agent'),
+    summarize: vi.fn(async (_s: string, u: string) => `Tóm tắt: ${(u.match(/### Bài/g) ?? []).length} bài`),
+    read: vi.fn(async () => page),
+    notify: vi.fn(),
+    changed: vi.fn(),
+    ...over
+  }
+  const s = new Scheduler(deps)
+  return {
+    db,
+    svc,
+    s,
+    deps,
+    setPage: (p: string[]) => (page = p),
+    advance: (ms: number) => (now += ms),
+    now: () => now
+  }
+}
+
+afterEach(() => vi.useRealTimers())
+
+describe('Scheduler watch jobs', () => {
+  it('reports only posts it has not reported before, without calling the LLM when nothing is new', async () => {
+    const t = setup()
+    const job = t.s.create({ kind: 'watch', serviceId: t.svc.id, url: 'https://www.facebook.com/groups/x', topic: 'học bổng', schedule: 'every 2h' })
+    expect(job.nextRunAt).toBe(t.now() + 120 * MIN - 1)
+
+    await t.s.runNow(job.id)
+    expect(t.deps.summarize).toHaveBeenLastCalledWith(expect.any(String), expect.stringContaining('Chủ đề người dùng quan tâm: học bổng'))
+    expect(t.db.getJob(job.id)?.lastStatus).toBe('ok')
+    expect(t.deps.notify).toHaveBeenCalledWith(expect.objectContaining({ id: job.id }), 'Tóm tắt: 2 bài', false)
+
+    await t.s.runNow(job.id)
+    expect(t.deps.summarize).toHaveBeenCalledTimes(1)
+    expect(t.db.getJob(job.id)?.lastStatus).toBe('no_change')
+
+    t.setPage([post('học bổng A'), post('việc làm C'), post('cuộc thi B')])
+    await t.s.runNow(job.id)
+    expect(t.deps.summarize).toHaveBeenLastCalledWith(expect.any(String), expect.stringContaining('việc làm C'))
+    expect(vi.mocked(t.deps.summarize).mock.lastCall?.[1]).not.toContain('học bổng A')
+    expect(t.db.listJobRuns(job.id).map((r) => r.status)).toEqual(['ok', 'no_change', 'ok'])
+  })
+
+  it('does not mark posts seen when the summary fails, and alerts once per failure streak', async () => {
+    const t = setup({ summarize: vi.fn(async () => Promise.reject(new Error('LLM hết hạn mức'))) })
+    const job = t.s.create({ kind: 'watch', serviceId: t.svc.id, schedule: 'every 1h' })
+    await t.s.runNow(job.id)
+    await t.s.runNow(job.id)
+    expect(t.deps.read).toHaveBeenCalledTimes(2)
+    expect(t.db.unseenKeys(job.id, ['x']).size).toBe(1)
+    expect(t.db.getJob(job.id)).toMatchObject({ lastStatus: 'error', lastError: 'LLM hết hạn mức' })
+    expect(t.deps.notify).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses watches outside the service domain', () => {
+    const t = setup()
+    expect(() => t.s.create({ kind: 'watch', serviceId: t.svc.id, url: 'https://evil.example/x', schedule: 'every 1h' })).toThrow(/tên miền/)
+    expect(() => t.s.create({ kind: 'watch', serviceId: 'nope', schedule: 'every 1h' })).toThrow()
+  })
+})
+
+describe('Scheduler ticking', () => {
+  it('runs due jobs once, books the next slot first, and notes a catch-up after downtime', async () => {
+    const t = setup()
+    const job = t.s.create({ kind: 'prompt', prompt: 'Tóm tắt tin chưa đọc', schedule: '0 */3 * * *' })
+    t.advance(13 * 60 * MIN) // app was off from 08:00 to 21:00
+    t.s.tick()
+    t.s.tick() // the second tick must not run it again
+    await t.s.idle()
+    expect(t.deps.runAgent).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(t.deps.runAgent).mock.calls[0][0]).toContain('Chạy bù')
+    expect(t.db.getJob(job.id)?.nextRunAt).toBe(new Date('2026-11-18T00:00:00').getTime())
+    expect(t.db.listJobRuns(job.id)[0].note).toMatch(/gộp \d+ lần/)
+  })
+
+  it('treats [SILENT] as nothing to deliver and finishes one-shot jobs', async () => {
+    const t = setup({ runAgent: vi.fn(async () => ' [SILENT] ') })
+    const job = t.s.create({ kind: 'prompt', prompt: 'Nhắc họp', schedule: 'in 10m' })
+    t.advance(10 * MIN)
+    t.s.tick()
+    await t.s.idle()
+    expect(t.db.getJob(job.id)).toMatchObject({ lastStatus: 'silent', enabled: false, nextRunAt: null })
+    expect(t.deps.notify).not.toHaveBeenCalled()
+  })
+})
+
+describe('Scheduler event jobs', () => {
+  it('batches matching incoming items into one run with their ids', async () => {
+    vi.useFakeTimers()
+    const t = setup()
+    t.s.create({ kind: 'event', prompt: 'Soạn trả lời và đề xuất gửi', source: 'telegram', keyword: 'hop' })
+    t.s.onItems([
+      { ...newItem({ id: 'a', text: 'Mai họp lúc 9h nhé' }), priority: null, priorityReason: null, needsReply: false },
+      { ...newItem({ id: 'b', text: 'Ăn trưa không?' }), priority: null, priorityReason: null, needsReply: false },
+      { ...newItem({ id: 'c', text: 'Họp dời sang 10h', fromMe: true }), priority: null, priorityReason: null, needsReply: false }
+    ])
+    t.s.onItems([{ ...newItem({ id: 'd', text: 'Cuộc HỌP quan trọng' }), priority: null, priorityReason: null, needsReply: false }])
+    await vi.advanceTimersByTimeAsync(30_000)
+    await t.s.idle()
+    expect(t.deps.runAgent).toHaveBeenCalledTimes(1)
+    const prompt = vi.mocked(t.deps.runAgent).mock.calls[0][0]
+    expect(prompt).toContain('[a]')
+    expect(prompt).toContain('[d]')
+    expect(prompt).not.toContain('[b]')
+    expect(prompt).not.toContain('[c]')
+  })
+})

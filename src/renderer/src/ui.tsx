@@ -121,6 +121,12 @@ const ICONS = {
   ),
   plus: <path d="M12 5v14M5 12h14" />,
   download: <path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16" />,
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </>
+  ),
   moon: <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />,
   bell: (
     <>

@@ -1,6 +1,6 @@
 import './env'
 import { join } from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, powerMonitor, safeStorage, shell, Tray } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, safeStorage, shell, Tray } from 'electron'
 import { Db, type ListFilter } from './db'
 import { SettingsStore, type AppSettings, type SecretCodec } from './settings'
 import { Registry } from './connectors/registry'
@@ -11,7 +11,7 @@ import { checkOptions, isHttpsUrl, PROVIDERS, RECIPES, type ServicePatch } from 
 import { createLlm, listModels } from './ai/client'
 import { classifyPending } from './ai/classify'
 import { draftReply } from './ai/draft'
-import { chat } from './ai/assistant'
+import { chat, runAssistant } from './ai/assistant'
 import { PendingStore } from './ai/pending'
 import { startReminders } from './reminders'
 import { BrowserControl } from './browser'
@@ -19,6 +19,8 @@ import { HIDDEN_ARG, setAutoStart } from './autostart'
 import { setAppMenu } from './menu'
 import { Downloads } from './downloads'
 import { AppLock } from './lock'
+import { BACKGROUND_INSTRUCTIONS, BACKGROUND_TOOLS, Scheduler, type JobInput } from './agent/scheduler'
+import { readPage } from './agent/reader'
 import trayIcon from '../../build/icon.png?asset'
 
 const here = import.meta.dirname
@@ -156,9 +158,44 @@ app.whenReady().then(async () => {
     }, delay)
   }
 
+  const scheduler = new Scheduler({
+    db,
+    runAgent: (prompt) =>
+      runAssistant([{ role: 'user', content: prompt }], { db, registry, pending, browser, llm: createLlm(settings) }, {
+        instructions: BACKGROUND_INSTRUCTIONS,
+        tools: BACKGROUND_TOOLS,
+        signal: AbortSignal.timeout(5 * 60_000)
+      }),
+    summarize: async (system, userText) => {
+      const llm = createLlm(settings)
+      const res = await llm.client.chat.completions.create({
+        model: llm.model,
+        temperature: 0.2,
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: userText }
+        ]
+      })
+      return res.choices[0]?.message?.content ?? ''
+    },
+    read: (serviceId, url) => readPage(webviews, serviceId, url),
+    notify: (job, text, isError) => {
+      const s = settings.get()
+      if (s.notificationsMuted || !Notification.isSupported()) return
+      const n = new Notification({ title: `${isError ? '⚠️' : '🤖'} ${job.name}`, body: text.slice(0, 240), silent: s.soundMuted })
+      n.on('click', () => {
+        showWindow()
+        send('navigate', { view: 'automation', itemId: job.id })
+      })
+      n.show()
+    },
+    changed: () => send('jobs:changed')
+  })
+
   registry.on('items', (items) => {
     send('items:new', items)
     if (items.some((it) => !it.fromMe)) classifySoon()
+    scheduler.onItems(items)
   })
   registry.on('status', (source, status) => send('connector:status', source, status))
   pending.on('changed', (list) => send('actions:changed', list))
@@ -206,7 +243,7 @@ app.whenReady().then(async () => {
   // One agent run at a time; the chat UI disables sending while busy
   let running: AbortController | null = null
   ipcMain.handle('chat:send', async (_e, conversationId: string | null, text: string) => {
-    const ctx = { db, registry, pending, browser, llm: createLlm(settings) }
+    const ctx = { db, registry, pending, browser, llm: createLlm(settings), jobs: scheduler }
     running = new AbortController()
     browser.touched = false
     try {
@@ -302,6 +339,15 @@ app.whenReady().then(async () => {
     if (minutes > 0 && lock.enabled && !lock.locked && powerMonitor.getSystemIdleTime() >= minutes * 60) lockNow()
   }, 30_000)
 
+  const jobView = (j: ReturnType<typeof db.listJobs>[number]): typeof j & { running: boolean } => ({ ...j, running: scheduler.isRunning(j.id) })
+  ipcMain.handle('jobs:list', () => ({ jobs: db.listJobs().map(jobView), lastTickAt: scheduler.lastTickAt }))
+  ipcMain.handle('jobs:runs', (_e, id: string) => db.listJobRuns(String(id), 20))
+  ipcMain.handle('jobs:create', (_e, input: JobInput) => jobView(scheduler.create(input)))
+  ipcMain.handle('jobs:update', (_e, id: string, patch: Partial<JobInput>) => jobView(scheduler.update(String(id), patch)))
+  ipcMain.handle('jobs:remove', (_e, id: string) => scheduler.remove(String(id)))
+  ipcMain.handle('jobs:run', (_e, id: string) => void scheduler.runNow(String(id)))
+  powerMonitor.on('resume', () => scheduler.tick())
+
   ipcMain.handle('workspaces:list', () => db.listWorkspaces())
   ipcMain.handle('workspaces:add', (_e, name: string) => db.addWorkspace(String(name).trim() || 'Workspace'))
   ipcMain.handle('workspaces:rename', (_e, id: string, name: string) => db.renameWorkspace(String(id), String(name)))
@@ -314,6 +360,7 @@ app.whenReady().then(async () => {
   setAppMenu((name) => send('command', name))
   void telegram.start()
   classifySoon(3000)
+  scheduler.start()
   startReminders(db, settings, (item) => {
     showWindow()
     send('navigate', { view: 'inbox', itemId: item.id })

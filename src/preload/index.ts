@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type { Item, Source, ConnectorStatus } from '../main/connectors/types'
-import type { ChatMessage, Conversation, ListFilter } from '../main/db'
+import type { ChatMessage, Conversation, Job, JobRun, ListFilter } from '../main/db'
+import type { JobInput } from '../main/agent/scheduler'
 import type { AppSettings } from '../main/settings'
 import type { PendingAction } from '../main/ai/pending'
 import type { AgentStep } from '../main/ai/assistant'
@@ -83,6 +84,15 @@ const api = {
     add: (name: string) => invoke<Workspace>('workspaces:add', name),
     rename: (id: string, name: string) => invoke<void>('workspaces:rename', id, name),
     remove: (id: string) => invoke<void>('workspaces:remove', id)
+  },
+  jobs: {
+    list: () => invoke<{ jobs: (Job & { running: boolean })[]; lastTickAt: number }>('jobs:list'),
+    runs: (id: string) => invoke<JobRun[]>('jobs:runs', id),
+    create: (input: JobInput) => invoke<Job>('jobs:create', input),
+    update: (id: string, patch: Partial<JobInput>) => invoke<Job>('jobs:update', id, patch),
+    remove: (id: string) => invoke<void>('jobs:remove', id),
+    run: (id: string) => invoke<void>('jobs:run', id),
+    onChanged: (cb: () => void) => on('jobs:changed', cb)
   },
   downloads: {
     list: () => invoke<Download[]>('downloads:list'),
