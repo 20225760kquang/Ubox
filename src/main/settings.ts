@@ -11,6 +11,8 @@ export interface AppSettings {
   /** Proxy for Telegram: "http://host:port" (CONNECT) or "socks5://host:port"; empty = direct */
   telegramProxy: string
   reminderMinutes: number
+  /** What the user wants the assistant to know about them; written only by the user */
+  userProfile: string
   /** Closing the window keeps the app running in the tray */
   /** Hibernate services unused for this long; 0 = never */
   hibernateMinutes: number
@@ -35,6 +37,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   telegramApiId: '',
   telegramProxy: '',
   reminderMinutes: 30,
+  userProfile: '',
   hibernateMinutes: 0,
   downloadDir: '',
   askDownloadPath: false,

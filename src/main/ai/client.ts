@@ -30,7 +30,28 @@ export function extractJson(text: string): unknown {
   const start = text.indexOf('{')
   const end = text.lastIndexOf('}')
   if (start < 0 || end <= start) throw new Error('Phản hồi của model không chứa JSON')
-  return JSON.parse(text.slice(start, end + 1))
+  const raw = text.slice(start, end + 1)
+  try {
+    return JSON.parse(raw)
+  } catch {
+    return JSON.parse(escapeControlCharsInStrings(raw))
+  }
+}
+
+/** Models often put raw line breaks inside JSON strings (multi-line reports); JSON requires them escaped. */
+function escapeControlCharsInStrings(json: string): string {
+  let out = ''
+  let inString = false
+  for (let i = 0; i < json.length; i++) {
+    const c = json[i]
+    if (inString && c === '\\') {
+      out += c + (json[++i] ?? '')
+      continue
+    }
+    if (c === '"') inString = !inString
+    out += inString && c < ' ' ? `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}` : c
+  }
+  return out
 }
 
 /**

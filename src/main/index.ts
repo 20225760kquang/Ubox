@@ -21,6 +21,7 @@ import { Downloads } from './downloads'
 import { AppLock } from './lock'
 import { BACKGROUND_INSTRUCTIONS, BACKGROUND_TOOLS, Scheduler, type JobInput } from './agent/scheduler'
 import { readPage } from './agent/reader'
+import { MAX_PROFILE_CHARS } from './agent/filter'
 import trayIcon from '../../build/icon.png?asset'
 
 const here = import.meta.dirname
@@ -164,13 +165,14 @@ app.whenReady().then(async () => {
       runAssistant([{ role: 'user', content: prompt }], { db, registry, pending, browser, llm: createLlm(settings) }, {
         instructions: BACKGROUND_INSTRUCTIONS,
         tools: BACKGROUND_TOOLS,
+        profile: settings.get().userProfile,
         signal: AbortSignal.timeout(5 * 60_000)
       }),
     summarize: async (system, userText) => {
       const llm = createLlm(settings)
       const res = await llm.client.chat.completions.create({
         model: llm.model,
-        temperature: 0.2,
+        temperature: 0, // the same posts and feedback should give the same answer
         messages: [
           { role: 'system', content: system },
           { role: 'user', content: userText }
@@ -189,7 +191,8 @@ app.whenReady().then(async () => {
       })
       n.show()
     },
-    changed: () => send('jobs:changed')
+    changed: () => send('jobs:changed'),
+    profile: () => settings.get().userProfile
   })
 
   registry.on('items', (items) => {
@@ -217,6 +220,8 @@ app.whenReady().then(async () => {
   ipcMain.handle(
     'settings:update',
     async (_e, patch: Partial<AppSettings>, secrets: { llmApiKey?: string; telegramApiHash?: string } = {}) => {
+      if (patch.userProfile !== undefined && String(patch.userProfile).length > MAX_PROFILE_CHARS)
+        throw new Error(`Hồ sơ tối đa ${MAX_PROFILE_CHARS} ký tự`)
       const next = settings.update(patch)
       if (patch.autoStart !== undefined) setAutoStart(next.autoStart)
       nativeTheme.themeSource = next.theme
@@ -249,6 +254,7 @@ app.whenReady().then(async () => {
     try {
       return await chat(conversationId ? String(conversationId) : null, String(text), ctx, {
         signal: running.signal,
+        profile: settings.get().userProfile,
         onStep: (step) => send('agent:step', step)
       })
     } finally {
@@ -339,13 +345,22 @@ app.whenReady().then(async () => {
     if (minutes > 0 && lock.enabled && !lock.locked && powerMonitor.getSystemIdleTime() >= minutes * 60) lockNow()
   }, 30_000)
 
-  const jobView = (j: ReturnType<typeof db.listJobs>[number]): typeof j & { running: boolean } => ({ ...j, running: scheduler.isRunning(j.id) })
+  const jobView = (j: ReturnType<typeof db.listJobs>[number]): typeof j & { running: boolean; feedbackPending: number } => ({
+    ...j,
+    running: scheduler.isRunning(j.id),
+    feedbackPending: scheduler.pendingFeedbackCount(j.id)
+  })
   ipcMain.handle('jobs:list', () => ({ jobs: db.listJobs().map(jobView), lastTickAt: scheduler.lastTickAt }))
   ipcMain.handle('jobs:runs', (_e, id: string) => db.listJobRuns(String(id), 20))
   ipcMain.handle('jobs:create', (_e, input: JobInput) => jobView(scheduler.create(input)))
   ipcMain.handle('jobs:update', (_e, id: string, patch: Partial<JobInput>) => jobView(scheduler.update(String(id), patch)))
   ipcMain.handle('jobs:remove', (_e, id: string) => scheduler.remove(String(id)))
   ipcMain.handle('jobs:run', (_e, id: string) => void scheduler.runNow(String(id)))
+  ipcMain.handle('jobs:feedback', (_e, runId: number, verdict: 1 | -1 | null, note: string) =>
+    scheduler.feedback(Number(runId), verdict === 1 || verdict === -1 ? verdict : null, String(note ?? ''))
+  )
+  ipcMain.handle('jobs:review', (_e, id: string) => scheduler.review(String(id)))
+  ipcMain.handle('jobs:decide', (_e, id: string, approve: boolean) => jobView(scheduler.decideProposal(String(id), approve === true)))
   powerMonitor.on('resume', () => scheduler.tick())
 
   ipcMain.handle('workspaces:list', () => db.listWorkspaces())

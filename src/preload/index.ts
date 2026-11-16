@@ -86,12 +86,15 @@ const api = {
     remove: (id: string) => invoke<void>('workspaces:remove', id)
   },
   jobs: {
-    list: () => invoke<{ jobs: (Job & { running: boolean })[]; lastTickAt: number }>('jobs:list'),
+    list: () => invoke<{ jobs: (Job & { running: boolean; feedbackPending: number })[]; lastTickAt: number }>('jobs:list'),
     runs: (id: string) => invoke<JobRun[]>('jobs:runs', id),
     create: (input: JobInput) => invoke<Job>('jobs:create', input),
     update: (id: string, patch: Partial<JobInput>) => invoke<Job>('jobs:update', id, patch),
     remove: (id: string) => invoke<void>('jobs:remove', id),
     run: (id: string) => invoke<void>('jobs:run', id),
+    feedback: (runId: number, verdict: 1 | -1 | null, note: string) => invoke<void>('jobs:feedback', runId, verdict, note),
+    review: (id: string) => invoke<{ proposed: boolean; reason: string }>('jobs:review', id),
+    decide: (id: string, approve: boolean) => invoke<Job>('jobs:decide', id, approve),
     onChanged: (cb: () => void) => on('jobs:changed', cb)
   },
   downloads: {

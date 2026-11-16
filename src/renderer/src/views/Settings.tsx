@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AppSettings } from '../../../main/settings'
-import { PROVIDERS } from '../../../main/recipes'
+import { MAX_PROFILE_CHARS, PROVIDERS } from '../../../main/recipes'
 import { RecoveryCode } from './LockScreen'
 import { Button, inputClass } from '../ui'
 
@@ -167,6 +167,24 @@ export default function Settings(): React.ReactNode {
           <Field label="Proxy HTTP cho AI" hint='Trống = dùng biến môi trường HTTPS_PROXY; "direct" = không dùng proxy'>
             <input className={inputClass} value={s.httpProxy} onChange={(e) => set('httpProxy', e.target.value)} />
           </Field>
+        </section>
+
+        <section className="space-y-3 rounded-lg bg-white p-5 ring-1 ring-slate-200">
+          <h2 className="font-medium">Hồ sơ của bạn</h2>
+          <p className="text-xs text-slate-500">
+            Trợ lý và các việc tự động dùng hồ sơ này để hiểu bạn cần gì. Chỉ bạn viết được; nội dung trang web không bao giờ được ghi vào đây.
+          </p>
+          <textarea
+            aria-label="Hồ sơ của bạn"
+            className={`${inputClass} min-h-24`}
+            maxLength={MAX_PROFILE_CHARS}
+            placeholder="Vd. Sinh viên năm 4 CNTT, quan tâm học bổng thạc sĩ ở châu Âu; không cần tin tuyển dụng; báo cáo ngắn gọn."
+            value={s.userProfile}
+            onChange={(e) => set('userProfile', e.target.value)}
+          />
+          <p className="text-right text-xs text-slate-400">
+            {s.userProfile.length}/{MAX_PROFILE_CHARS}
+          </p>
         </section>
 
         <section className="space-y-4 rounded-lg bg-white p-5 ring-1 ring-slate-200">

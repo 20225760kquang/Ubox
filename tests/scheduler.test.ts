@@ -15,7 +15,11 @@ function setup(over: Partial<SchedulerDeps> = {}) {
     db,
     now: () => now,
     runAgent: vi.fn(async (_p: string) => 'Báo cáo của agent'),
-    summarize: vi.fn(async (_s: string, u: string) => `Tóm tắt: ${(u.match(/### Bài/g) ?? []).length} bài`),
+    summarize: vi.fn(async (system: string, u: string) => {
+      if (system.includes('playbook')) return JSON.stringify({ playbook: '- Bỏ qua bài tuyển dụng', reason: 'Người dùng chê bài tuyển dụng' })
+      const n = (u.match(/### Bài/g) ?? []).length
+      return JSON.stringify({ keep: Array.from({ length: n }, (_, i) => i + 1), report: `Tóm tắt: ${n} bài` })
+    }),
     read: vi.fn(async () => page),
     notify: vi.fn(),
     changed: vi.fn(),
@@ -119,5 +123,45 @@ describe('Scheduler event jobs', () => {
     expect(prompt).toContain('[d]')
     expect(prompt).not.toContain('[b]')
     expect(prompt).not.toContain('[c]')
+  })
+})
+
+describe('Scheduler self-improvement', () => {
+  it('reviews after five verdicts using only what the user wrote, and applies the playbook once approved', async () => {
+    const t = setup()
+    const job = t.s.create({ kind: 'watch', serviceId: t.svc.id, topic: 'học bổng', schedule: 'every 2h' })
+    for (let i = 0; i < 5; i++) {
+      t.setPage([post(`học bổng số ${i}`), post(`tuyển dụng số ${i}`)])
+      await t.s.runNow(job.id)
+    }
+    const runs = t.db.listJobRuns(job.id)
+    expect(runs).toHaveLength(5)
+    for (const [i, r] of runs.entries()) t.s.feedback(r.id, -1, i === 0 ? 'Không cần bài tuyển dụng' : '')
+    await vi.waitFor(() => expect(t.db.getJob(job.id)?.proposal).toBe('- Bỏ qua bài tuyển dụng'))
+
+    const review = vi.mocked(t.deps.summarize).mock.calls.find(([system]) => system.includes('playbook'))!
+    expect(review[1]).toContain('Không cần bài tuyển dụng')
+    expect(review[1]).not.toContain('Tóm tắt') // reports are built from page content
+    expect(review[1]).not.toContain('hạn nộp hồ sơ') // and page text itself never reaches the reviewer
+    expect(t.db.pendingFeedback(job.id)).toHaveLength(0)
+    expect(t.db.getJob(job.id)?.playbook).toBe('') // nothing applies before approval
+
+    t.s.decideProposal(job.id, true)
+    expect(t.db.getJob(job.id)).toMatchObject({ playbook: '- Bỏ qua bài tuyển dụng', proposal: null })
+    t.setPage([post('học bổng mới')])
+    await t.s.runNow(job.id)
+    expect(vi.mocked(t.deps.summarize).mock.lastCall?.[1]).toContain('Tiêu chí đã học từ phản hồi của người dùng (ưu tiên áp dụng):\n- Bỏ qua bài tuyển dụng')
+  })
+
+  it('rejecting a proposal keeps the old playbook, and a report the filter drops entirely stays silent', async () => {
+    const t = setup({ summarize: vi.fn(async () => JSON.stringify({ keep: [], report: 'không nên hiện' })) })
+    const job = t.s.create({ kind: 'watch', serviceId: t.svc.id, schedule: 'every 2h', playbook: '- cũ' })
+    await t.s.runNow(job.id)
+    expect(t.db.getJob(job.id)?.lastStatus).toBe('silent')
+    expect(t.deps.notify).not.toHaveBeenCalled()
+    t.db.saveJob({ ...t.db.getJob(job.id)!, proposal: '- mới', proposalReason: 'x' })
+    t.s.decideProposal(job.id, false)
+    expect(t.db.getJob(job.id)).toMatchObject({ playbook: '- cũ', proposal: null })
+    expect(() => t.s.decideProposal(job.id, true)).toThrow()
   })
 })

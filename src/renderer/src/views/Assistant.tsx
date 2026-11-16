@@ -17,6 +17,7 @@ const STEP_LABEL: Record<string, string> = {
   draft_reply: '✍️ Soạn nháp',
   send_message: '📤 Tạo yêu cầu gửi',
   manage_jobs: '⏰ Quản lý việc tự động',
+  search_memory: '🧠 Tìm trong trí nhớ',
   browser_list_services: '🗂 Xem danh sách dịch vụ',
   browser_snapshot: '👀 Xem trang',
   browser_click: '🖱 Click',

@@ -59,6 +59,19 @@ export const TOOLS = {
     run: (a, { db }) => lines(db.search(a.query, a.limit ?? 20))
   }),
 
+  search_memory: tool({
+    description:
+      'Tìm trong trí nhớ dài hạn: các báo cáo của việc tự động và các cuộc trò chuyện trước với người dùng (khớp từ, không phân biệt dấu).',
+    schema: z.object({ query: z.string().min(1), limit: z.number().int().min(1).max(20).optional() }),
+    run: (a, { db }) => {
+      const hits = db.searchMemory(a.query, a.limit ?? 8)
+      if (!hits.length) return 'Không có kết quả.'
+      return hits
+        .map((h) => `[${h.kind === 'report' ? 'báo cáo' : 'chat'}] ${new Date(h.ts).toLocaleString('vi-VN')} · ${h.title}: ${h.text.replace(/\s+/g, ' ').slice(0, 400)}`)
+        .join('\n')
+    }
+  }),
+
   get_thread: tool({
     description: 'Đọc các tin gần nhất của cuộc trò chuyện chứa một mục (theo id mục).',
     schema: z.object({ item_id: z.string(), limit: z.number().int().min(1).max(50).optional() }),

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Job, JobKind, JobRun, JobStatus } from '../../../main/db'
 import type { JobInput } from '../../../main/agent/scheduler'
-import type { Service } from '../../../main/recipes'
+import { MAX_PLAYBOOK_CHARS, type Service } from '../../../main/recipes'
 import { SOURCES, type Source } from '../../../main/connectors/types'
 import { Button, inputClass, SOURCE_LABEL } from '../ui'
 
-type JobView = Job & { running: boolean }
+type JobView = Job & { running: boolean; feedbackPending: number }
 
 const KIND_LABEL: Record<JobKind, string> = {
   watch: 'Theo dõi trang',
@@ -125,6 +125,105 @@ function CreateForm({ services, onCreated }: { services: Service[]; onCreated: (
   )
 }
 
+/** 👍/👎 on one report, with an optional reason: the only input the learning loop accepts. */
+function Feedback({ run }: { run: JobRun }): React.ReactNode {
+  const [note, setNote] = useState(run.feedbackNote ?? '')
+  const [asking, setAsking] = useState(false)
+  const give = (verdict: 1 | -1 | null, text = ''): void => void window.api.jobs.feedback(run.id, verdict, text)
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+      <button
+        aria-label="Báo cáo hữu ích"
+        aria-pressed={run.feedback === 1}
+        className={`rounded px-2 py-0.5 ring-1 ${run.feedback === 1 ? 'bg-green-100 ring-green-700' : 'ring-slate-300'}`}
+        onClick={() => give(run.feedback === 1 ? null : 1)}
+      >
+        👍
+      </button>
+      <button
+        aria-label="Báo cáo không hữu ích"
+        aria-pressed={run.feedback === -1}
+        className={`rounded px-2 py-0.5 ring-1 ${run.feedback === -1 ? 'bg-red-100 ring-red-700' : 'ring-slate-300'}`}
+        onClick={() => {
+          setAsking(true)
+          give(-1, note)
+        }}
+      >
+        👎
+      </button>
+      {(asking || run.feedbackNote) && (
+        <form
+          className="flex flex-1 gap-1"
+          onSubmit={(e) => {
+            e.preventDefault()
+            give(run.feedback ?? -1, note)
+            setAsking(false)
+          }}
+        >
+          <input
+            aria-label="Lý do"
+            className={`${inputClass} py-0.5 text-xs`}
+            placeholder="Vì sao? Vd. không cần bài tuyển dụng, chỉ học bổng thạc sĩ"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+          <Button type="submit" variant="secondary" className="py-0.5 text-xs">
+            Lưu
+          </Button>
+        </form>
+      )}
+    </div>
+  )
+}
+
+/** The learned criteria, editable, plus the reviewer's proposal waiting for approval. */
+function Playbook({ job, onError }: { job: JobView; onError: (e: string) => void }): React.ReactNode {
+  const [text, setText] = useState(job.playbook)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => setText(job.playbook), [job.playbook])
+  const call = (fn: () => Promise<unknown>): void => {
+    setBusy(true)
+    fn()
+      .catch((e: unknown) => onError(String(e).replace(/^Error: (Error invoking remote method '[^']+': )?(Error: )?/, '')))
+      .finally(() => setBusy(false))
+  }
+  return (
+    <div className="space-y-2 rounded-md bg-slate-50 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-medium">Tiêu chí đã học</h3>
+        <Button variant="secondary" disabled={busy || !job.feedbackPending} onClick={() => call(() => window.api.jobs.review(job.id))}>
+          {busy ? 'Đang học…' : `Học từ ${job.feedbackPending} phản hồi mới`}
+        </Button>
+      </div>
+      {job.proposal && (
+        <div role="status" className="space-y-2 rounded-md bg-amber-50 p-3 text-sm ring-1 ring-amber-200">
+          <p className="font-medium">Đề xuất từ phản hồi của bạn{job.proposalReason ? `: ${job.proposalReason}` : ''}</p>
+          <p className="whitespace-pre-wrap">{job.proposal}</p>
+          <div className="flex gap-2">
+            <Button onClick={() => call(() => window.api.jobs.decide(job.id, true))}>Duyệt</Button>
+            <Button variant="secondary" onClick={() => call(() => window.api.jobs.decide(job.id, false))}>
+              Bỏ
+            </Button>
+          </div>
+        </div>
+      )}
+      <textarea
+        aria-label="Tiêu chí đã học"
+        className={`${inputClass} min-h-16 text-sm`}
+        maxLength={MAX_PLAYBOOK_CHARS}
+        placeholder="Chưa có. Chấm 👍/👎 các báo cáo (kèm lý do), Ubox sẽ đề xuất tiêu chí; bạn cũng có thể tự viết."
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+      />
+      {text !== job.playbook && (
+        <Button variant="secondary" onClick={() => call(() => window.api.jobs.update(job.id, { playbook: text }))}>
+          Lưu tiêu chí
+        </Button>
+      )}
+    </div>
+  )
+}
+
 function Runs({ jobId }: { jobId: string }): React.ReactNode {
   const [runs, setRuns] = useState<JobRun[] | null>(null)
   useEffect(() => {
@@ -145,6 +244,7 @@ function Runs({ jobId }: { jobId: string }): React.ReactNode {
             {r.note && <span className="text-amber-800">{r.note}</span>}
           </div>
           {r.output && <p className="mt-1 whitespace-pre-wrap">{r.output}</p>}
+          {r.status === 'ok' && <Feedback run={r} />}
         </li>
       ))}
     </ol>
@@ -225,13 +325,18 @@ export default function Automation({ focusJobId }: { focusJobId?: string }): Rea
                   {j.enabled ? 'Tạm dừng' : 'Tiếp tục'}
                 </Button>
                 <Button variant="secondary" aria-expanded={open === j.id} onClick={() => setOpen(open === j.id ? null : j.id)}>
-                  Báo cáo
+                  Báo cáo{j.proposal ? ' · có đề xuất' : ''}
                 </Button>
                 <Button variant="danger" onClick={() => confirm(`Xoá "${j.name}" và lịch sử của nó?`) && act(() => window.api.jobs.remove(j.id))}>
                   Xoá
                 </Button>
               </div>
-              {open === j.id && <Runs jobId={j.id} />}
+              {open === j.id && (
+                <>
+                  <Playbook job={j} onError={setError} />
+                  <Runs jobId={j.id} />
+                </>
+              )}
             </article>
           ))}
         </section>

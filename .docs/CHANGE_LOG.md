@@ -1,3 +1,7 @@
+## 2026-11-17 · `feat/agent-memory`
+
+- Tự cải thiện từ phản hồi 👍/👎 (playbook theo job, phải duyệt), hồ sơ người dùng, tìm trong báo cáo và chat cũ; bài đánh giá trước/sau.
+
 ## 2026-11-17 · `feat/monitor`
 
 - Agent chạy nền theo kiểu Hermes: lịch, chạy bù, theo dõi trang, nhiệm vụ theo lịch, xử lý tin mới; tool chat `manage_jobs`; màn hình Tự động.

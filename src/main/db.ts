@@ -114,6 +114,27 @@ CREATE TABLE IF NOT EXISTS observed (
 );
 `
 
+const MEMORY_FTS = `
+CREATE VIRTUAL TABLE IF NOT EXISTS chat_fts USING fts5(
+  content, content='chat_messages', content_rowid='id', tokenize='unicode61 remove_diacritics 2'
+);
+CREATE TRIGGER IF NOT EXISTS chat_fts_ai AFTER INSERT ON chat_messages BEGIN
+  INSERT INTO chat_fts(rowid, content) VALUES (new.id, new.content);
+END;
+CREATE TRIGGER IF NOT EXISTS chat_fts_ad AFTER DELETE ON chat_messages BEGIN
+  INSERT INTO chat_fts(chat_fts, rowid, content) VALUES ('delete', old.id, old.content);
+END;
+CREATE VIRTUAL TABLE IF NOT EXISTS job_runs_fts USING fts5(
+  output, content='job_runs', content_rowid='id', tokenize='unicode61 remove_diacritics 2'
+);
+CREATE TRIGGER IF NOT EXISTS job_runs_fts_ai AFTER INSERT ON job_runs BEGIN
+  INSERT INTO job_runs_fts(rowid, output) VALUES (new.id, new.output);
+END;
+CREATE TRIGGER IF NOT EXISTS job_runs_fts_ad AFTER DELETE ON job_runs BEGIN
+  INSERT INTO job_runs_fts(job_runs_fts, rowid, output) VALUES ('delete', old.id, old.output);
+END;
+`
+
 interface ItemRow {
   id: string
   source: Source
@@ -180,8 +201,22 @@ export class Db {
     this.db.pragma('journal_mode = WAL')
     this.db.pragma('foreign_keys = ON')
     this.db.exec(SCHEMA)
-    const columns = this.db.pragma('table_info(services)') as { name: string }[]
-    if (!columns.some((c) => c.name === 'options')) this.db.exec("ALTER TABLE services ADD COLUMN options TEXT NOT NULL DEFAULT '{}'")
+    const addColumn = (table: string, column: string, definition: string): void => {
+      const columns = this.db.pragma(`table_info(${table})`) as { name: string }[]
+      if (!columns.some((c) => c.name === column)) this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`)
+    }
+    addColumn('services', 'options', "TEXT NOT NULL DEFAULT '{}'")
+    addColumn('jobs', 'playbook', "TEXT NOT NULL DEFAULT ''")
+    addColumn('jobs', 'proposal', 'TEXT')
+    addColumn('jobs', 'proposal_reason', 'TEXT')
+    addColumn('job_runs', 'feedback', 'INTEGER')
+    addColumn('job_runs', 'feedback_note', "TEXT NOT NULL DEFAULT ''")
+    addColumn('job_runs', 'feedback_at', 'INTEGER')
+    addColumn('job_runs', 'reviewed', 'INTEGER NOT NULL DEFAULT 0')
+    // Reports and chats become searchable memory (Hermes' session_search); existing rows are indexed once
+    const hasFts = Boolean(this.db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'chat_fts'").get())
+    this.db.exec(MEMORY_FTS)
+    if (!hasFts) this.db.exec("INSERT INTO chat_fts(chat_fts) VALUES ('rebuild'); INSERT INTO job_runs_fts(job_runs_fts) VALUES ('rebuild');")
   }
 
   close(): void {
@@ -398,10 +433,11 @@ export class Db {
     this.db
       .prepare(
         `INSERT INTO jobs (id, name, kind, schedule, prompt, service_id, url, topic, source, keyword, enabled,
-           next_run_at, last_run_at, last_status, last_error, created_at)
+           next_run_at, last_run_at, last_status, last_error, created_at, playbook, proposal, proposal_reason)
          VALUES (@id, @name, @kind, @schedule, @prompt, @serviceId, @url, @topic, @source, @keyword, @enabled,
-           @nextRunAt, @lastRunAt, @lastStatus, @lastError, @createdAt)
+           @nextRunAt, @lastRunAt, @lastStatus, @lastError, @createdAt, @playbook, @proposal, @proposalReason)
          ON CONFLICT(id) DO UPDATE SET name = excluded.name, kind = excluded.kind, schedule = excluded.schedule,
+           playbook = excluded.playbook, proposal = excluded.proposal, proposal_reason = excluded.proposal_reason,
            prompt = excluded.prompt, service_id = excluded.service_id, url = excluded.url, topic = excluded.topic,
            source = excluded.source, keyword = excluded.keyword, enabled = excluded.enabled,
            next_run_at = excluded.next_run_at, last_run_at = excluded.last_run_at, last_status = excluded.last_status,
@@ -429,10 +465,60 @@ export class Db {
   listJobRuns(jobId: string, limit = 20): JobRun[] {
     return this.db
       .prepare(
-        `SELECT id, job_id AS jobId, started_at AS startedAt, finished_at AS finishedAt, status, output, note
+        `SELECT id, job_id AS jobId, started_at AS startedAt, finished_at AS finishedAt, status, output, note,
+           feedback, feedback_note AS feedbackNote
          FROM job_runs WHERE job_id = ? ORDER BY id DESC LIMIT ?`
       )
       .all(jobId, clampLimit(limit, 20)) as JobRun[]
+  }
+
+  /** Records the user's verdict on a report; returns its job, or undefined if the run is gone. */
+  setRunFeedback(runId: number, verdict: 1 | -1 | null, note: string, at = Date.now()): string | undefined {
+    const row = this.db.prepare('SELECT job_id FROM job_runs WHERE id = ?').get(runId) as { job_id: string } | undefined
+    if (!row) return undefined
+    this.db
+      .prepare('UPDATE job_runs SET feedback = ?, feedback_note = ?, feedback_at = ?, reviewed = 0 WHERE id = ?')
+      .run(verdict, note, verdict === null ? null : at, runId)
+    return row.job_id
+  }
+
+  /** Feedback the reviewer has not looked at yet, oldest first. */
+  pendingFeedback(jobId: string): { runId: number; verdict: 1 | -1; note: string; at: number }[] {
+    return this.db
+      .prepare(
+        `SELECT id AS runId, feedback AS verdict, feedback_note AS note, feedback_at AS at FROM job_runs
+         WHERE job_id = ? AND feedback IS NOT NULL AND reviewed = 0 ORDER BY feedback_at`
+      )
+      .all(jobId) as { runId: number; verdict: 1 | -1; note: string; at: number }[]
+  }
+
+  markFeedbackReviewed(runIds: number[]): void {
+    const stmt = this.db.prepare('UPDATE job_runs SET reviewed = 1 WHERE id = ?')
+    this.db.transaction(() => runIds.forEach((id) => stmt.run(id)))()
+  }
+
+  /** Past reports and chat messages matching a query, newest first. */
+  searchMemory(query: string, limit = 10): { kind: 'report' | 'chat'; title: string; text: string; ts: number }[] {
+    const fts = toFtsQuery(query)
+    if (!fts) return []
+    const n = clampLimit(limit, 10)
+    const reports = this.db
+      .prepare(
+        `SELECT 'report' AS kind, jobs.name AS title, job_runs.output AS text, job_runs.finished_at AS ts
+         FROM job_runs_fts JOIN job_runs ON job_runs.id = job_runs_fts.rowid JOIN jobs ON jobs.id = job_runs.job_id
+         WHERE job_runs_fts MATCH ? ORDER BY job_runs.finished_at DESC LIMIT ?`
+      )
+      .all(fts, n) as { kind: 'report'; title: string; text: string; ts: number }[]
+    const chats = this.db
+      .prepare(
+        `SELECT 'chat' AS kind, conversations.title AS title, chat_messages.role || ': ' || chat_messages.content AS text,
+           chat_messages.ts AS ts
+         FROM chat_fts JOIN chat_messages ON chat_messages.id = chat_fts.rowid
+         JOIN conversations ON conversations.id = chat_messages.conversation_id
+         WHERE chat_fts MATCH ? ORDER BY chat_messages.ts DESC LIMIT ?`
+      )
+      .all(fts, n) as { kind: 'chat'; title: string; text: string; ts: number }[]
+    return [...reports, ...chats].sort((a, b) => b.ts - a.ts).slice(0, n)
   }
 
   /** The keys a watch has not reported yet. */
@@ -529,6 +615,11 @@ export interface Job {
   lastStatus: JobStatus | null
   lastError: string | null
   createdAt: number
+  /** Criteria learned from the user's feedback, applied to every run */
+  playbook: string
+  /** A reviewed change to the playbook awaiting the user's approval */
+  proposal: string | null
+  proposalReason: string | null
 }
 
 export interface JobRun {
@@ -539,6 +630,9 @@ export interface JobRun {
   status: JobStatus
   output: string
   note: string | null
+  /** The user's verdict on this report: 1 useful, -1 not, null none */
+  feedback?: 1 | -1 | null
+  feedbackNote?: string
 }
 
 interface JobRow {
@@ -558,6 +652,9 @@ interface JobRow {
   last_status: JobStatus | null
   last_error: string | null
   created_at: number
+  playbook: string
+  proposal: string | null
+  proposal_reason: string | null
 }
 
 const toJob = (r: JobRow): Job => ({
@@ -576,7 +673,10 @@ const toJob = (r: JobRow): Job => ({
   lastRunAt: r.last_run_at,
   lastStatus: r.last_status,
   lastError: r.last_error,
-  createdAt: r.created_at
+  createdAt: r.created_at,
+  playbook: r.playbook,
+  proposal: r.proposal,
+  proposalReason: r.proposal_reason
 })
 
 export interface Conversation {
