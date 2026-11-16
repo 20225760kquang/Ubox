@@ -1,3 +1,7 @@
+## 2026-11-17 · `feat/behavior-learning`
+
+- Học từ thói quen dùng app (chỉ metadata): sở thích tự áp dụng vào phân loại, lọc, chat; gợi ý theo dõi trang hay xem.
+
 ## 2026-11-17 · `feat/post-monitor`
 
 - Theo dõi bình luận và cảm xúc của một bài viết (mặc định 15 phút/lần trong 6 giờ), nút "Theo dõi bài này", thời hạn tự dừng cho mọi việc tự động.

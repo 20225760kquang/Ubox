@@ -85,6 +85,15 @@ const api = {
     rename: (id: string, name: string) => invoke<void>('workspaces:rename', id, name),
     remove: (id: string) => invoke<void>('workspaces:remove', id)
   },
+  activity: {
+    log: (entry: { serviceId: string; url: string; title: string; dwellMs: number }) => invoke<void>('activity:log', entry),
+    learn: () => invoke<string>('activity:learn'),
+    clear: () => invoke<void>('activity:clear'),
+    stats: () =>
+      invoke<{ count: number; suggestions: { serviceId: string; service: string; url: string; title: string; days: number; visits: number }[] }>(
+        'activity:stats'
+      )
+  },
   jobs: {
     list: () => invoke<{ jobs: (Job & { running: boolean; feedbackPending: number })[]; lastTickAt: number }>('jobs:list'),
     runs: (id: string) => invoke<JobRun[]>('jobs:runs', id),

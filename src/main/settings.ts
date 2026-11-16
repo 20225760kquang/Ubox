@@ -13,6 +13,11 @@ export interface AppSettings {
   reminderMinutes: number
   /** What the user wants the assistant to know about them; written only by the user */
   userProfile: string
+  /** Record what the user looks at (metadata only) and learn interests from it */
+  learnFromActivity: boolean
+  /** Learned from behaviour, applied automatically; the user can edit or clear it */
+  interestProfile: string
+  interestUpdatedAt: number
   /** Closing the window keeps the app running in the tray */
   /** Hibernate services unused for this long; 0 = never */
   hibernateMinutes: number
@@ -38,6 +43,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   telegramProxy: '',
   reminderMinutes: 30,
   userProfile: '',
+  learnFromActivity: true,
+  interestProfile: '',
+  interestUpdatedAt: 0,
   hibernateMinutes: 0,
   downloadDir: '',
   askDownloadPath: false,

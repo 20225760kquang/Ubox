@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AppSettings } from '../../../main/settings'
-import { MAX_PROFILE_CHARS, PROVIDERS } from '../../../main/recipes'
+import { MAX_INTEREST_CHARS, MAX_PROFILE_CHARS, PROVIDERS } from '../../../main/recipes'
 import { RecoveryCode } from './LockScreen'
 import { Button, inputClass } from '../ui'
 
@@ -74,6 +74,7 @@ export default function Settings(): React.ReactNode {
   const [apiHash, setApiHash] = useState('')
   const [saved, setSaved] = useState(false)
   const [models, setModels] = useState<string[]>([])
+  const [activity, setActivity] = useState<{ count: number; busy: boolean; error: string }>({ count: 0, busy: false, error: '' })
   const loaded = useRef<AppSettings | null>(null)
 
   useEffect(() => {
@@ -82,6 +83,7 @@ export default function Settings(): React.ReactNode {
       loaded.current = r.settings
       setHasSecret(r.secrets)
     })
+    void window.api.activity.stats().then((st) => setActivity((a) => ({ ...a, count: st.count })))
   }, [])
 
   const provider = s?.llmProvider
@@ -185,6 +187,62 @@ export default function Settings(): React.ReactNode {
           <p className="text-right text-xs text-slate-400">
             {s.userProfile.length}/{MAX_PROFILE_CHARS}
           </p>
+        </section>
+
+        <section className="space-y-3 rounded-lg bg-white p-5 ring-1 ring-slate-200">
+          <h2 className="font-medium">Học từ thói quen</h2>
+          <p className="text-xs text-slate-500">
+            Ubox ghi địa chỉ (không kèm tham số), tiêu đề và thời gian bạn xem từng trang, cùng cuộc trò chuyện bạn mở, rồi rút ra sở thích để
+            xếp ưu tiên hộp thư, lọc báo cáo và gợi ý theo dõi. Chỉ lưu trên máy này 30 ngày; chỉ tiêu đề và địa chỉ được gửi tới AI, không
+            gửi nội dung bài hay tin nhắn. Đã ghi {activity.count} lượt trong 30 ngày.
+          </p>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={s.learnFromActivity} onChange={(e) => set('learnFromActivity', e.target.checked)} />
+            Học từ thói quen dùng app
+          </label>
+          <textarea
+            aria-label="Sở thích đã học"
+            className={`${inputClass} min-h-24`}
+            maxLength={MAX_INTEREST_CHARS}
+            placeholder="Chưa có. Ubox tự cập nhật mỗi vài giờ khi bạn dùng app; bạn có thể sửa hoặc xoá dòng không đúng."
+            value={s.interestProfile}
+            onChange={(e) => set('interestProfile', e.target.value)}
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={activity.busy}
+              onClick={() => {
+                setActivity({ ...activity, busy: true, error: '' })
+                window.api.activity.learn().then(
+                  (interestProfile) => {
+                    setS({ ...s, interestProfile })
+                    if (loaded.current) loaded.current = { ...loaded.current, interestProfile }
+                    setActivity((a) => ({ ...a, busy: false }))
+                  },
+                  (e: unknown) => setActivity((a) => ({ ...a, busy: false, error: String(e).replace(/^Error: (Error invoking remote method '[^']+': )?(Error: )?/, '') }))
+                )
+              }}
+            >
+              {activity.busy ? 'Đang học…' : 'Cập nhật ngay'}
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              onClick={() => {
+                if (!confirm('Xoá toàn bộ dữ liệu thói quen và sở thích đã học?')) return
+                void window.api.activity.clear().then(() => {
+                  setS({ ...s, interestProfile: '' })
+                  if (loaded.current) loaded.current = { ...loaded.current, interestProfile: '' }
+                  setActivity({ count: 0, busy: false, error: '' })
+                })
+              }}
+            >
+              Xoá dữ liệu thói quen
+            </Button>
+            {activity.error && <span role="alert" className="text-sm text-red-600">{activity.error}</span>}
+          </div>
         </section>
 
         <section className="space-y-4 rounded-lg bg-white p-5 ring-1 ring-slate-200">

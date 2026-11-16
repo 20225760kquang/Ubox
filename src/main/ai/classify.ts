@@ -46,7 +46,7 @@ export function parseClassification(text: string, items: Item[]): Classification
 }
 
 /** Classifies up to `batch` unclassified items. Returns how many were updated. */
-export async function classifyPending(db: Db, llm: Llm, batch = 20): Promise<number> {
+export async function classifyPending(db: Db, llm: Llm, batch = 20, profile = ''): Promise<number> {
   const items = db.unclassified(batch)
   if (!items.length) return 0
   const res = await llm.client.chat.completions.create({
@@ -54,7 +54,10 @@ export async function classifyPending(db: Db, llm: Llm, batch = 20): Promise<num
     temperature: 0,
     messages: [
       { role: 'system', content: SYSTEM },
-      { role: 'user', content: buildClassifyPrompt(items) }
+      {
+        role: 'user',
+        content: (profile ? `Hồ sơ người dùng (giúp đánh giá điều gì quan trọng với họ):\n${profile}\n\nCác mục cần phân loại:\n` : '') + buildClassifyPrompt(items)
+      }
     ]
   })
   const results = parseClassification(res.choices[0]?.message?.content ?? '', items)

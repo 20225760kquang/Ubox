@@ -105,6 +105,19 @@ CREATE TABLE IF NOT EXISTS job_runs (
 );
 CREATE INDEX IF NOT EXISTS job_runs_job ON job_runs(job_id, id DESC);
 
+-- What the user looked at (metadata only, kept 30 days): the input of behaviour learning
+CREATE TABLE IF NOT EXISTS activity (
+  id INTEGER PRIMARY KEY,
+  ts INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  service_id TEXT,
+  source TEXT,
+  url TEXT,
+  title TEXT NOT NULL DEFAULT '',
+  dwell_ms INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS activity_ts ON activity(ts);
+
 -- Feed items a watch has already reported, by itemKey()
 CREATE TABLE IF NOT EXISTS observed (
   job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
@@ -535,6 +548,67 @@ export class Db {
     this.db.transaction(() => keys.forEach((k) => stmt.run(jobId, k, at)))()
   }
 
+  /** Stores one look at a page or conversation and drops entries older than ACTIVITY_DAYS. */
+  logActivity(a: Omit<Activity, 'id'>): void {
+    this.db.transaction(() => {
+      this.db
+        .prepare('INSERT INTO activity (ts, kind, service_id, source, url, title, dwell_ms) VALUES (@ts, @kind, @serviceId, @source, @url, @title, @dwellMs)')
+        .run(a)
+      this.db.prepare('DELETE FROM activity WHERE ts < ?').run(a.ts - ACTIVITY_DAYS * 86_400_000)
+    })()
+  }
+
+  activityCount(since = 0): number {
+    return (this.db.prepare('SELECT COUNT(*) AS n FROM activity WHERE ts >= ?').get(since) as { n: number }).n
+  }
+
+  clearActivity(): void {
+    this.db.prepare('DELETE FROM activity').run()
+  }
+
+  /** Aggregates behaviour since `since` for the interest learner: metadata only, no message or post text. */
+  activitySummary(since: number): ActivitySummary {
+    const pages = this.db
+      .prepare(
+        `SELECT services.name AS service, activity.url AS url, MAX(activity.title) AS title, COUNT(*) AS visits,
+           CAST(SUM(activity.dwell_ms) / 60000.0 AS INTEGER) AS minutes,
+           COUNT(DISTINCT date(activity.ts / 1000, 'unixepoch', 'localtime')) AS days
+         FROM activity JOIN services ON services.id = activity.service_id
+         WHERE activity.kind = 'visit' AND activity.ts >= ?
+         GROUP BY activity.service_id, activity.url ORDER BY SUM(activity.dwell_ms) DESC LIMIT 30`
+      )
+      .all(since) as ActivitySummary['pages']
+    const reads = this.db
+      .prepare(
+        `SELECT source, title, COUNT(*) AS times FROM activity WHERE kind = 'read' AND ts >= ?
+         GROUP BY source, title ORDER BY times DESC LIMIT 20`
+      )
+      .all(since) as ActivitySummary['reads']
+    const replies = this.db
+      .prepare(
+        `SELECT source, MAX(thread_title) AS title, COUNT(*) AS times FROM items WHERE from_me = 1 AND ts >= ?
+         GROUP BY source, thread_id ORDER BY times DESC LIMIT 15`
+      )
+      .all(since) as ActivitySummary['replies']
+    return { pages, reads, replies }
+  }
+
+  /** Pages the user came back to on several days and no job watches yet: candidates for a watch. */
+  frequentPages(since: number, minDays = 3): { serviceId: string; url: string; title: string; days: number; visits: number }[] {
+    const rows = this.db
+      .prepare(
+        `SELECT service_id AS serviceId, url, MAX(title) AS title, COUNT(*) AS visits,
+           COUNT(DISTINCT date(ts / 1000, 'unixepoch', 'localtime')) AS days
+         FROM activity
+         WHERE kind = 'visit' AND ts >= ? AND service_id IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM jobs WHERE jobs.url = activity.url)
+         GROUP BY service_id, url HAVING days >= ? ORDER BY days DESC, visits DESC LIMIT 30`
+      )
+      .all(since, minDays) as { serviceId: string; url: string; title: string; days: number; visits: number }[]
+    // A service's home page is not something to watch
+    return rows.filter((r) => URL.canParse(r.url) && new URL(r.url).pathname !== '/').slice(0, 5)
+  }
+
   listConversations(): Conversation[] {
     return this.db
       .prepare('SELECT id, title, updated_at AS updatedAt FROM conversations ORDER BY updated_at DESC LIMIT ?')
@@ -590,6 +664,27 @@ const toService = (r: ServiceRow): Service => ({
   enabled: r.enabled === 1,
   options: { ...DEFAULT_SERVICE_OPTIONS, ...(JSON.parse(r.options) as Partial<Service['options']>) }
 })
+
+export const ACTIVITY_DAYS = 30
+
+export interface Activity {
+  id: number
+  ts: number
+  /** visit = a page shown in a service's webview; read = a conversation opened in the inbox */
+  kind: 'visit' | 'read'
+  serviceId: string | null
+  source: Source | null
+  /** origin + path only: queries can carry tokens */
+  url: string | null
+  title: string
+  dwellMs: number
+}
+
+export interface ActivitySummary {
+  pages: { service: string; url: string; title: string; visits: number; minutes: number; days: number }[]
+  reads: { source: string; title: string; times: number }[]
+  replies: { source: string; title: string; times: number }[]
+}
 
 export type JobKind = 'prompt' | 'watch' | 'post' | 'event'
 /** ok = reported; silent = ran, nothing worth saying; no_change = watch found nothing new, no LLM call */

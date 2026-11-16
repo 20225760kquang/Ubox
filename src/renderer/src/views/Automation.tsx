@@ -269,6 +269,41 @@ function Runs({ jobId }: { jobId: string }): React.ReactNode {
   )
 }
 
+type Suggestion = { serviceId: string; service: string; url: string; title: string; days: number; visits: number }
+
+/** Pages the user keeps coming back to, learned from behaviour: one click turns them into a watch. */
+function Suggestions({ onCreated }: { onCreated: () => void }): React.ReactNode {
+  const [list, setList] = useState<Suggestion[]>([])
+  const load = useCallback(() => void window.api.activity.stats().then((s) => setList(s.suggestions)), [])
+  useEffect(load, [load])
+  if (!list.length) return null
+  return (
+    <section className="space-y-2 rounded-lg bg-indigo-50 p-4 ring-1 ring-slate-200">
+      <h2 className="font-medium">Gợi ý từ thói quen của bạn</h2>
+      {list.map((p) => (
+        <div key={p.serviceId + p.url} className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="min-w-0 flex-1 truncate">
+            {p.title || p.url} <span className="text-slate-500">· {p.service} · xem {p.days} ngày trong 2 tuần</span>
+          </span>
+          <Button
+            variant="secondary"
+            onClick={() =>
+              void window.api.jobs
+                .create({ kind: 'watch', name: (p.title || 'Trang hay xem').slice(0, 60), serviceId: p.serviceId, url: p.url, schedule: 'every 3h' })
+                .then(() => {
+                  load()
+                  onCreated()
+                })
+            }
+          >
+            Theo dõi bài mới
+          </Button>
+        </div>
+      ))}
+    </section>
+  )
+}
+
 export default function Automation({ focusJobId }: { focusJobId?: string }): React.ReactNode {
   const [jobs, setJobs] = useState<JobView[]>([])
   const [lastTickAt, setLastTickAt] = useState(0)
@@ -314,6 +349,7 @@ export default function Automation({ focusJobId }: { focusJobId?: string }): Rea
           Các việc dưới đây chạy khi Ubox đang mở hoặc chạy nền trong khay. Máy tắt hoặc ngủ thì lần lỡ được chạy bù một lần khi Ubox chạy lại.
           Bạn cũng có thể nhờ trợ lý tạo, ví dụ "theo dõi group X về học bổng 3 lần mỗi ngày".
         </p>
+        <Suggestions onCreated={() => void load()} />
         <CreateForm services={services} onCreated={() => void load()} />
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
         <section className="space-y-3">

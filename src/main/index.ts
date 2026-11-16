@@ -22,6 +22,8 @@ import { AppLock } from './lock'
 import { BACKGROUND_INSTRUCTIONS, BACKGROUND_TOOLS, Scheduler, type JobInput } from './agent/scheduler'
 import { readPage, readPost } from './agent/reader'
 import { MAX_PROFILE_CHARS } from './agent/filter'
+import { buildInterestsPrompt, cleanActivityUrl, INTERESTS_SYSTEM, parseInterests } from './agent/interests'
+import { MAX_INTEREST_CHARS } from './recipes'
 import trayIcon from '../../build/icon.png?asset'
 
 const here = import.meta.dirname
@@ -150,7 +152,7 @@ app.whenReady().then(async () => {
       classifying = true
       try {
         const llm = createLlm(settings)
-        for (let i = 0; i < 5 && (await classifyPending(db, llm)) > 0; i++) send('items:updated')
+        for (let i = 0; i < 5 && (await classifyPending(db, llm, 20, profileText())) > 0; i++) send('items:updated')
       } catch (err) {
         send('ai:error', err instanceof Error ? err.message : String(err))
       } finally {
@@ -159,13 +161,21 @@ app.whenReady().then(async () => {
     }, delay)
   }
 
+  // What the user wrote about themselves plus what Ubox learned from their behaviour
+  const profileText = (): string => {
+    const s = settings.get()
+    return [s.userProfile, s.interestProfile && `Sở thích học từ thói quen dùng app (tự động, chỉ để tham khảo):\n${s.interestProfile}`]
+      .filter(Boolean)
+      .join('\n\n')
+  }
+
   const scheduler = new Scheduler({
     db,
     runAgent: (prompt) =>
       runAssistant([{ role: 'user', content: prompt }], { db, registry, pending, browser, llm: createLlm(settings) }, {
         instructions: BACKGROUND_INSTRUCTIONS,
         tools: BACKGROUND_TOOLS,
-        profile: settings.get().userProfile,
+        profile: profileText(),
         signal: AbortSignal.timeout(5 * 60_000)
       }),
     summarize: async (system, userText) => {
@@ -193,7 +203,7 @@ app.whenReady().then(async () => {
       n.show()
     },
     changed: () => send('jobs:changed'),
-    profile: () => settings.get().userProfile
+    profile: profileText
   })
 
   registry.on('items', (items) => {
@@ -208,7 +218,12 @@ app.whenReady().then(async () => {
   ipcMain.handle('items:search', (_e, q: string) => db.search(String(q)))
   ipcMain.handle('items:thread', (_e, source: Source, threadId: string) => db.getThread(source, threadId, 50))
   ipcMain.handle('items:markRead', (_e, ids: string[]) => db.markRead(ids))
-  ipcMain.handle('items:markThreadRead', (_e, source: Source, threadId: string) => db.markThreadRead(source, threadId))
+  ipcMain.handle('items:markThreadRead', (_e, source: Source, threadId: string) => {
+    db.markThreadRead(source, threadId)
+    const last = db.getThread(source, String(threadId), 1)[0]
+    if (last && settings.get().learnFromActivity)
+      db.logActivity({ ts: Date.now(), kind: 'read', serviceId: null, source, url: null, title: last.threadTitle.slice(0, 200), dwellMs: 0 })
+  })
   ipcMain.handle('items:counts', () => db.unreadCounts())
 
   ipcMain.handle('settings:get', () => ({
@@ -223,6 +238,8 @@ app.whenReady().then(async () => {
     async (_e, patch: Partial<AppSettings>, secrets: { llmApiKey?: string; telegramApiHash?: string } = {}) => {
       if (patch.userProfile !== undefined && String(patch.userProfile).length > MAX_PROFILE_CHARS)
         throw new Error(`Hồ sơ tối đa ${MAX_PROFILE_CHARS} ký tự`)
+      if (patch.interestProfile !== undefined && String(patch.interestProfile).length > MAX_INTEREST_CHARS)
+        throw new Error(`Sở thích tối đa ${MAX_INTEREST_CHARS} ký tự`)
       const next = settings.update(patch)
       if (patch.autoStart !== undefined) setAutoStart(next.autoStart)
       nativeTheme.themeSource = next.theme
@@ -255,7 +272,7 @@ app.whenReady().then(async () => {
     try {
       return await chat(conversationId ? String(conversationId) : null, String(text), ctx, {
         signal: running.signal,
-        profile: settings.get().userProfile,
+        profile: profileText(),
         onStep: (step) => send('agent:step', step)
       })
     } finally {
@@ -363,6 +380,48 @@ app.whenReady().then(async () => {
   ipcMain.handle('jobs:review', (_e, id: string) => scheduler.review(String(id)))
   ipcMain.handle('jobs:decide', (_e, id: string, approve: boolean) => jobView(scheduler.decideProposal(String(id), approve === true)))
   powerMonitor.on('resume', () => scheduler.tick())
+
+  // Behaviour learning: metadata of what the user looks at, turned into an interest profile every few hours
+  ipcMain.handle('activity:log', (e, entry: { serviceId: string; url: string; title: string; dwellMs: number }) => {
+    if (e.sender !== win?.webContents || !settings.get().learnFromActivity) return
+    const svc = db.getService(String(entry?.serviceId))
+    const url = cleanActivityUrl(String(entry?.url ?? ''))
+    if (!svc || !url) return
+    const dwellMs = Math.min(Math.max(0, Number(entry.dwellMs) || 0), 6 * 3_600_000)
+    db.logActivity({ ts: Date.now(), kind: 'visit', serviceId: svc.id, source: svc.recipe, url, title: String(entry.title ?? '').slice(0, 200), dwellMs })
+  })
+  const learnInterests = async (): Promise<string> => {
+    const since = Date.now() - 14 * 86_400_000
+    const summary = db.activitySummary(since)
+    if (!summary.pages.length && !summary.reads.length && !summary.replies.length) throw new Error('Chưa có dữ liệu thói quen để học')
+    const llm = createLlm(settings)
+    const res = await llm.client.chat.completions.create({
+      model: llm.model,
+      temperature: 0,
+      messages: [
+        { role: 'system', content: INTERESTS_SYSTEM },
+        { role: 'user', content: buildInterestsPrompt(summary, settings.get().interestProfile) }
+      ]
+    })
+    const interestProfile = parseInterests(res.choices[0]?.message?.content ?? '')
+    settings.update({ interestProfile, interestUpdatedAt: Date.now() })
+    return interestProfile
+  }
+  ipcMain.handle('activity:learn', () => learnInterests())
+  ipcMain.handle('activity:clear', () => {
+    db.clearActivity()
+    settings.update({ interestProfile: '', interestUpdatedAt: 0 })
+  })
+  ipcMain.handle('activity:stats', () => ({
+    count: db.activityCount(Date.now() - 30 * 86_400_000),
+    suggestions: db.frequentPages(Date.now() - 14 * 86_400_000).map((p) => ({ ...p, service: db.getService(p.serviceId)?.name ?? '' }))
+  }))
+  // Hourly check; relearns at most every 6 hours and only after enough new activity
+  setInterval(() => {
+    const s = settings.get()
+    if (s.learnFromActivity && Date.now() - s.interestUpdatedAt > 6 * 3_600_000 && db.activityCount(s.interestUpdatedAt) >= 20)
+      void learnInterests().catch((err) => console.warn('interest learning failed:', err instanceof Error ? err.message : err))
+  }, 3_600_000)
 
   ipcMain.handle('workspaces:list', () => db.listWorkspaces())
   ipcMain.handle('workspaces:add', (_e, name: string) => db.addWorkspace(String(name).trim() || 'Workspace'))
