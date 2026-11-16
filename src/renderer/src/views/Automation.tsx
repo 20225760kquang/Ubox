@@ -9,12 +9,14 @@ type JobView = Job & { running: boolean; feedbackPending: number }
 
 const KIND_LABEL: Record<JobKind, string> = {
   watch: 'Theo dõi trang',
+  post: 'Theo dõi bài viết',
   prompt: 'Nhiệm vụ theo lịch',
   event: 'Khi có tin mới'
 }
 
 const KIND_HINT: Record<JobKind, string> = {
   watch: 'Định kỳ đọc một group, bài viết hoặc trang thông báo bằng tài khoản đã đăng nhập, chỉ báo bài mới đúng chủ đề.',
+  post: 'Theo dõi bình luận và cảm xúc của một bài: lần đầu ghi mốc, sau đó chỉ báo bình luận mới hoặc cảm xúc tăng rõ, hết hạn thì tổng kết.',
   prompt: 'Định kỳ giao việc cho agent, ví dụ tóm tắt tin chưa đọc mỗi sáng.',
   event: 'Agent xử lý ngay khi có tin hoặc thông báo khớp điều kiện; tin trả lời chỉ được gửi sau khi bạn duyệt.'
 }
@@ -34,7 +36,8 @@ function StatusBadge({ status }: { status: JobStatus | null }): React.ReactNode 
   return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${style}`}>{label}</span>
 }
 
-const EMPTY: JobInput = { kind: 'watch', name: '', schedule: 'every 3h', prompt: '', serviceId: '', url: '', topic: '', source: null, keyword: '' }
+const EMPTY: JobInput = { kind: 'watch', name: '', schedule: 'every 3h', prompt: '', serviceId: '', url: '', topic: '', source: null, keyword: '', duration: '' }
+const POST_DEFAULTS = { schedule: 'every 15m', duration: '6h' }
 
 function CreateForm({ services, onCreated }: { services: Service[]; onCreated: () => void }): React.ReactNode {
   const [f, setF] = useState<JobInput>(EMPTY)
@@ -64,7 +67,7 @@ function CreateForm({ services, onCreated }: { services: Service[]; onCreated: (
             type="button"
             role="radio"
             aria-checked={f.kind === k}
-            onClick={() => set('kind', k)}
+            onClick={() => setF({ ...f, kind: k, ...(k === 'post' ? POST_DEFAULTS : f.kind === 'post' ? { schedule: EMPTY.schedule, duration: '' } : {}) })}
             className={`rounded-full px-3 py-1 text-sm ring-1 ${f.kind === k ? 'bg-indigo-600 text-white ring-indigo-600' : 'ring-slate-300 hover:bg-slate-50'}`}
           >
             {KIND_LABEL[k]}
@@ -73,7 +76,7 @@ function CreateForm({ services, onCreated }: { services: Service[]; onCreated: (
       </div>
       <p className="text-xs text-slate-500">{KIND_HINT[f.kind]}</p>
       <input aria-label="Tên" className={inputClass} placeholder="Tên (tuỳ chọn)" value={f.name} onChange={(e) => set('name', e.target.value)} />
-      {f.kind === 'watch' && (
+      {(f.kind === 'watch' || f.kind === 'post') && (
         <>
           <select aria-label="Dịch vụ" className={inputClass} value={f.serviceId ?? ''} onChange={(e) => set('serviceId', e.target.value)}>
             <option value="">Chọn dịch vụ (tài khoản dùng để đọc)</option>
@@ -83,8 +86,14 @@ function CreateForm({ services, onCreated }: { services: Service[]; onCreated: (
               </option>
             ))}
           </select>
-          <input aria-label="Địa chỉ cần theo dõi" className={inputClass} placeholder="https://www.facebook.com/groups/... (trống = trang chủ dịch vụ)" value={f.url ?? ''} onChange={(e) => set('url', e.target.value)} />
-          <input aria-label="Chủ đề" className={inputClass} placeholder="Chủ đề cần lọc, vd. học bổng (trống = mọi bài mới)" value={f.topic} onChange={(e) => set('topic', e.target.value)} />
+          <input
+            aria-label="Địa chỉ cần theo dõi"
+            className={inputClass}
+            placeholder={f.kind === 'post' ? 'Địa chỉ của bài viết, vd. https://www.facebook.com/groups/.../posts/...' : 'https://www.facebook.com/groups/... (trống = trang chủ dịch vụ)'}
+            value={f.url ?? ''}
+            onChange={(e) => set('url', e.target.value)}
+          />
+          {f.kind === 'watch' && <input aria-label="Chủ đề" className={inputClass} placeholder="Chủ đề cần lọc, vd. học bổng (trống = mọi bài mới)" value={f.topic} onChange={(e) => set('topic', e.target.value)} />}
         </>
       )}
       {f.kind === 'event' && (
@@ -100,7 +109,7 @@ function CreateForm({ services, onCreated }: { services: Service[]; onCreated: (
           <input aria-label="Từ khoá" className={`${inputClass} flex-1`} placeholder="Chỉ tin chứa từ khoá (tuỳ chọn)" value={f.keyword} onChange={(e) => set('keyword', e.target.value)} />
         </div>
       )}
-      {f.kind !== 'watch' && (
+      {(f.kind === 'prompt' || f.kind === 'event') && (
         <textarea
           aria-label="Nhiệm vụ"
           className={`${inputClass} min-h-20`}
@@ -111,7 +120,16 @@ function CreateForm({ services, onCreated }: { services: Service[]; onCreated: (
       )}
       {f.kind !== 'event' && (
         <div>
-          <input aria-label="Lịch chạy" className={inputClass} value={f.schedule} onChange={(e) => set('schedule', e.target.value)} />
+          <div className="flex gap-2">
+            <input aria-label="Lịch chạy" className={inputClass} value={f.schedule} onChange={(e) => set('schedule', e.target.value)} />
+            <input
+              aria-label="Tự dừng sau"
+              className={`${inputClass} w-44`}
+              placeholder="Tự dừng sau (vd. 6h, 3d)"
+              value={f.duration ?? ''}
+              onChange={(e) => set('duration', e.target.value)}
+            />
+          </div>
           <p className="mt-1 text-xs text-slate-500">
             "every 3h", "30m" (lặp lại) · "in 30m" (một lần) · "every day at 8am", "weekdays at 9am" · cron "0 9 * * *"
           </p>
@@ -308,12 +326,13 @@ export default function Automation({ focusJobId }: { focusJobId?: string }): Rea
               </div>
               <div className="text-sm text-slate-500">
                 {KIND_LABEL[j.kind]}
-                {j.kind === 'watch' && ` · ${serviceName(j.serviceId)} · ${j.url}${j.topic ? ` · chủ đề "${j.topic}"` : ''}`}
+                {(j.kind === 'watch' || j.kind === 'post') && ` · ${serviceName(j.serviceId)} · ${j.url}${j.topic ? ` · chủ đề "${j.topic}"` : ''}`}
                 {j.kind === 'event' && ` · ${j.source ? SOURCE_LABEL[j.source] : 'mọi nền tảng'}${j.keyword ? ` · chứa "${j.keyword}"` : ''}`}
                 {j.schedule && ` · lịch "${j.schedule.display}"`}
               </div>
               <div className="text-xs text-slate-500">
-                {j.schedule && <>Lần tới: {j.enabled ? time(j.nextRunAt) : 'đang tạm dừng'} · </>}
+                {j.schedule && <>Lần tới: {j.enabled ? time(j.nextRunAt) : j.nextRunAt === null ? 'đã kết thúc' : 'đang tạm dừng'} · </>}
+                {j.expiresAt && <>Dừng lúc: {time(j.expiresAt)} · </>}
                 Lần gần nhất: {time(j.lastRunAt)}
               </div>
               {j.lastStatus === 'error' && j.lastError && <p className="text-sm text-red-600">{j.lastError}</p>}

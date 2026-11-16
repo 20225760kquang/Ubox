@@ -109,19 +109,22 @@ export const TOOLS = {
     description:
       'Quản lý việc tự động chạy nền của Ubox. action: create | list | update | pause | resume | run | remove. ' +
       'kind: "watch" = định kỳ đọc một trang (group, bài viết, trang thông báo) của dịch vụ đã đăng nhập và báo bài MỚI theo topic; ' +
+      '"post" = theo dõi bình luận và cảm xúc của MỘT bài viết (url của bài), mặc định 15 phút/lần trong 6 giờ; ' +
       '"prompt" = định kỳ giao một nhiệm vụ cho agent (vd. tóm tắt tin chưa đọc lúc 8h); ' +
       '"event" = chạy prompt mỗi khi có tin/thông báo mới khớp source/keyword (vd. soạn trả lời và đề xuất gửi). ' +
-      'schedule (watch, prompt): "every 2h", "30m" (lặp), "in 30m" (một lần), "every monday 9am", "weekdays at 9am", cron "0 9 * * *". ' +
+      'schedule (watch, post, prompt): "every 2h", "30m" (lặp), "in 30m" (một lần), "every monday 9am", "weekdays at 9am", cron "0 9 * * *". ' +
+      'duration: tự dừng sau khoảng này, vd. "3h", "2d". ' +
       'Viết prompt tự đủ ngữ cảnh vì mỗi lần chạy là phiên mới. Chỉ tạo job khi người dùng yêu cầu.',
     schema: z.object({
       action: z.enum(['create', 'list', 'update', 'pause', 'resume', 'run', 'remove']),
       job: z.string().optional().describe('id hoặc tên job (update/pause/resume/run/remove)'),
-      kind: z.enum(['prompt', 'watch', 'event']).optional(),
+      kind: z.enum(['prompt', 'watch', 'post', 'event']).optional(),
       name: z.string().optional(),
       schedule: z.string().optional(),
       prompt: z.string().optional(),
-      service: z.string().optional().describe('watch: id hoặc tên dịch vụ (browser_list_services)'),
-      url: z.string().optional().describe('watch: địa chỉ https:// cần theo dõi trong dịch vụ đó'),
+      service: z.string().optional().describe('watch/post: id hoặc tên dịch vụ (browser_list_services)'),
+      url: z.string().optional().describe('watch/post: địa chỉ https:// cần theo dõi trong dịch vụ đó (post: địa chỉ của bài)'),
+      duration: z.string().optional(),
       topic: z.string().optional().describe('watch: chủ đề cần lọc'),
       source: z.enum(SOURCES).optional().describe('event: chỉ tin từ nền tảng này'),
       keyword: z.string().optional().describe('event: chỉ tin chứa từ này')
@@ -133,11 +136,14 @@ export const TOOLS = {
       const serviceId = a.service
         ? (db.listServices().find((s) => s.id === a.service || s.name.toLowerCase() === a.service!.trim().toLowerCase())?.id ?? a.service)
         : undefined
-      const fields = { name: a.name, schedule: a.schedule, prompt: a.prompt, serviceId, url: a.url, topic: a.topic, source: a.source, keyword: a.keyword }
+      const fields = { name: a.name, schedule: a.schedule, prompt: a.prompt, serviceId, url: a.url, topic: a.topic, source: a.source, keyword: a.keyword, duration: a.duration }
       const defined = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined))
       if (a.action === 'create') {
         if (!a.kind) return 'Cần kind: watch, prompt hoặc event.'
-        return `Đã tạo:\n${jobs.describe(jobs.create({ kind: a.kind, ...defined }))}`
+        const job = jobs.create({ kind: a.kind, ...defined })
+        // A post's first read records the baseline now
+        if (job.kind === 'post') void jobs.runNow(job.id).catch(() => {})
+        return `Đã tạo:\n${jobs.describe(job)}`
       }
       const q = (a.job ?? '').trim().toLowerCase()
       const job = all.find((j) => j.id === a.job) ?? all.find((j) => j.name.toLowerCase() === q)

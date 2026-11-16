@@ -133,6 +133,19 @@ export default function App(): React.ReactNode {
     return () => clearInterval(timer)
   }, [services, view])
 
+  // Follows the post on screen with the defaults (15 min, 6 h); the first read runs now to set the baseline
+  const followPost = async (): Promise<void> => {
+    if (!current || !currentView) return
+    try {
+      const job = await window.api.jobs.create({ kind: 'post', serviceId: current.id, url: currentView.getURL(), name: `Bài: ${currentView.getTitle().slice(0, 60)}` })
+      void window.api.jobs.run(job.id)
+      setFocusItem(job.id)
+      setView('automation')
+    } catch (e) {
+      alert(String(e).replace(/^Error: (Error invoking remote method '[^']+': )?(Error: )?/, ''))
+    }
+  }
+
   const toggleNotifications = (): void => {
     setNotificationsMuted(!notificationsMuted)
     void window.api.settings.update({ notificationsMuted: !notificationsMuted })
@@ -237,6 +250,7 @@ export default function App(): React.ReactNode {
           disabled={!current}
           onClick={() => current && void currentView?.loadURL(serviceUrl(current))}
         />
+        <BarButton icon="eye" label="Theo dõi bình luận và cảm xúc của bài đang xem" disabled={!currentView} onClick={() => void followPost()} />
         <BarButton icon="moon" label="Ngủ đông dịch vụ này" disabled={!current} onClick={() => current && hibernate(current.id)} />
         <form
           className="mx-3 flex max-w-xl flex-1 items-center gap-2 rounded-md bg-white/15 px-3 py-1.5 focus-within:bg-white/25"

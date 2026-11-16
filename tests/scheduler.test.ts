@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Db } from '../src/main/db'
 import { Scheduler, type SchedulerDeps } from '../src/main/agent/scheduler'
+import type { PostSnapshot } from '../src/main/agent/reader'
 import { newItem } from './helpers'
 
 const MIN = 60_000
+const comment = (who: string, about: string): string => `${who}\nCho mình hỏi về ${about} của chương trình này với ạ, cảm ơn admin\nThích · Phản hồi · 3 phút`
 const post = (topic: string): string => `Lan Anh\n2 giờ\nThông báo về ${topic}: hạn nộp hồ sơ là cuối tháng này, mọi người lưu ý nhé\n5 bình luận`
 
 function setup(over: Partial<SchedulerDeps> = {}) {
@@ -11,6 +13,7 @@ function setup(over: Partial<SchedulerDeps> = {}) {
   const svc = db.addService({ recipe: 'facebook', name: 'FB CLB' })
   let now = new Date('2026-11-17T08:00:00').getTime()
   let page = [post('học bổng A'), post('cuộc thi B')]
+  let postPage: PostSnapshot = { reactions: 100, commentCount: 2, comments: [comment('An', 'hạn nộp'), comment('Bình', 'điều kiện')] }
   const deps = {
     db,
     now: () => now,
@@ -21,6 +24,7 @@ function setup(over: Partial<SchedulerDeps> = {}) {
       return JSON.stringify({ keep: Array.from({ length: n }, (_, i) => i + 1), report: `Tóm tắt: ${n} bài` })
     }),
     read: vi.fn(async () => page),
+    readPost: vi.fn(async () => postPage),
     notify: vi.fn(),
     changed: vi.fn(),
     ...over
@@ -32,6 +36,7 @@ function setup(over: Partial<SchedulerDeps> = {}) {
     s,
     deps,
     setPage: (p: string[]) => (page = p),
+    setPost: (p: PostSnapshot) => (postPage = p),
     advance: (ms: number) => (now += ms),
     now: () => now
   }
@@ -163,5 +168,64 @@ describe('Scheduler self-improvement', () => {
     t.s.decideProposal(job.id, false)
     expect(t.db.getJob(job.id)).toMatchObject({ playbook: '- cũ', proposal: null })
     expect(() => t.s.decideProposal(job.id, true)).toThrow()
+  })
+})
+
+describe('Scheduler post jobs', () => {
+  it('sets a baseline first, then reports only new comments or a clear change in reactions', async () => {
+    const t = setup()
+    const job = t.s.create({ kind: 'post', serviceId: t.svc.id, url: 'https://www.facebook.com/groups/x/posts/1' })
+    expect(job).toMatchObject({ schedule: { kind: 'interval', minutes: 15 }, nextRunAt: t.now(), expiresAt: t.now() + 6 * 60 * MIN })
+
+    await t.s.runNow(job.id)
+    expect(t.db.listJobRuns(job.id)[0].output).toMatch(/Bắt đầu theo dõi: 100 cảm xúc, 2 bình luận/)
+    expect(t.deps.summarize).not.toHaveBeenCalled()
+
+    t.setPost({ reactions: 103, commentCount: 2, comments: [comment('An', 'hạn nộp'), comment('Bình', 'điều kiện')] })
+    await t.s.runNow(job.id)
+    expect(t.db.getJob(job.id)?.lastStatus).toBe('no_change') // +3 is below the threshold, nobody new
+
+    t.setPost({ reactions: 125, commentCount: 3, comments: [comment('An', 'hạn nộp'), comment('Bình', 'điều kiện'), comment('Chi', 'học phí')] })
+    await t.s.runNow(job.id)
+    const run = t.db.listJobRuns(job.id)[0]
+    expect(run.status).toBe('ok')
+    expect(run.output).toMatch(/^\+25 cảm xúc \(tổng 125\), \+1 bình luận \(tổng 3\)/)
+    const prompt = vi.mocked(t.deps.summarize).mock.lastCall![1]
+    expect(prompt).toContain('học phí')
+    expect(prompt).not.toContain('hạn nộp') // already reported
+  })
+
+  it('sums up on the last run before its end and then stops; a slot after the end is skipped', async () => {
+    const t = setup()
+    const job = t.s.create({ kind: 'post', serviceId: t.svc.id, url: 'https://www.facebook.com/p/1', schedule: 'every 1h', duration: '2h' })
+    await t.s.runNow(job.id) // baseline
+    t.advance(60 * MIN)
+    t.s.tick()
+    await t.s.idle()
+    expect(t.db.getJob(job.id)?.nextRunAt).not.toBeNull()
+    t.setPost({ reactions: 101, commentCount: 2, comments: [comment('An', 'hạn nộp'), comment('Bình', 'điều kiện')] })
+    t.advance(60 * MIN)
+    t.s.tick() // 2h: next slot would pass the end, so this is the last run
+    await t.s.idle()
+    const last = t.db.listJobRuns(job.id)[0]
+    expect(last.output).toMatch(/Kết thúc theo dõi sau 2 giờ: \+1 cảm xúc, \+0 bình luận/)
+    expect(t.db.getJob(job.id)).toMatchObject({ enabled: false, nextRunAt: null })
+
+    const late = t.s.create({ kind: 'post', serviceId: t.svc.id, url: 'https://www.facebook.com/p/2', schedule: 'every 1h', duration: '30m' })
+    t.db.saveJob({ ...t.db.getJob(late.id)!, nextRunAt: t.now() + 60 * MIN })
+    t.advance(2 * 60 * MIN) // the app was off past the end
+    t.s.tick()
+    await t.s.idle()
+    expect(t.db.listJobRuns(late.id)).toHaveLength(0)
+    expect(t.db.getJob(late.id)?.enabled).toBe(false)
+  })
+
+  it('needs the post address and fails clearly when the page has no post', async () => {
+    const t = setup()
+    expect(() => t.s.create({ kind: 'post', serviceId: t.svc.id })).toThrow(/địa chỉ của bài/)
+    const job = t.s.create({ kind: 'post', serviceId: t.svc.id, url: 'https://www.facebook.com/p/3' })
+    t.setPost({ reactions: null, commentCount: null, comments: [] })
+    await t.s.runNow(job.id)
+    expect(t.db.getJob(job.id)?.lastError).toMatch(/Không nhận ra bài viết/)
   })
 })

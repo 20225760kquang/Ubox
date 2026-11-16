@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import type { Db, Job, JobKind, JobStatus } from '../db'
+import type { Db, Job, JobKind, JobStatus, PostState } from '../db'
 import { SOURCES, type Item, type Source } from '../connectors/types'
 import { isHttpsUrl, sameSite, serviceUrl } from '../recipes'
 import { itemLine } from '../ai/format'
-import { nextRun, parseSchedule, planDue } from './schedule'
-import { itemKey } from './reader'
-import { buildFilterPrompt, FILTER_SYSTEM, MAX_PLAYBOOK_CHARS, parseFilter } from './filter'
+import { nextRun, parseDuration, parseSchedule, planDue } from './schedule'
+import { itemKey, type PostSnapshot } from './reader'
+import { buildFilterPrompt, buildPostPrompt, FILTER_SYSTEM, MAX_PLAYBOOK_CHARS, parseFilter, POST_SYSTEM } from './filter'
 import { buildReviewPrompt, parseReview, REVIEW_SYSTEM } from './learning'
 
 const TICK_MS = 60_000
@@ -17,6 +17,10 @@ const MAX_FRESH_POSTS = 20
 const SILENT = '[SILENT]'
 /** Feedback entries that trigger a review on their own (Hermes reviews every 10 turns; feedback is rarer) */
 const REVIEW_AFTER = 5
+/** "Follow this post" without details: every 15 minutes for 6 hours (the user's chosen default) */
+const POST_DEFAULT_SCHEDULE = 'every 15m'
+const POST_DEFAULT_DURATION = '6h'
+const KINDS: JobKind[] = ['prompt', 'watch', 'post', 'event']
 
 /** Background runs can read the inbox and propose replies; sending still needs the user's click. No browser, no job tools. */
 export const BACKGROUND_TOOLS = ['list_unread', 'search_items', 'get_thread', 'search_memory', 'draft_reply', 'send_message']
@@ -42,6 +46,8 @@ export interface JobInput {
   keyword?: string
   enabled?: boolean
   playbook?: string
+  /** Stop after this long, e.g. "6h", "3d"; posts default to 6h */
+  duration?: string
 }
 
 export interface SchedulerDeps {
@@ -53,6 +59,8 @@ export interface SchedulerDeps {
   summarize: (system: string, user: string) => Promise<string>
   /** Reads a page with the service's login, returning feed items */
   read: (serviceId: string, url: string) => Promise<string[]>
+  /** Reads one post: reactions, comment count, comments */
+  readPost: (serviceId: string, url: string) => Promise<PostSnapshot>
   /** Tells the user about a report or a failure */
   notify: (job: Job, text: string, isError: boolean) => void
   changed: () => void
@@ -105,9 +113,19 @@ export class Scheduler {
     const now = this.now()
     for (const job of this.d.db.dueJobs(now)) {
       if (this.running.has(job.id) || !job.schedule) continue
+      // A slot that came due after the job's end (e.g. the app was off) is not run
+      if (job.expiresAt !== null && job.nextRunAt! > job.expiresAt) {
+        this.d.db.saveJob({ ...job, nextRunAt: null, enabled: false })
+        this.d.changed()
+        continue
+      }
       const plan = planDue(job.schedule, job.nextRunAt!, now)
-      const jitter = job.kind === 'watch' && plan.next !== null ? Math.floor(Math.random() * WATCH_JITTER_MS) : 0
-      this.d.db.saveJob({ ...job, nextRunAt: plan.next === null ? null : plan.next + jitter })
+      let next = plan.next
+      if (next !== null && job.expiresAt !== null && next > job.expiresAt) next = null // this run is the last one
+      const jitter = (job.kind === 'watch' || job.kind === 'post') && next !== null ? Math.floor(Math.random() * WATCH_JITTER_MS) : 0
+      // Jitter never pushes the last slot past the end, or the closing summary would be lost
+      const at = next === null ? null : job.expiresAt === null ? next + jitter : Math.min(next + jitter, job.expiresAt)
+      this.d.db.saveJob({ ...job, nextRunAt: at })
       this.dispatch(job.id, plan.note)
     }
     this.lastTickAt = now
@@ -173,7 +191,12 @@ export class Scheduler {
     let output = ''
     let error: string | null = null
     try {
-      const reply = job.kind === 'watch' ? await this.runWatch(job) : await this.d.runAgent(this.agentPrompt(job, note, items))
+      const reply =
+        job.kind === 'watch'
+          ? await this.runWatch(job)
+          : job.kind === 'post'
+            ? await this.runPost(job)
+            : await this.d.runAgent(this.agentPrompt(job, note, items))
       if (reply === null) status = 'no_change'
       else if (isSilent(reply)) status = 'silent'
       else output = reply.trim()
@@ -191,7 +214,8 @@ export class Scheduler {
         lastRunAt: finishedAt,
         lastStatus: status,
         lastError: error,
-        enabled: latest.enabled && latest.schedule?.kind !== 'once'
+        // A scheduled job with no next slot (one-shot done, or past its end) is finished
+        enabled: latest.enabled && !(latest.schedule && latest.nextRunAt === null)
       })
       // Like Hermes' failure incidents: say it once when a job starts failing, not on every retry
       if (status === 'error' && job.lastStatus !== 'error') this.d.notify(latest, `Lỗi: ${error}`, true)
@@ -252,7 +276,12 @@ export class Scheduler {
     if (!pending.length) throw new Error('Chưa có phản hồi mới để học')
     this.reviewing.add(jobId)
     try {
-      const task = job.kind === 'watch' ? `Theo dõi ${job.url}, báo bài mới về chủ đề "${job.topic || 'bất kỳ'}"` : job.prompt
+      const task =
+        job.kind === 'watch'
+          ? `Theo dõi ${job.url}, báo bài mới về chủ đề "${job.topic || 'bất kỳ'}"`
+          : job.kind === 'post'
+            ? `Theo dõi bình luận và cảm xúc của bài ${job.url}, tóm tắt bình luận mới`
+            : job.prompt
       const reply = await this.d.summarize(REVIEW_SYSTEM, buildReviewPrompt(task, job.playbook, pending))
       const { playbook, reason } = parseReview(reply)
       this.d.db.markFeedbackReviewed(pending.map((p) => p.runId))
@@ -282,6 +311,60 @@ export class Scheduler {
     return this.d.db.pendingFeedback(jobId).length
   }
 
+  /**
+   * Follows one post: the first read sets the baseline, later reads report new comments (summarised without tools)
+   * or a clear change in reactions; the last run sums up against the baseline. null = nothing worth a notification.
+   */
+  private async runPost(job: Job): Promise<string | null> {
+    const page = await this.d.readPost(job.serviceId!, job.url!)
+    if (!page.comments.length && page.reactions === null && page.commentCount === null)
+      throw new Error('Không nhận ra bài viết hay bình luận trên trang; kiểm tra lại địa chỉ bài hoặc đăng nhập.')
+    const keyed = page.comments.map((text) => ({ text, key: itemKey(text) }))
+    const unseen = this.d.db.unseenKeys(job.id, keyed.map((c) => c.key))
+    const fresh = keyed.filter((c) => unseen.has(c.key))
+    const prev = job.state
+    const comments = page.commentCount ?? (prev ? prev.comments + fresh.length : keyed.length)
+    const now = this.now()
+    const save = (state: PostState): void => {
+      this.d.db.markSeen(job.id, fresh.map((c) => c.key), now)
+      const latest = this.d.db.getJob(job.id)
+      if (latest) this.d.db.saveJob({ ...latest, state })
+    }
+    const fmt = (n: number | null): string => (n === null ? '?' : n.toLocaleString('vi-VN'))
+    const signed = (n: number): string => (n >= 0 ? `+${n}` : String(n))
+
+    if (!prev) {
+      save({ reactions: page.reactions, comments, baseline: { reactions: page.reactions, comments, at: now } })
+      return `Bắt đầu theo dõi: ${fmt(page.reactions)} cảm xúc, ${fmt(comments)} bình luận. Ubox sẽ báo khi có bình luận mới hoặc cảm xúc tăng rõ.`
+    }
+    const dReactions = page.reactions !== null && prev.reactions !== null ? page.reactions - prev.reactions : 0
+    const clear = Math.abs(dReactions) >= Math.max(5, Math.round((prev.reactions ?? 0) * 0.1))
+    const last = this.d.db.getJob(job.id)?.nextRunAt === null && job.expiresAt !== null
+    if (!fresh.length && !clear && !last) return null
+
+    const lines: string[] = []
+    if (dReactions || fresh.length) lines.push(`${signed(dReactions)} cảm xúc (tổng ${fmt(page.reactions)}), ${signed(comments - prev.comments)} bình luận (tổng ${fmt(comments)}).`)
+    if (fresh.length)
+      lines.push(
+        (
+          await this.d.summarize(
+            POST_SYSTEM,
+            buildPostPrompt({ url: job.url!, playbook: job.playbook, profile: this.d.profile?.(), comments: fresh.slice(0, 40).map((c) => c.text) })
+          )
+        ).trim()
+      )
+    if (last) {
+      const b = prev.baseline
+      const since = Math.max(1, Math.round((now - b.at) / 60_000))
+      lines.push(
+        `Kết thúc theo dõi sau ${since >= 120 ? `${Math.round(since / 60)} giờ` : `${since} phút`}: ` +
+          `${signed((page.reactions ?? 0) - (b.reactions ?? 0))} cảm xúc, ${signed(comments - b.comments)} bình luận so với lúc bắt đầu.`
+      )
+    }
+    save({ reactions: page.reactions ?? prev.reactions, comments, baseline: prev.baseline })
+    return lines.join('\n')
+  }
+
   create(input: JobInput): Job {
     const job = this.validate(input, null)
     this.d.db.saveJob(job)
@@ -309,21 +392,24 @@ export class Scheduler {
   /** Checks a job coming from the chat tool or the UI before it is stored. */
   private validate(input: JobInput, cur: Job | null): Job {
     const now = this.now()
-    if (!['prompt', 'watch', 'event'].includes(input.kind)) throw new Error('Loại job phải là prompt, watch hoặc event')
+    if (!KINDS.includes(input.kind)) throw new Error('Loại job phải là prompt, watch, post hoặc event')
+    const reads = input.kind === 'watch' || input.kind === 'post'
+    if (input.kind === 'post' && !cur && !input.schedule) input = { ...input, schedule: POST_DEFAULT_SCHEDULE }
     const prompt = (input.prompt ?? '').trim()
     const topic = (input.topic ?? '').trim()
     let schedule = cur?.schedule ?? null
     if (input.kind === 'event') schedule = null
     else if (input.schedule !== undefined && input.schedule !== cur?.schedule?.display) schedule = parseSchedule(input.schedule, now)
     if (input.kind !== 'event' && !schedule) throw new Error('Cần lịch chạy, ví dụ "every 2h" hoặc "weekdays at 9am"')
-    if (input.kind !== 'watch' && !prompt) throw new Error('Cần mô tả nhiệm vụ cho agent')
+    if (!reads && !prompt) throw new Error('Cần mô tả nhiệm vụ cho agent')
 
     let serviceId: string | null = null
     let url: string | null = null
-    if (input.kind === 'watch') {
+    if (reads) {
       const svc = input.serviceId ? this.d.db.getService(input.serviceId) : undefined
       if (!svc) throw new Error('Job theo dõi cần chọn dịch vụ đã đăng nhập')
-      url = (input.url ?? '').trim() || serviceUrl(svc)
+      url = (input.url ?? '').trim() || (input.kind === 'post' ? '' : serviceUrl(svc))
+      if (!url) throw new Error('Cần địa chỉ của bài viết cần theo dõi')
       if (!isHttpsUrl(url) || !sameSite(url, serviceUrl(svc)))
         throw new Error(`Địa chỉ theo dõi phải là https:// thuộc tên miền của "${svc.name}"`)
       serviceId = svc.id
@@ -333,9 +419,13 @@ export class Scheduler {
 
     const playbook = (input.playbook ?? cur?.playbook ?? '').trim()
     if (playbook.length > MAX_PLAYBOOK_CHARS) throw new Error(`Playbook tối đa ${MAX_PLAYBOOK_CHARS} ký tự`)
+    const duration = input.duration?.trim() || (input.kind === 'post' && !cur ? POST_DEFAULT_DURATION : '')
+    const expiresAt = duration ? now + parseDuration(duration) * 60_000 : (cur?.expiresAt ?? null)
     const enabled = input.enabled ?? true
-    const rearm = !cur || schedule !== cur.schedule || (enabled && !cur.enabled)
-    const nextRunAt = !schedule ? null : rearm ? nextRun(schedule, now - 1) : cur!.nextRunAt
+    const rearm = !cur || schedule !== cur.schedule || (enabled && !cur.enabled) || Boolean(duration)
+    // A post starts right away, to record the baseline before reactions pile up
+    const first = !schedule ? null : input.kind === 'post' && !cur ? now : nextRun(schedule, now - 1)
+    const nextRunAt = !schedule ? null : rearm ? first : cur!.nextRunAt
     return {
       id: cur?.id ?? randomUUID(),
       name: (input.name ?? '').trim().slice(0, 80) || (topic || prompt).slice(0, 60) || 'Job',
@@ -355,7 +445,10 @@ export class Scheduler {
       createdAt: cur?.createdAt ?? now,
       playbook,
       proposal: cur?.proposal ?? null,
-      proposalReason: cur?.proposalReason ?? null
+      proposalReason: cur?.proposalReason ?? null,
+      expiresAt,
+      // A different post or kind starts from a fresh baseline
+      state: cur && cur.url === url && cur.kind === input.kind ? cur.state : null
     }
   }
 
@@ -364,7 +457,8 @@ export class Scheduler {
     const when =
       job.kind === 'event'
         ? `khi có tin mới${job.source ? ` từ ${job.source}` : ''}${job.keyword ? ` chứa "${job.keyword}"` : ''}`
-        : `lịch "${job.schedule?.display}", lần tới ${job.nextRunAt ? new Date(job.nextRunAt).toLocaleString('vi-VN') : 'không còn'}`
+        : `lịch "${job.schedule?.display}", lần tới ${job.nextRunAt ? new Date(job.nextRunAt).toLocaleString('vi-VN') : 'không còn'}` +
+          (job.expiresAt ? `, dừng lúc ${new Date(job.expiresAt).toLocaleString('vi-VN')}` : '')
     const last = job.lastStatus ? `, lần gần nhất: ${job.lastStatus}${job.lastError ? ` (${job.lastError})` : ''}` : ''
     return `- id=${job.id} · "${job.name}" (${job.kind}${job.enabled ? '' : ', đang tạm dừng'}) · ${when}${last}`
   }

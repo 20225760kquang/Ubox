@@ -209,6 +209,8 @@ export class Db {
     addColumn('jobs', 'playbook', "TEXT NOT NULL DEFAULT ''")
     addColumn('jobs', 'proposal', 'TEXT')
     addColumn('jobs', 'proposal_reason', 'TEXT')
+    addColumn('jobs', 'expires_at', 'INTEGER')
+    addColumn('jobs', 'state', 'TEXT')
     addColumn('job_runs', 'feedback', 'INTEGER')
     addColumn('job_runs', 'feedback_note', "TEXT NOT NULL DEFAULT ''")
     addColumn('job_runs', 'feedback_at', 'INTEGER')
@@ -433,17 +435,18 @@ export class Db {
     this.db
       .prepare(
         `INSERT INTO jobs (id, name, kind, schedule, prompt, service_id, url, topic, source, keyword, enabled,
-           next_run_at, last_run_at, last_status, last_error, created_at, playbook, proposal, proposal_reason)
+           next_run_at, last_run_at, last_status, last_error, created_at, playbook, proposal, proposal_reason, expires_at, state)
          VALUES (@id, @name, @kind, @schedule, @prompt, @serviceId, @url, @topic, @source, @keyword, @enabled,
-           @nextRunAt, @lastRunAt, @lastStatus, @lastError, @createdAt, @playbook, @proposal, @proposalReason)
+           @nextRunAt, @lastRunAt, @lastStatus, @lastError, @createdAt, @playbook, @proposal, @proposalReason, @expiresAt, @state)
          ON CONFLICT(id) DO UPDATE SET name = excluded.name, kind = excluded.kind, schedule = excluded.schedule,
            playbook = excluded.playbook, proposal = excluded.proposal, proposal_reason = excluded.proposal_reason,
+           expires_at = excluded.expires_at, state = excluded.state,
            prompt = excluded.prompt, service_id = excluded.service_id, url = excluded.url, topic = excluded.topic,
            source = excluded.source, keyword = excluded.keyword, enabled = excluded.enabled,
            next_run_at = excluded.next_run_at, last_run_at = excluded.last_run_at, last_status = excluded.last_status,
            last_error = excluded.last_error`
       )
-      .run({ ...j, schedule: j.schedule && JSON.stringify(j.schedule), enabled: j.enabled ? 1 : 0 })
+      .run({ ...j, schedule: j.schedule && JSON.stringify(j.schedule), enabled: j.enabled ? 1 : 0, state: j.state && JSON.stringify(j.state) })
   }
 
   removeJob(id: string): void {
@@ -588,7 +591,7 @@ const toService = (r: ServiceRow): Service => ({
   options: { ...DEFAULT_SERVICE_OPTIONS, ...(JSON.parse(r.options) as Partial<Service['options']>) }
 })
 
-export type JobKind = 'prompt' | 'watch' | 'event'
+export type JobKind = 'prompt' | 'watch' | 'post' | 'event'
 /** ok = reported; silent = ran, nothing worth saying; no_change = watch found nothing new, no LLM call */
 export type JobStatus = 'ok' | 'silent' | 'no_change' | 'error'
 
@@ -620,6 +623,16 @@ export interface Job {
   /** A reviewed change to the playbook awaiting the user's approval */
   proposal: string | null
   proposalReason: string | null
+  /** The job stops after this time; null = runs until removed */
+  expiresAt: number | null
+  /** What a post job saw last time it reported */
+  state: PostState | null
+}
+
+export interface PostState {
+  reactions: number | null
+  comments: number
+  baseline: { reactions: number | null; comments: number; at: number }
 }
 
 export interface JobRun {
@@ -655,6 +668,8 @@ interface JobRow {
   playbook: string
   proposal: string | null
   proposal_reason: string | null
+  expires_at: number | null
+  state: string | null
 }
 
 const toJob = (r: JobRow): Job => ({
@@ -676,7 +691,9 @@ const toJob = (r: JobRow): Job => ({
   createdAt: r.created_at,
   playbook: r.playbook,
   proposal: r.proposal,
-  proposalReason: r.proposal_reason
+  proposalReason: r.proposal_reason,
+  expiresAt: r.expires_at,
+  state: r.state ? (JSON.parse(r.state) as PostState) : null
 })
 
 export interface Conversation {

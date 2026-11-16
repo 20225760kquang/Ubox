@@ -61,7 +61,7 @@ describe('assistant tools', () => {
   it('manage_jobs creates, finds by name, pauses and removes jobs; refuses in background runs', async () => {
     const { Scheduler } = await import('../src/main/agent/scheduler')
     const noop = async (): Promise<never> => Promise.reject(new Error('unused'))
-    const jobs = new Scheduler({ db: ctx.db, runAgent: noop, summarize: noop, read: noop, notify: () => {}, changed: () => {} })
+    const jobs = new Scheduler({ db: ctx.db, runAgent: noop, summarize: noop, read: noop, readPost: noop, notify: () => {}, changed: () => {} })
     expect(await runTool('manage_jobs', JSON.stringify({ action: 'list' }), ctx)).toMatch(/Không khả dụng/)
     ctx.jobs = jobs
     const created = await runTool(

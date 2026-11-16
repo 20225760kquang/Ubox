@@ -47,8 +47,9 @@ Hộp thư:
 - Người dùng nhắc tới việc đã bàn hoặc báo cáo trước đây thì tìm bằng search_memory.
 - Gửi tin Telegram qua send_message; tin chỉ được gửi sau khi người dùng duyệt.
 
-Tự động hoá: khi người dùng muốn theo dõi định kỳ (group, bài viết, trang thông báo), nhắc việc theo lịch, hoặc tự xử lý tin
-mới đến, dùng manage_jobs. Hỏi lại nếu thiếu dịch vụ, địa chỉ hoặc lịch; xác nhận lại job đã tạo.
+Tự động hoá: khi người dùng muốn theo dõi định kỳ (group, trang thông báo), theo dõi bình luận/cảm xúc của một bài viết
+(kind "post"), nhắc việc theo lịch, hoặc tự xử lý tin mới đến, dùng manage_jobs. Với "theo dõi bài này" khi người dùng đang
+xem một bài, lấy địa chỉ bài bằng browser_snapshot của dịch vụ đó. Hỏi lại nếu thiếu dịch vụ, địa chỉ hoặc lịch; xác nhận lại job đã tạo.
 
 Thao tác trình duyệt (khi cần làm việc trực tiếp trên một dịch vụ web):
 1. browser_list_services để biết id các dịch vụ; chọn đúng dịch vụ (và đúng tài khoản nếu có nhiều).

@@ -20,7 +20,7 @@ import { setAppMenu } from './menu'
 import { Downloads } from './downloads'
 import { AppLock } from './lock'
 import { BACKGROUND_INSTRUCTIONS, BACKGROUND_TOOLS, Scheduler, type JobInput } from './agent/scheduler'
-import { readPage } from './agent/reader'
+import { readPage, readPost } from './agent/reader'
 import { MAX_PROFILE_CHARS } from './agent/filter'
 import trayIcon from '../../build/icon.png?asset'
 
@@ -181,6 +181,7 @@ app.whenReady().then(async () => {
       return res.choices[0]?.message?.content ?? ''
     },
     read: (serviceId, url) => readPage(webviews, serviceId, url),
+    readPost: (serviceId, url) => readPost(webviews, serviceId, url),
     notify: (job, text, isError) => {
       const s = settings.get()
       if (s.notificationsMuted || !Notification.isSupported()) return
