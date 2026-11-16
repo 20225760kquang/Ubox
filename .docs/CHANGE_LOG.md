@@ -1,3 +1,7 @@
+## 2026-11-17 · `feat/background-reader`
+
+- Cửa sổ ẩn đọc trang của dịch vụ trong nền, dùng chung phiên đăng nhập, chỉ đọc.
+
 ## 2026-11-08 · `feat/service-options`
 
 - Kiểm tra chính tả, proxy và user agent theo từng dịch vụ.

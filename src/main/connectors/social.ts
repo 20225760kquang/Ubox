@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { app, ipcMain, session, type DownloadItem, type IpcMainEvent, type Session, type WebContents } from 'electron'
+import { app, BrowserWindow, ipcMain, session, type DownloadItem, type IpcMainEvent, type Session, type WebContents } from 'electron'
 import type { Registry } from './registry'
 import { makeItemId, type NewItem } from './types'
 import { partitionFor, type Service } from '../recipes'
@@ -49,6 +49,8 @@ export class Webviews {
   private guests = new Map<string, WebContents>()
   private ua = browserUserAgent()
   private proxies = new Map<string, string>()
+  /** Hidden windows of the background reader: same session as the service, but never allowed to notify */
+  private readers = new WeakSet<WebContents>()
   /** Set by the app to tell the UI a service's page process died. */
   onCrash: (serviceId: string, reason: string) => void = () => {}
 
@@ -91,8 +93,8 @@ export class Webviews {
         const current = this.bySession.get(ses)
         return permission === 'notifications' && Boolean(current) && this.policy(current!).show
       }
-      ses.setPermissionRequestHandler((_wc, permission, callback) => callback(allowed(permission)))
-      ses.setPermissionCheckHandler((_wc, permission) => allowed(permission))
+      ses.setPermissionRequestHandler((wc, permission, callback) => callback(!this.readers.has(wc) && allowed(permission)))
+      ses.setPermissionCheckHandler((wc, permission) => !(wc && this.readers.has(wc)) && allowed(permission))
       ses.on('will-download', (_e, item) => this.onDownload(item, this.bySession.get(ses)?.name ?? ''))
     }
     this.bySession.set(ses, svc)
@@ -115,6 +117,28 @@ export class Webviews {
     const ses = session.fromPartition(partitionFor(serviceId))
     this.bySession.delete(ses)
     await ses.clearStorageData()
+  }
+
+  /** An off-screen window logged in as the service, for reading pages in the background. Caller destroys it. */
+  readerWindow(serviceId: string): BrowserWindow {
+    if (![...this.bySession.values()].some((s) => s.id === serviceId)) throw new Error('Dịch vụ không tồn tại')
+    const win = new BrowserWindow({
+      show: false,
+      width: 1280,
+      height: 900,
+      webPreferences: {
+        partition: partitionFor(serviceId),
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        // Hidden windows are throttled by default and lazy feeds would not load
+        backgroundThrottling: false
+      }
+    })
+    this.readers.add(win.webContents)
+    win.webContents.setAudioMuted(true)
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    return win
   }
 
   /** The live page of a service, for the AI agent's browser tools. */
