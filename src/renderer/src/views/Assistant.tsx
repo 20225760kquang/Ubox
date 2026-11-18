@@ -3,7 +3,11 @@ import type { ChatMessage, Conversation } from '../../../main/db'
 import type { PendingAction } from '../../../main/ai/pending'
 import type { AgentStep } from '../../../main/ai/assistant'
 import { describeStep, NOTE } from '../../../main/ai/steps'
-import { Button, SOURCE_LABEL } from '../ui'
+import { Button, Icon, SOURCE_LABEL } from '../ui'
+import Automation from './Automation'
+import ChannelsPage from './agent/ChannelsPage'
+import MemoryPage from './agent/MemoryPage'
+import ModelPage from './agent/ModelPage'
 import { Markdown } from './Markdown'
 import { Composer } from './Composer'
 import { AllConversations, ConversationRow, SIDEBAR_CONVERSATIONS } from './Conversations'
@@ -59,10 +63,36 @@ function CopyButton({ text }: { text: string }): React.ReactNode {
   )
 }
 
-export default function Assistant({ onOpenSettings }: { onOpenSettings: () => void }): React.ReactNode {
+export type AgentSection = 'chat' | 'channels' | 'model' | 'memory' | 'cron'
+
+/** A request from outside (a notification click, the 👁 button) to show a section, optionally focused on a job */
+export interface AgentTarget {
+  section: AgentSection
+  jobId?: string
+}
+
+const SECTIONS: { id: AgentSection; label: string; icon: Parameters<typeof Icon>[0]['name'] }[] = [
+  { id: 'chat', label: 'Chat', icon: 'chat' },
+  { id: 'channels', label: 'Kênh', icon: 'channels' },
+  { id: 'model', label: 'Model', icon: 'chip' },
+  { id: 'memory', label: 'Bộ nhớ', icon: 'book' },
+  { id: 'cron', label: 'Cron', icon: 'clock' }
+]
+
+/**
+ * The agent's own area, laid out like the Hermes dashboard: its sections on top (chat, channels, model, memory,
+ * cron), recent conversations below as in Claude. App-wide settings stay in the app's Settings.
+ */
+export default function Assistant({ target }: { target: AgentTarget | null }): React.ReactNode {
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [current, setCurrent] = useState<string | null>(null)
-  const [view, setView] = useState<'chat' | 'all'>('chat')
+  const [view, setView] = useState<AgentSection | 'all'>('chat')
+  const [cronFocus, setCronFocus] = useState<string | undefined>()
+  useEffect(() => {
+    if (!target) return
+    setView(target.section)
+    setCronFocus(target.jobId)
+  }, [target])
   /** The conversation being answered; a new one gets its id from chat:started while the reply streams */
   const currentRef = useRef<string | null>(null)
   currentRef.current = current
@@ -184,12 +214,32 @@ export default function Assistant({ onOpenSettings }: { onOpenSettings: () => vo
 
   return (
     <div className="flex h-full">
-      <nav className="flex w-56 shrink-0 flex-col border-r border-slate-200 bg-white">
-        <div className="p-3">
+      <nav aria-label="Trợ lý Ubox" className="flex w-56 shrink-0 flex-col border-r border-slate-200 bg-white">
+        <ul className="space-y-0.5 border-b border-slate-100 p-2">
+          {SECTIONS.map((x) => (
+            <li key={x.id}>
+              <button
+                aria-current={view === x.id || (x.id === 'chat' && view === 'all') ? 'page' : undefined}
+                className={`flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-sm ${
+                  view === x.id || (x.id === 'chat' && view === 'all') ? 'bg-indigo-50 font-medium text-indigo-700' : 'text-slate-700 hover:bg-slate-100'
+                }`}
+                onClick={() => {
+                  setView(x.id)
+                  if (x.id === 'cron') setCronFocus(undefined)
+                }}
+              >
+                <Icon name={x.icon} className="size-4" />
+                {x.label}
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div className="px-3 pt-3 pb-2">
           <Button className="w-full" onClick={() => void open(null)}>
             + Cuộc trò chuyện mới
           </Button>
         </div>
+        <div className="px-4 pb-1 text-xs font-medium text-slate-400">Gần đây</div>
         <ul className="flex-1 overflow-y-auto px-2 pb-2">
           {conversations.slice(0, SIDEBAR_CONVERSATIONS).map((c) => (
             <ConversationRow key={c.id} c={c} active={view === 'chat' && c.id === current} {...rowActions} />
@@ -210,6 +260,19 @@ export default function Assistant({ onOpenSettings }: { onOpenSettings: () => vo
       <section className="flex min-w-0 flex-1 flex-col">
         {view === 'all' ? (
           <AllConversations current={current} onNew={() => void open(null)} {...rowActions} />
+        ) : view === 'channels' ? (
+          <ChannelsPage />
+        ) : view === 'model' ? (
+          <ModelPage />
+        ) : view === 'memory' ? (
+          <MemoryPage
+            onOpenJob={(id) => {
+              setCronFocus(id)
+              setView('cron')
+            }}
+          />
+        ) : view === 'cron' ? (
+          <Automation key={cronFocus} focusJobId={cronFocus} onOpenConversation={(id) => void open(id)} />
         ) : (
           <>
         <div
@@ -273,8 +336,8 @@ export default function Assistant({ onOpenSettings }: { onOpenSettings: () => vo
           <div className="px-6 pb-2 text-sm text-red-600">
             {error}{' '}
             {/API key|model|nhà cung cấp/i.test(error) && (
-              <button className="underline" onClick={onOpenSettings}>
-                Mở Cài đặt
+              <button className="underline" onClick={() => setView('model')}>
+                Mở trang Model
               </button>
             )}
           </div>

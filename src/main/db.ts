@@ -234,6 +234,8 @@ export class Db {
     addColumn('conversations', 'title_manual', 'INTEGER NOT NULL DEFAULT 0')
     addColumn('chat_messages', 'stopped', 'INTEGER NOT NULL DEFAULT 0')
     addColumn('conversations', 'channel', 'TEXT')
+    addColumn('jobs', 'deliver_channel', "TEXT NOT NULL DEFAULT 'chat'")
+    addColumn('jobs', 'deliver_conversation', 'TEXT')
     // Reports and chats become searchable memory (Hermes' session_search); existing rows are indexed once
     const hasFts = Boolean(this.db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'chat_fts'").get())
     this.db.exec(MEMORY_FTS)
@@ -454,18 +456,28 @@ export class Db {
     this.db
       .prepare(
         `INSERT INTO jobs (id, name, kind, schedule, prompt, service_id, url, topic, source, keyword, enabled,
-           next_run_at, last_run_at, last_status, last_error, created_at, playbook, proposal, proposal_reason, expires_at, state)
+           next_run_at, last_run_at, last_status, last_error, created_at, playbook, proposal, proposal_reason, expires_at, state,
+           deliver_channel, deliver_conversation)
          VALUES (@id, @name, @kind, @schedule, @prompt, @serviceId, @url, @topic, @source, @keyword, @enabled,
-           @nextRunAt, @lastRunAt, @lastStatus, @lastError, @createdAt, @playbook, @proposal, @proposalReason, @expiresAt, @state)
+           @nextRunAt, @lastRunAt, @lastStatus, @lastError, @createdAt, @playbook, @proposal, @proposalReason, @expiresAt, @state,
+           @deliverChannel, @deliverConversation)
          ON CONFLICT(id) DO UPDATE SET name = excluded.name, kind = excluded.kind, schedule = excluded.schedule,
            playbook = excluded.playbook, proposal = excluded.proposal, proposal_reason = excluded.proposal_reason,
            expires_at = excluded.expires_at, state = excluded.state,
+           deliver_channel = excluded.deliver_channel, deliver_conversation = excluded.deliver_conversation,
            prompt = excluded.prompt, service_id = excluded.service_id, url = excluded.url, topic = excluded.topic,
            source = excluded.source, keyword = excluded.keyword, enabled = excluded.enabled,
            next_run_at = excluded.next_run_at, last_run_at = excluded.last_run_at, last_status = excluded.last_status,
            last_error = excluded.last_error`
       )
-      .run({ ...j, schedule: j.schedule && JSON.stringify(j.schedule), enabled: j.enabled ? 1 : 0, state: j.state && JSON.stringify(j.state) })
+      .run({
+        ...j,
+        schedule: j.schedule && JSON.stringify(j.schedule),
+        enabled: j.enabled ? 1 : 0,
+        state: j.state && JSON.stringify(j.state),
+        deliverChannel: j.deliver.channel,
+        deliverConversation: j.deliver.conversationId
+      })
   }
 
   removeJob(id: string): void {
@@ -756,6 +768,17 @@ export interface Job {
   expiresAt: number | null
   /** What a post job saw last time it reported */
   state: PostState | null
+  /** Where reports go besides the desktop notification */
+  deliver: Delivery
+}
+
+/**
+ * Hermes' "origin" delivery: a job reports back where it was made. `chat` posts into a conversation in the app
+ * (the one it was created from, or one of its own made on the first report); `telegram` goes to the bot.
+ */
+export interface Delivery {
+  channel: 'chat' | 'telegram'
+  conversationId: string | null
 }
 
 export interface PostState {
@@ -799,6 +822,8 @@ interface JobRow {
   proposal_reason: string | null
   expires_at: number | null
   state: string | null
+  deliver_channel: string
+  deliver_conversation: string | null
 }
 
 const toJob = (r: JobRow): Job => ({
@@ -822,7 +847,8 @@ const toJob = (r: JobRow): Job => ({
   proposal: r.proposal,
   proposalReason: r.proposal_reason,
   expiresAt: r.expires_at,
-  state: r.state ? (JSON.parse(r.state) as PostState) : null
+  state: r.state ? (JSON.parse(r.state) as PostState) : null,
+  deliver: { channel: r.deliver_channel === 'telegram' ? 'telegram' : 'chat', conversationId: r.deliver_conversation }
 })
 
 export interface Conversation {

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { Db, Job, JobKind, JobStatus, PostState } from '../db'
+import type { Db, Delivery, Job, JobKind, JobStatus, PostState } from '../db'
 import { SOURCES, type Item, type Source } from '../connectors/types'
 import { isHttpsUrl, sameSite, serviceUrl } from '../recipes'
 import { itemLine } from '../ai/format'
@@ -48,6 +48,8 @@ export interface JobInput {
   playbook?: string
   /** Stop after this long, e.g. "6h", "3d"; posts default to 6h */
   duration?: string
+  /** Where reports go; default: a conversation of its own in the app */
+  deliver?: Delivery
 }
 
 export interface SchedulerDeps {
@@ -448,7 +450,11 @@ export class Scheduler {
       proposalReason: cur?.proposalReason ?? null,
       expiresAt,
       // A different post or kind starts from a fresh baseline
-      state: cur && cur.url === url && cur.kind === input.kind ? cur.state : null
+      state: cur && cur.url === url && cur.kind === input.kind ? cur.state : null,
+      deliver: {
+        channel: (input.deliver ?? cur?.deliver)?.channel === 'telegram' ? 'telegram' : 'chat',
+        conversationId: typeof (input.deliver ?? cur?.deliver)?.conversationId === 'string' ? (input.deliver ?? cur?.deliver)!.conversationId : null
+      }
     }
   }
 
@@ -460,7 +466,8 @@ export class Scheduler {
         : `lịch "${job.schedule?.display}", lần tới ${job.nextRunAt ? new Date(job.nextRunAt).toLocaleString('vi-VN') : 'không còn'}` +
           (job.expiresAt ? `, dừng lúc ${new Date(job.expiresAt).toLocaleString('vi-VN')}` : '')
     const last = job.lastStatus ? `, lần gần nhất: ${job.lastStatus}${job.lastError ? ` (${job.lastError})` : ''}` : ''
-    return `- id=${job.id} · "${job.name}" (${job.kind}${job.enabled ? '' : ', đang tạm dừng'}) · ${when}${last}`
+    const to = job.deliver.channel === 'telegram' ? 'báo về Telegram' : 'báo vào phiên chat trong app'
+    return `- id=${job.id} · "${job.name}" (${job.kind}${job.enabled ? '' : ', đang tạm dừng'}) · ${when} · ${to}${last}`
   }
 }
 
@@ -475,5 +482,6 @@ const toInput = (j: Job): JobInput => ({
   source: j.source,
   keyword: j.keyword,
   enabled: j.enabled,
-  playbook: j.playbook
+  playbook: j.playbook,
+  deliver: j.deliver
 })

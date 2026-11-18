@@ -65,7 +65,7 @@ describe('activity storage', () => {
     db.saveJob({
       id: 'j', name: 'x', kind: 'watch', schedule: null, prompt: '', serviceId: svc, url: 'https://www.facebook.com/groups/hocbong/', topic: '',
       source: null, keyword: '', enabled: true, nextRunAt: null, lastRunAt: null, lastStatus: null, lastError: null, createdAt: T0,
-      playbook: '', proposal: null, proposalReason: null, expiresAt: null, state: null
+      playbook: '', proposal: null, proposalReason: null, expiresAt: null, state: null, deliver: { channel: 'chat', conversationId: null }
     })
     expect(db.frequentPages(T0 - DAY)).toEqual([])
   })

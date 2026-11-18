@@ -3,7 +3,7 @@ import type { WebviewTag } from 'electron'
 import type { Item } from '../../main/connectors/types'
 import { moveTo, recipeOf, serviceUrl, type Service, type Workspace } from '../../main/recipes'
 import Inbox from './views/Inbox'
-import Assistant from './views/Assistant'
+import Assistant, { type AgentTarget } from './views/Assistant'
 import { describeStep } from '../../main/ai/steps'
 import type { AgentStep } from '../../main/ai/assistant'
 import Accounts from './views/Accounts'
@@ -14,11 +14,10 @@ import FindBar from './views/FindBar'
 import Downloads from './views/Downloads'
 import QuickSwitcher from './views/QuickSwitcher'
 import LockScreen from './views/LockScreen'
-import Automation from './views/Automation'
 import { Icon, ServiceIcon } from './ui'
 import uboxLogo from './assets/ubox.svg'
 
-type View = 'inbox' | 'assistant' | 'accounts' | 'settings' | 'services' | 'downloads' | 'automation' | `service:${string}`
+type View = 'inbox' | 'assistant' | 'accounts' | 'settings' | 'services' | 'downloads' | `service:${string}`
 
 const ALL = ''
 const loadWorkspace = (): string => {
@@ -66,6 +65,12 @@ function BarButton({
 export default function App(): React.ReactNode {
   const [view, setView] = useState<View>('assistant')
   const [focusItem, setFocusItem] = useState<string | undefined>()
+  const [agentTarget, setAgentTarget] = useState<AgentTarget | null>(null)
+  /** Opens a section of the assistant's area (Cron, Model…) */
+  const openAgent = (section: AgentTarget['section'], jobId?: string): void => {
+    setAgentTarget({ section, jobId })
+    setView('assistant')
+  }
   const [search, setSearch] = useState('')
   const [inboxQuery, setInboxQuery] = useState('')
   const [services, setServices] = useState<Service[]>([])
@@ -140,8 +145,7 @@ export default function App(): React.ReactNode {
     try {
       const job = await window.api.jobs.create({ kind: 'post', serviceId: current.id, url: currentView.getURL(), name: `Bài: ${currentView.getTitle().slice(0, 60)}` })
       void window.api.jobs.run(job.id)
-      setFocusItem(job.id)
-      setView('automation')
+      openAgent('cron', job.id)
     } catch (e) {
       alert(String(e).replace(/^Error: (Error invoking remote method '[^']+': )?(Error: )?/, ''))
     }
@@ -164,6 +168,8 @@ export default function App(): React.ReactNode {
       window.api.ai.onError(setAiError),
       window.api.lock.onChanged(setLocked),
       window.api.onNavigate((t) => {
+        // Cron now lives in the assistant's area
+        if (t.view === 'automation') return openAgent('cron', t.itemId)
         setView(t.view as View)
         setFocusItem(t.itemId)
         if (t.view === 'assistant') setAgentStep(null)
@@ -291,7 +297,6 @@ export default function App(): React.ReactNode {
           onClick={toggleNotifications}
         />
         <BarButton icon="inbox" label="Hộp thư hợp nhất" active={view === 'inbox'} badge={totalUnread} onClick={() => setView('inbox')} />
-        <BarButton icon="clock" label="Tự động" active={view === 'automation'} onClick={() => setView('automation')} />
         <BarButton icon="download" label="Tải xuống" active={view === 'downloads'} onClick={() => setView('downloads')} />
         <BarButton icon="grid" label="Dịch vụ & Workspace" active={view === 'services'} onClick={() => setView('services')} />
         <BarButton icon="user" label="Tài khoản" active={view === 'accounts'} onClick={() => setView('accounts')} />
@@ -358,7 +363,7 @@ export default function App(): React.ReactNode {
           {aiError && (
             <div className="flex items-center gap-3 bg-red-50 px-4 py-2 text-sm text-red-700">
               <span className="flex-1">Lỗi AI: {aiError}</span>
-              <button onClick={() => setView('settings')}>Mở Cài đặt</button>
+              <button onClick={() => openAgent('model')}>Mở trang Model</button>
               <button onClick={() => setAiError(null)}>Đóng</button>
             </div>
           )}
@@ -366,10 +371,9 @@ export default function App(): React.ReactNode {
             {view === 'inbox' && <Inbox key={inboxQuery} initialQuery={inboxQuery} focusItemId={focusItem} onOpenItem={openItem} />}
             {/* Stays mounted so a running agent turn survives the agent switching to a service's webview */}
             <div className={view === 'assistant' ? 'h-full' : 'hidden'}>
-              <Assistant onOpenSettings={() => setView('settings')} />
+              <Assistant target={agentTarget} />
             </div>
             {view === 'downloads' && <Downloads />}
-            {view === 'automation' && <Automation key={focusItem} focusJobId={focusItem} />}
             {view === 'accounts' && <Accounts />}
             {view === 'settings' && <Settings />}
             {view === 'services' && <Services services={services} workspaces={workspaces} onChanged={reloadServices} />}

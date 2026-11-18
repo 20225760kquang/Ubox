@@ -54,6 +54,7 @@ Telegram kết nối qua giao thức MTProto. Các nền tảng còn lại và d
 | Hộp thư | Hộp thư hợp nhất, tìm kiếm, phân loại ưu tiên theo sở thích người dùng, nhắc tin chưa trả lời | |
 | Trợ lý AI | Chat tra cứu, soạn nháp, gửi Telegram sau khi người dùng duyệt | |
 | | Chat với trợ lý qua bot Telegram khi không ở máy: nhận báo cáo việc tự động, duyệt tin gửi bằng nút | Chưa thử với bot thật |
+| | Khu Trợ lý Ubox gom Chat, Kênh, Model, Bộ nhớ, Cron; báo cáo việc tự động về phiên chat hoặc Telegram, hỏi tiếp ngay dưới báo cáo | |
 | | Trả lời hiện dần, hiển thị Markdown (bảng, danh sách, code), các bước của agent gọn trong một dòng thu gọn | |
 | | Dán ảnh để hỏi agent, ô nhập hiện model đang chat và chọn được mức suy luận; chọn model từ danh sách của nhà cung cấp trong Cài đặt | |
 | | Phiên chat tự đặt tên, đổi tên được, xem và tìm mọi phiên cũ | |

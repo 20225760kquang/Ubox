@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type OpenAI from 'openai'
-import type { Db } from '../db'
+import type { Db, Delivery } from '../db'
 import type { Registry } from '../connectors/registry'
 import { SOURCES, type Item } from '../connectors/types'
 import type { PendingStore } from './pending'
@@ -18,6 +18,8 @@ export interface ToolContext {
   browser: BrowserControl
   /** Only in the user's chat: background runs never manage jobs */
   jobs?: Scheduler
+  /** Where this chat happens; new jobs report back here (Hermes' "origin") */
+  origin?: Delivery
 }
 
 const PRIORITY = ['urgent', 'needs_reply', 'fyi', 'noise'] as const
@@ -129,7 +131,8 @@ export const TOOLS = {
       source: z.enum(SOURCES).optional().describe('event: chỉ tin từ nền tảng này'),
       keyword: z.string().optional().describe('event: chỉ tin chứa từ này')
     }),
-    run: async (a, { jobs, db }) => {
+    run: async (a, ctx) => {
+      const { jobs, db } = ctx
       if (!jobs) return 'Không khả dụng trong lần chạy nền.'
       const all = db.listJobs()
       if (a.action === 'list') return all.length ? all.map((j) => jobs.describe(j)).join('\n') : 'Chưa có job nào.'
@@ -140,7 +143,7 @@ export const TOOLS = {
       const defined = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined))
       if (a.action === 'create') {
         if (!a.kind) return 'Cần kind: watch, prompt hoặc event.'
-        const job = jobs.create({ kind: a.kind, ...defined })
+        const job = jobs.create({ kind: a.kind, ...defined, deliver: ctx.origin })
         // A post's first read records the baseline now
         if (job.kind === 'post') void jobs.runNow(job.id).catch(() => {})
         return `Đã tạo:\n${jobs.describe(job)}`

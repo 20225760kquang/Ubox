@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { Job, JobKind, JobRun, JobStatus } from '../../../main/db'
+import type { Delivery, Job, JobKind, JobRun, JobStatus } from '../../../main/db'
 import type { JobInput } from '../../../main/agent/scheduler'
 import { MAX_PLAYBOOK_CHARS, type Service } from '../../../main/recipes'
 import { SOURCES, type Source } from '../../../main/connectors/types'
@@ -36,13 +36,37 @@ function StatusBadge({ status }: { status: JobStatus | null }): React.ReactNode 
   return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${style}`}>{label}</span>
 }
 
+const DELIVERY_LABEL: Record<Delivery['channel'], string> = {
+  telegram: 'Bot Telegram',
+  chat: 'Phiên chat trong app'
+}
+
+/** Where a job's reports go (besides the desktop popup); Telegram falls back to the app while the bot is off. */
+function DeliverySelect({ value, onChange }: { value: Delivery['channel']; onChange: (c: Delivery['channel']) => void }): React.ReactNode {
+  return (
+    <select
+      aria-label="Báo kết quả về"
+      className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs outline-none focus:border-indigo-500"
+      value={value} onChange={(e) => onChange(e.target.value as Delivery['channel'])}>
+      {(Object.keys(DELIVERY_LABEL) as Delivery['channel'][]).map((c) => (
+        <option key={c} value={c}>
+          {DELIVERY_LABEL[c]}
+        </option>
+      ))}
+    </select>
+  )
+}
+
 const EMPTY: JobInput = { kind: 'watch', name: '', schedule: 'every 3h', prompt: '', serviceId: '', url: '', topic: '', source: null, keyword: '', duration: '' }
 const POST_DEFAULTS = { schedule: 'every 15m', duration: '6h' }
 
 function CreateForm({ services, onCreated }: { services: Service[]; onCreated: () => void }): React.ReactNode {
   const [f, setF] = useState<JobInput>(EMPTY)
   const [error, setError] = useState<string | null>(null)
+  const [deliver, setDeliver] = useState<Delivery['channel'] | null>(null)
   const set = <K extends keyof JobInput>(k: K, v: JobInput[K]): void => setF({ ...f, [k]: v })
+  // Telegram by default when the bot is running, so reports reach the user away from the computer
+  useEffect(() => void window.api.telegramBot.status().then((b) => setDeliver((d) => d ?? (b.state === 'connected' ? 'telegram' : 'chat'))), [])
 
   return (
     <form
@@ -50,7 +74,7 @@ function CreateForm({ services, onCreated }: { services: Service[]; onCreated: (
       onSubmit={(e) => {
         e.preventDefault()
         setError(null)
-        window.api.jobs.create(f).then(
+        window.api.jobs.create({ ...f, deliver: { channel: deliver ?? 'chat', conversationId: null } }).then(
           () => {
             setF({ ...EMPTY, kind: f.kind })
             onCreated()
@@ -136,7 +160,9 @@ function CreateForm({ services, onCreated }: { services: Service[]; onCreated: (
         </div>
       )}
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-      <div className="flex justify-end">
+      <div className="flex items-center justify-end gap-2">
+        <span className="text-sm whitespace-nowrap text-slate-500">Báo kết quả về</span>
+        <DeliverySelect value={deliver ?? 'chat'} onChange={setDeliver} />
         <Button type="submit">Tạo</Button>
       </div>
     </form>
@@ -304,7 +330,7 @@ function Suggestions({ onCreated }: { onCreated: () => void }): React.ReactNode 
   )
 }
 
-export default function Automation({ focusJobId }: { focusJobId?: string }): React.ReactNode {
+export default function Automation({ focusJobId, onOpenConversation }: { focusJobId?: string; onOpenConversation: (id: string) => void }): React.ReactNode {
   const [jobs, setJobs] = useState<JobView[]>([])
   const [lastTickAt, setLastTickAt] = useState(0)
   const [services, setServices] = useState<Service[]>([])
@@ -340,14 +366,15 @@ export default function Automation({ focusJobId }: { focusJobId?: string }): Rea
     <div className="h-full overflow-y-auto p-8">
       <div className="mx-auto max-w-3xl space-y-6">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h1 className="text-xl font-semibold">Tự động</h1>
+          <h1 className="text-xl font-semibold">Cron</h1>
           <span role="status" className={`text-sm ${stale ? 'text-amber-800' : 'text-slate-500'}`}>
             {stale ? '⚠️ Bộ lập lịch chưa chạy gần đây' : `● Bộ lập lịch hoạt động · kiểm tra lúc ${new Date(lastTickAt).toLocaleTimeString('vi-VN')}`}
           </span>
         </div>
         <p className="text-sm text-slate-500">
-          Các việc dưới đây chạy khi Ubox đang mở hoặc chạy nền trong khay. Máy tắt hoặc ngủ thì lần lỡ được chạy bù một lần khi Ubox chạy lại.
-          Bạn cũng có thể nhờ trợ lý tạo, ví dụ "theo dõi group X về học bổng 3 lần mỗi ngày".
+          Việc trợ lý tự làm theo lịch hoặc khi có tin mới, chạy khi Ubox đang mở hoặc chạy nền trong khay. Máy tắt hoặc ngủ thì lần lỡ được chạy bù một lần
+          khi Ubox chạy lại. Kết quả báo về bot Telegram hoặc một phiên chat trong app; việc nhờ trợ lý tạo (vd. "theo dõi group X về học bổng 3 lần mỗi ngày")
+          báo về đúng nơi bạn nhờ.
         </p>
         <Suggestions onCreated={() => void load()} />
         <CreateForm services={services} onCreated={() => void load()} />
@@ -370,6 +397,15 @@ export default function Automation({ focusJobId }: { focusJobId?: string }): Rea
                 {j.schedule && <>Lần tới: {j.enabled ? time(j.nextRunAt) : j.nextRunAt === null ? 'đã kết thúc' : 'đang tạm dừng'} · </>}
                 {j.expiresAt && <>Dừng lúc: {time(j.expiresAt)} · </>}
                 Lần gần nhất: {time(j.lastRunAt)}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                Báo kết quả về
+                <DeliverySelect value={j.deliver.channel} onChange={(channel) => act(() => window.api.jobs.update(j.id, { deliver: { ...j.deliver, channel } }))} />
+                {j.deliver.conversationId && (
+                  <button className="text-indigo-600 hover:underline" onClick={() => onOpenConversation(j.deliver.conversationId!)}>
+                    {j.deliver.channel === 'telegram' ? 'Mở phiên dự phòng' : 'Mở phiên chat'}
+                  </button>
+                )}
               </div>
               {j.lastStatus === 'error' && j.lastError && <p className="text-sm text-red-600">{j.lastError}</p>}
               <div className="flex flex-wrap gap-2">

@@ -76,4 +76,24 @@ describe('assistant tools', () => {
     expect(await runTool('manage_jobs', JSON.stringify({ action: 'remove', job: 'Tóm tắt sáng' }), ctx)).toMatch(/Đã xoá/)
     expect(ctx.db.listJobs()).toEqual([])
   })
+  it('a job made in a chat reports back there (Hermes origin), and the choice can change or fall back to the app', async () => {
+    const { Scheduler } = await import('../src/main/agent/scheduler')
+    const noop = async (): Promise<never> => Promise.reject(new Error('unused'))
+    const jobs = new Scheduler({ db: ctx.db, runAgent: noop, summarize: noop, read: noop, readPost: noop, notify: () => {}, changed: () => {} })
+    const create = (origin?: { channel: 'chat' | 'telegram'; conversationId: string | null }) =>
+      runTool('manage_jobs', JSON.stringify({ action: 'create', kind: 'prompt', schedule: 'every 3h', prompt: 'x' }), { ...ctx, jobs, origin })
+    await create({ channel: 'chat', conversationId: 'conv-9' })
+    await create({ channel: 'telegram', conversationId: null })
+    const out = await create()
+    expect(ctx.db.listJobs().map((j) => j.deliver)).toEqual([
+      { channel: 'chat', conversationId: 'conv-9' },
+      { channel: 'telegram', conversationId: null },
+      { channel: 'chat', conversationId: null }
+    ])
+    expect(out).toContain('báo vào phiên chat trong app')
+    const [first] = ctx.db.listJobs()
+    expect(jobs.update(first.id, { deliver: { channel: 'telegram', conversationId: 'conv-9' } }).deliver).toEqual({ channel: 'telegram', conversationId: 'conv-9' })
+    // anything unexpected from the renderer falls back to the app
+    expect(jobs.update(first.id, { deliver: { channel: 'sms', conversationId: 42 } as never }).deliver).toEqual({ channel: 'chat', conversationId: null })
+  })
 })

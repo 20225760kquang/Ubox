@@ -1,7 +1,7 @@
 import './env'
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, safeStorage, shell, Tray } from 'electron'
-import { Db, type ListFilter } from './db'
+import { Db, type Delivery, type Job, type ListFilter } from './db'
 import { SettingsStore, type AppSettings, type SecretCodec } from './settings'
 import { Registry } from './connectors/registry'
 import { TelegramConnector } from './connectors/telegram'
@@ -201,8 +201,7 @@ app.whenReady().then(async () => {
     read: (serviceId, url) => readPage(webviews, serviceId, url),
     readPost: (serviceId, url) => readPost(webviews, serviceId, url),
     notify: (job, text, isError) => {
-      // A channel the user turned on for when they are away, so the app-wide desktop mute does not apply
-      void telegramBot?.notify(`${isError ? '⚠️' : '🤖'} ${job.name}`, text).catch(() => {})
+      deliverReport(job, `${isError ? '⚠️' : '🤖'} ${job.name}`, text)
       const s = settings.get()
       if (s.notificationsMuted || !Notification.isSupported()) return
       const n = new Notification({ title: `${isError ? '⚠️' : '🤖'} ${job.name}`, body: text.slice(0, 240), silent: s.soundMuted })
@@ -295,6 +294,27 @@ app.whenReady().then(async () => {
   ipcMain.handle('chat:delete', (_e, id: string) => db.deleteConversation(String(id)))
   // One agent run at a time; the chat UI disables sending while busy
   let running: AbortController | null = null
+  /**
+   * A job's report goes where the job says (Hermes' origin delivery). Telegram is used only while the bot runs;
+   * otherwise, and for `chat`, it is posted into the job's conversation, so the user can ask about it right there.
+   * Sent even when desktop notifications are muted: it is a place to read reports, not a popup.
+   */
+  const deliverReport = (job: Job, title: string, text: string): void => {
+    if (job.deliver.channel === 'telegram' && telegramBot && telegramStatus.state === 'connected') {
+      void telegramBot.notify(title, text).catch(() => {})
+      return
+    }
+    let id = job.deliver.conversationId
+    if (!id || !db.conversationExists(id)) {
+      id = db.createConversation(`Báo cáo: ${job.name}`.slice(0, 60)).id
+      db.renameConversation(id, `Báo cáo: ${job.name}`.slice(0, 60), true) // a report conversation keeps its name
+      const latest = db.getJob(job.id)
+      if (latest) db.saveJob({ ...latest, deliver: { ...latest.deliver, conversationId: id } })
+    }
+    db.addChatMessage(id, 'assistant', `**${title}** · ${new Date().toLocaleString('vi-VN')}\n\n${text}`)
+    send('chat:updated', { conversationId: id })
+  }
+
   /** One chat turn, from the app or the Telegram bot: a new conversation is named in parallel with the answer. */
   const runConversation = (
     conversationId: string | null,
@@ -314,7 +334,9 @@ app.whenReady().then(async () => {
         if (title && db.renameConversation(conversationId, title, false)) send('chat:titled', { conversationId, title })
       })
     }
-    return chat(id, text, ctx, { ...h, profile: profileText(), effort: settings.get().llmEffort || undefined }, pictures)
+    // Jobs made in this chat report back here: to the bot for Telegram, into this conversation in the app
+    const origin: Delivery = channel === 'telegram' ? { channel: 'telegram', conversationId: null } : { channel: 'chat', conversationId: id }
+    return chat(id, text, { ...ctx, origin }, { ...h, profile: profileText(), effort: settings.get().llmEffort || undefined }, pictures)
   }
 
   ipcMain.handle('chat:send', async (_e, conversationId: string | null, text: string, images?: unknown) => {

@@ -1,3 +1,7 @@
+## 2026-11-19 · `feat/agent-hub`
+
+- Khu Trợ lý Ubox kiểu dashboard Hermes: Chat, Kênh, Model, Bộ nhớ, Cron; Cài đặt chỉ còn cấu hình chung. Kết quả việc Cron báo về nơi tạo việc (phiên chat trong app hoặc bot Telegram), đổi được cho từng việc.
+
 ## 2026-11-19 · `feat/telegram-bot`
 
 - Kênh Telegram: chat với trợ lý qua bot (token + danh sách user ID), trả lời hiện dần, lệnh /new /stop, gửi ảnh; nhận báo cáo việc tự động và duyệt tin gửi bằng nút ngay trong Telegram; phiên chung lịch sử với app.
