@@ -9,6 +9,7 @@ import { Webviews } from './connectors/social'
 import { SOURCES, type Source } from './connectors/types'
 import { checkOptions, isHttpsUrl, PROVIDERS, RECIPES, type ServicePatch } from './recipes'
 import { createLlm, listModels } from './ai/client'
+import { generateTitle } from './ai/title'
 import { classifyPending } from './ai/classify'
 import { draftReply } from './ai/draft'
 import { chat, validateImages, runAssistant } from './ai/assistant'
@@ -260,7 +261,12 @@ app.whenReady().then(async () => {
   ipcMain.handle('ai:draft', (_e, itemId: string, instruction?: string) => draftReply(db, createLlm(settings), itemId, instruction))
   ipcMain.handle('ai:models', (_e, providerId: string) => listModels(settings, String(providerId)))
 
-  ipcMain.handle('chat:list', () => db.listConversations())
+  ipcMain.handle('chat:list', (_e, limit?: number) => db.listConversations(limit === undefined ? undefined : Number(limit)))
+  ipcMain.handle('chat:rename', (_e, id: string, title: string) => {
+    const t = String(title).replace(/\s+/g, ' ').trim()
+    if (!t || t.length > 100) throw new Error('Tên cuộc trò chuyện cần 1–100 ký tự')
+    db.renameConversation(String(id), t, true)
+  })
   ipcMain.handle('chat:get', (_e, id: string) => db.getChat(String(id)))
   ipcMain.handle('chat:delete', (_e, id: string) => db.deleteConversation(String(id)))
   // One agent run at a time; the chat UI disables sending while busy
@@ -269,11 +275,22 @@ app.whenReady().then(async () => {
     const pictures = validateImages(images)
     if (!String(text).trim() && !pictures.length) throw new Error('Tin nhắn trống')
     const ctx = { db, registry, pending, browser, llm: createLlm(settings), jobs: scheduler }
+    let id = conversationId ? String(conversationId) : null
+    if (!id) {
+      // Created up front with a temporary title, so a generated one can replace it while the answer streams
+      const conversationId = db.createConversation(String(text).replace(/\s+/g, ' ').trim().slice(0, 60) || 'Ảnh').id
+      id = conversationId
+      send('chat:started', { conversationId })
+      const s = settings.get()
+      void generateTitle(ctx.llm, s.titleModel.trim() || s.llmModel, String(text), pictures.length).then((title) => {
+        if (title && db.renameConversation(conversationId, title, false)) send('chat:titled', { conversationId, title })
+      })
+    }
     running = new AbortController()
     browser.touched = false
     try {
       return await chat(
-        conversationId ? String(conversationId) : null,
+        id,
         String(text),
         ctx,
         {

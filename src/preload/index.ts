@@ -61,14 +61,17 @@ const api = {
   },
   sendDirect: (source: Source, threadId: string, text: string) => invoke<void>('send:direct', source, threadId, text),
   chat: {
-    list: () => invoke<Conversation[]>('chat:list'),
+    list: (limit?: number) => invoke<Conversation[]>('chat:list', limit),
+    rename: (id: string, title: string) => invoke<void>('chat:rename', id, title),
     get: (id: string) => invoke<ChatMessage[]>('chat:get', id),
     remove: (id: string) => invoke<void>('chat:delete', id),
     send: (conversationId: string | null, text: string, images: string[] = []) =>
       invoke<{ conversationId: string; reply: string }>('chat:send', conversationId, text, images),
     stop: () => invoke<void>('chat:stop'),
     onStep: (cb: (step: AgentStep) => void) => on('agent:step', cb),
-    onDelta: (cb: (d: { text: string; fresh: boolean }) => void) => on('chat:delta', cb)
+    onDelta: (cb: (d: { text: string; fresh: boolean }) => void) => on('chat:delta', cb),
+    onStarted: (cb: (d: { conversationId: string }) => void) => on('chat:started', cb),
+    onTitled: (cb: (d: { conversationId: string; title: string }) => void) => on('chat:titled', cb)
   },
   services: {
     list: () => invoke<Service[]>('services:list'),

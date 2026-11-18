@@ -154,6 +154,15 @@ export default function Settings(): React.ReactNode {
               ))}
             </datalist>
           </Field>
+          <Field label="Model đặt tiêu đề" hint="Đặt tên cho cuộc trò chuyện mới, chạy song song với câu trả lời · để trống để dùng model ở trên">
+            <input
+              className={inputClass}
+              list="llm-models"
+              placeholder={s.llmModel}
+              value={s.titleModel}
+              onChange={(e) => set('titleModel', e.target.value)}
+            />
+          </Field>
           <Field
             label={`API key ${current.name}`}
             hint={`Tạo tại ${KEY_PAGE[current.id] ?? current.baseUrl} · mỗi nhà cung cấp một key riêng, lưu mã hoá bằng keyring của hệ điều hành`}

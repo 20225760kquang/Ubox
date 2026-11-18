@@ -88,6 +88,30 @@ describe('Db', () => {
     expect(db.getChat(c.id)).toEqual([])
   })
 
+  it('lets a title the user typed win over a generated one, and lists newest first', () => {
+    const a = db.createConversation('hi')
+    expect(db.renameConversation(a.id, 'Lời chào', false)).toBe(true)
+    expect(db.renameConversation(a.id, 'Chào hỏi', true)).toBe(true)
+    expect(db.renameConversation(a.id, 'Tên tự sinh muộn', false)).toBe(false)
+    expect(db.listConversations().find((c) => c.id === a.id)?.title).toBe('Chào hỏi')
+    for (let i = 0; i < 20; i++) db.addChatMessage(db.createConversation(`Phiên ${i}`).id, 'user', 'x', Date.now() + 1000 + i)
+    const list = db.listConversations(16)
+    expect(list).toHaveLength(16)
+    expect(list[0].title).toBe('Phiên 19')
+    expect(db.listConversations(1000).length).toBeGreaterThanOrEqual(21)
+    expect(db.listConversations(Number.NaN).length).toBeGreaterThanOrEqual(21)
+  })
+
+  it('stores pasted images with the message', () => {
+    const c = db.createConversation('Ảnh')
+    db.addChatMessage(c.id, 'user', '', 1, { images: ['data:image/png;base64,AA=='] })
+    db.addChatMessage(c.id, 'assistant', 'Logo', 2)
+    expect(db.getChat(c.id)).toEqual([
+      { role: 'user', content: '', ts: 1, images: ['data:image/png;base64,AA=='] },
+      { role: 'assistant', content: 'Logo', ts: 2 }
+    ])
+  })
+
   it('merges service option patches and keeps defaults', () => {
     const db = new Db(':memory:')
     const svc = db.addService({ recipe: 'gmail', name: 'Gmail' })

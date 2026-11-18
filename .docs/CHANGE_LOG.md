@@ -1,3 +1,7 @@
+## 2026-11-18 · `feat/chat-sessions`
+
+- Tự đặt tên phiên chat bằng request LLM riêng chạy song song, đổi tên phiên (tên tự đặt không ghi đè tên người dùng), sidebar 15 phiên gần nhất và trang "Xem tất cả" có tìm kiếm.
+
 ## 2026-11-18 · `feat/chat-composer`
 
 - Ô nhập kiểu Claude: dán ảnh bằng Ctrl+V để hỏi agent, chọn model và mức suy luận ngay tại ô nhập; danh sách model chỉ còn model chat.

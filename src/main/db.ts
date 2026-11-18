@@ -193,6 +193,7 @@ export interface ListFilter {
 
 /** Hard cap on rows any single query returns; keeps the AI tools from bulk-exporting. */
 export const MAX_ROWS = 100
+const MAX_CONVERSATIONS = 1000
 
 const clampLimit = (n: number | undefined, fallback: number): number =>
   Math.min(Math.max(1, Math.floor(n ?? fallback)), MAX_ROWS)
@@ -230,6 +231,7 @@ export class Db {
     addColumn('job_runs', 'reviewed', 'INTEGER NOT NULL DEFAULT 0')
     addColumn('chat_messages', 'steps', 'TEXT')
     addColumn('chat_messages', 'images', 'TEXT')
+    addColumn('conversations', 'title_manual', 'INTEGER NOT NULL DEFAULT 0')
     // Reports and chats become searchable memory (Hermes' session_search); existing rows are indexed once
     const hasFts = Boolean(this.db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'chat_fts'").get())
     this.db.exec(MEMORY_FTS)
@@ -611,10 +613,22 @@ export class Db {
     return rows.filter((r) => URL.canParse(r.url) && new URL(r.url).pathname !== '/').slice(0, 5)
   }
 
-  listConversations(): Conversation[] {
+  /** Newest first. The sidebar asks for a few; the "all conversations" page for many. */
+  listConversations(limit = MAX_ROWS): Conversation[] {
     return this.db
       .prepare('SELECT id, title, updated_at AS updatedAt FROM conversations ORDER BY updated_at DESC LIMIT ?')
-      .all(MAX_ROWS) as Conversation[]
+      .all(Number.isFinite(limit) ? Math.min(Math.max(1, Math.floor(limit)), MAX_CONVERSATIONS) : MAX_ROWS) as Conversation[]
+  }
+
+  /**
+   * A name the user typed always wins; a generated one only replaces a title nobody edited, since the user may
+   * rename the conversation while its title is still being generated. Returns whether the title changed.
+   */
+  renameConversation(id: string, title: string, manual: boolean): boolean {
+    const sql = manual
+      ? 'UPDATE conversations SET title = ?, title_manual = 1 WHERE id = ?'
+      : 'UPDATE conversations SET title = ? WHERE id = ? AND title_manual = 0'
+    return this.db.prepare(sql).run(title, id).changes > 0
   }
 
   createConversation(title: string): Conversation {

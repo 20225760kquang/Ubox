@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChatMessage, Conversation } from '../../../main/db'
 import type { PendingAction } from '../../../main/ai/pending'
 import type { AgentStep } from '../../../main/ai/assistant'
-import { Button, SOURCE_LABEL, timeAgo } from '../ui'
+import { Button, SOURCE_LABEL } from '../ui'
 import { Markdown } from './Markdown'
 import { Composer } from './Composer'
+import { AllConversations, ConversationRow, SIDEBAR_CONVERSATIONS } from './Conversations'
 
 const SUGGESTIONS = [
   'Tin nào cần tôi trả lời sớm?',
@@ -91,6 +92,7 @@ function CopyButton({ text }: { text: string }): React.ReactNode {
 export default function Assistant({ onOpenSettings }: { onOpenSettings: () => void }): React.ReactNode {
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [current, setCurrent] = useState<string | null>(null)
+  const [view, setView] = useState<'chat' | 'all'>('chat')
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [busy, setBusy] = useState(false)
   const [actions, setActions] = useState<PendingAction[]>([])
@@ -102,7 +104,8 @@ export default function Assistant({ onOpenSettings }: { onOpenSettings: () => vo
   /** Follow new text only while the user is at the bottom; reading further up while it streams stays put */
   const stick = useRef(true)
 
-  const reloadList = useCallback(() => void window.api.chat.list().then(setConversations), [])
+  // One more than shown, to know whether older conversations exist
+  const reloadList = useCallback(() => void window.api.chat.list(SIDEBAR_CONVERSATIONS + 1).then(setConversations), [])
 
   useEffect(() => {
     reloadList()
@@ -110,6 +113,11 @@ export default function Assistant({ onOpenSettings }: { onOpenSettings: () => vo
     const offs = [
       window.api.actions.onChanged(setActions),
       window.api.chat.onStep((s) => setSteps((prev) => [...prev, s])),
+      window.api.chat.onStarted(({ conversationId }) => {
+        setCurrent(conversationId)
+        reloadList()
+      }),
+      window.api.chat.onTitled(reloadList),
       window.api.chat.onDelta(({ text, fresh }) => {
         if (fresh) {
           // A new model call: what it wrote before calling tools was a preamble, not the answer
@@ -135,6 +143,7 @@ export default function Assistant({ onOpenSettings }: { onOpenSettings: () => vo
   }
 
   const open = async (id: string | null): Promise<void> => {
+    setView('chat')
     setCurrent(id)
     setError(null)
     stick.current = true
@@ -161,6 +170,17 @@ export default function Assistant({ onOpenSettings }: { onOpenSettings: () => vo
     }
   }
 
+  const rename = async (id: string, title: string): Promise<void> => {
+    try {
+      await window.api.chat.rename(id, title)
+    } catch (e) {
+      setError(String(e))
+    }
+    reloadList()
+  }
+
+  const rowActions = { onOpen: (id: string) => void open(id), onRename: rename, onRemove: (id: string) => void remove(id) }
+
   const remove = async (id: string): Promise<void> => {
     await window.api.chat.remove(id)
     if (id === current) await open(null)
@@ -185,30 +205,27 @@ export default function Assistant({ onOpenSettings }: { onOpenSettings: () => vo
           </Button>
         </div>
         <ul className="flex-1 overflow-y-auto px-2 pb-2">
-          {conversations.map((c) => (
-            <li key={c.id} className="group flex items-center">
+          {conversations.slice(0, SIDEBAR_CONVERSATIONS).map((c) => (
+            <ConversationRow key={c.id} c={c} active={view === 'chat' && c.id === current} {...rowActions} />
+          ))}
+          {conversations.length > SIDEBAR_CONVERSATIONS && (
+            <li>
               <button
-                onClick={() => void open(c.id)}
-                className={`min-w-0 flex-1 rounded-md px-2 py-1.5 text-left text-sm ${
-                  c.id === current ? 'bg-indigo-50 text-indigo-700' : 'text-slate-700 hover:bg-slate-100'
-                }`}
+                className={`w-full rounded-md px-2 py-1.5 text-left text-sm ${view === 'all' ? 'bg-indigo-50 text-indigo-700' : 'text-slate-500 hover:bg-slate-100'}`}
+                onClick={() => setView('all')}
               >
-                <div className="truncate">{c.title}</div>
-                <div className="text-xs text-slate-400">{timeAgo(c.updatedAt)}</div>
-              </button>
-              <button
-                aria-label="Xoá cuộc trò chuyện"
-                className="px-1 text-slate-300 opacity-0 group-hover:opacity-100 hover:text-red-500 focus:opacity-100"
-                onClick={() => void remove(c.id)}
-              >
-                ×
+                Xem tất cả
               </button>
             </li>
-          ))}
+          )}
         </ul>
       </nav>
 
       <section className="flex min-w-0 flex-1 flex-col">
+        {view === 'all' ? (
+          <AllConversations current={current} onNew={() => void open(null)} {...rowActions} />
+        ) : (
+          <>
         <div
           ref={scroller}
           className="flex-1 overflow-y-auto"
@@ -273,6 +290,8 @@ export default function Assistant({ onOpenSettings }: { onOpenSettings: () => vo
           </div>
         )}
         <Composer busy={busy} onSend={(text, images) => void ask(text, images)} onStop={() => void window.api.chat.stop()} onError={setError} />
+          </>
+        )}
       </section>
 
       {actions.length > 0 && (
