@@ -37,6 +37,8 @@ export interface RunOptions {
   tools?: string[]
   /** The profile the user wrote about themselves (Hermes' USER.md), added to the instructions */
   profile?: string
+  /** Streams the reply: `fresh` marks the start of each model call, so text written before a tool call can be set aside */
+  onText?: (delta: string, fresh: boolean) => void
 }
 
 const instructions = (): string => `Bạn là trợ lý của ứng dụng Ubox, nơi người dùng gom các dịch vụ ${RECIPES.map((r) => r.name).join(', ')}.
@@ -107,7 +109,20 @@ export async function runAssistant(history: ChatTurn[], ctx: ToolContext, opts: 
   })
   const input = history.slice(-20).map((t) => (t.role === 'user' ? user(t.content) : assistant(t.content)))
   try {
-    const result = await run(agent, input, { maxTurns: MAX_TURNS, signal: opts.signal })
+    if (!opts.onText) {
+      const result = await run(agent, input, { maxTurns: MAX_TURNS, signal: opts.signal })
+      return String(result.finalOutput ?? '')
+    }
+    const result = await run(agent, input, { stream: true, maxTurns: MAX_TURNS, signal: opts.signal })
+    for await (const ev of result) {
+      if (ev.type !== 'raw_model_stream_event') continue
+      if (ev.data.type === 'response_started') opts.onText('', true)
+      else if (ev.data.type === 'output_text_delta') opts.onText(ev.data.delta, false)
+    }
+    await result.completed
+    // A stopped or failed stream ends quietly; throw like the non-streamed run so no empty reply is stored
+    opts.signal?.throwIfAborted()
+    if (result.error) throw result.error
     return String(result.finalOutput ?? '')
   } catch (err) {
     if (err instanceof MaxTurnsExceededError) return 'Đã dừng sau quá nhiều bước. Hãy chia nhỏ yêu cầu.'
@@ -126,7 +141,15 @@ export async function chat(
   const id = conversationId ?? db.createConversation(text.replace(/\s+/g, ' ').slice(0, 60)).id
   db.addChatMessage(id, 'user', text)
   const history = db.getChat(id, 20).map(({ role, content }) => ({ role, content }))
-  const reply = await runAssistant(history, ctx, opts)
-  db.addChatMessage(id, 'assistant', reply)
+  // Kept with the reply so the turn's activity still shows when the conversation is reopened
+  const steps: AgentStep[] = []
+  const reply = await runAssistant(history, ctx, {
+    ...opts,
+    onStep: (step) => {
+      steps.push(step)
+      opts.onStep?.(step)
+    }
+  })
+  db.addChatMessage(id, 'assistant', reply, Date.now(), steps)
   return { conversationId: id, reply }
 }

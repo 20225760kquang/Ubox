@@ -228,6 +228,7 @@ export class Db {
     addColumn('job_runs', 'feedback_note', "TEXT NOT NULL DEFAULT ''")
     addColumn('job_runs', 'feedback_at', 'INTEGER')
     addColumn('job_runs', 'reviewed', 'INTEGER NOT NULL DEFAULT 0')
+    addColumn('chat_messages', 'steps', 'TEXT')
     // Reports and chats become searchable memory (Hermes' session_search); existing rows are indexed once
     const hasFts = Boolean(this.db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'chat_fts'").get())
     this.db.exec(MEMORY_FTS)
@@ -628,16 +629,16 @@ export class Db {
   /** Last `limit` messages of a conversation, oldest first. */
   getChat(conversationId: string, limit = MAX_ROWS): ChatMessage[] {
     const rows = this.db
-      .prepare('SELECT role, content, ts FROM chat_messages WHERE conversation_id = ? ORDER BY id DESC LIMIT ?')
-      .all(conversationId, clampLimit(limit, MAX_ROWS)) as ChatMessage[]
-    return rows.reverse()
+      .prepare('SELECT role, content, ts, steps FROM chat_messages WHERE conversation_id = ? ORDER BY id DESC LIMIT ?')
+      .all(conversationId, clampLimit(limit, MAX_ROWS)) as (Omit<ChatMessage, 'steps'> & { steps: string | null })[]
+    return rows.reverse().map((r) => (r.steps ? { ...r, steps: JSON.parse(r.steps) as ChatStep[] } : { role: r.role, content: r.content, ts: r.ts }))
   }
 
-  addChatMessage(conversationId: string, role: ChatMessage['role'], content: string, ts = Date.now()): void {
+  addChatMessage(conversationId: string, role: ChatMessage['role'], content: string, ts = Date.now(), steps?: ChatStep[]): void {
     this.db.transaction(() => {
       this.db
-        .prepare('INSERT INTO chat_messages (conversation_id, role, content, ts) VALUES (?, ?, ?, ?)')
-        .run(conversationId, role, content, ts)
+        .prepare('INSERT INTO chat_messages (conversation_id, role, content, ts, steps) VALUES (?, ?, ?, ?, ?)')
+        .run(conversationId, role, content, ts, steps?.length ? JSON.stringify(steps) : null)
       this.db.prepare('UPDATE conversations SET updated_at = ? WHERE id = ?').run(ts, conversationId)
     })()
   }
@@ -797,8 +798,16 @@ export interface Conversation {
   updatedAt: number
 }
 
+/** One tool call the assistant made during a turn (same shape as `AgentStep`) */
+export interface ChatStep {
+  tool: string
+  args: Record<string, unknown>
+}
+
 export interface ChatMessage {
   role: 'user' | 'assistant'
   content: string
   ts: number
+  /** Tool calls behind an assistant reply; absent when there were none */
+  steps?: ChatStep[]
 }

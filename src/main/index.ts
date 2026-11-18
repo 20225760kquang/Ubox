@@ -273,7 +273,8 @@ app.whenReady().then(async () => {
       return await chat(conversationId ? String(conversationId) : null, String(text), ctx, {
         signal: running.signal,
         profile: profileText(),
-        onStep: (step) => send('agent:step', step)
+        onStep: (step) => send('agent:step', step),
+        onText: (text, fresh) => send('chat:delta', { text, fresh })
       })
     } finally {
       running = null

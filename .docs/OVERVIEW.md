@@ -1,6 +1,6 @@
 # OVERVIEW — Ubox
 
-Đồ án tốt nghiệp · 20225760 - Nguyễn Khắc Quang · Cập nhật: 2026-11-17
+Đồ án tốt nghiệp · 20225760 - Nguyễn Khắc Quang · Cập nhật: 2026-11-18
 
 *Ubox là tên tạm thời từ 2026-10-30 (trước đó: Unify Inbox).*
 
@@ -53,6 +53,7 @@ Telegram kết nối qua giao thức MTProto. Các nền tảng còn lại và d
 | | Khoá app bằng mật khẩu | |
 | Hộp thư | Hộp thư hợp nhất, tìm kiếm, phân loại ưu tiên theo sở thích người dùng, nhắc tin chưa trả lời | |
 | Trợ lý AI | Chat tra cứu, soạn nháp, gửi Telegram sau khi người dùng duyệt | |
+| | Trả lời hiện dần, hiển thị Markdown (bảng, danh sách, code), các bước của agent gọn trong một dòng thu gọn | |
 | | Thao tác trình duyệt trên web app đã đăng nhập, giới hạn trong tên miền của dịch vụ | Bản demo, chưa có bước duyệt |
 | | Chọn nhà cung cấp AI (OpenRouter, Together AI) | |
 | Agent chạy nền | Theo dõi trang (group, trang thông báo) theo lịch, chỉ báo bài mới đúng chủ đề | Đọc bằng cửa sổ ẩn, chưa thử trên group Facebook thật |
@@ -113,7 +114,7 @@ Công nghệ chính: Electron, React, Tailwind, SQLite (FTS5), OpenAI Agents SDK
 |---|---|---|
 | MVP (báo cáo đợt 1) | Tổng hợp 12 nền tảng, đa tài khoản, workspace, trợ lý AI, agent trình duyệt bản demo | Hoàn thành |
 | Hoàn thiện gom web app | Làm trước tính năng AI: thêm web app bằng URL, chạy nền, kiểm soát thông báo, ngủ đông, thao tác cơ bản, tải xuống, xử lý lỗi, giao diện, khoá app và tuỳ chọn theo dịch vụ | Đã code, còn kiểm thử nhiều tài khoản thật |
-| Tính năng AI | Agent chạy nền theo dõi group, bài viết, tin mới; tự cải thiện từ phản hồi và thói quen | Đã code, còn kiểm thử trên Facebook thật |
+| Tính năng AI | Agent chạy nền theo dõi group, bài viết, tin mới; tự cải thiện từ phản hồi và thói quen; chatbox trả lời hiện dần và hiển thị Markdown | Đã code, còn kiểm thử trên Facebook thật |
 | An toàn và mở rộng AI | Guardrail và agent trình duyệt bản sản phẩm; thêm nhà cung cấp AI bằng URL và API key | Tiếp theo |
 | Mở rộng | Kết nối API cho Gmail, Outlook, Slack, Teams; các tính năng web app ưu tiên thấp | Dự kiến |
 | Đánh giá | Đo tỷ lệ chặn của guardrail bằng bộ kịch bản tấn công, lấy số liệu cho báo cáo cuối; app làm MCP server (tuỳ chọn) | Dự kiến |

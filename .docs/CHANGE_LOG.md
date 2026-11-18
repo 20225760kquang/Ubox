@@ -1,3 +1,7 @@
+## 2026-11-18 · `feat/chat-ui`
+
+- Chatbox trả lời hiện dần (stream), hiển thị Markdown (bảng, danh sách, code), bố cục kiểu Hermes WebUI với dòng "Hoạt động" thu gọn được lưu cùng tin, ô nhập nhiều dòng và nút Dừng.
+
 ## 2026-11-17 · `feat/behavior-learning`
 
 - Học từ thói quen dùng app (chỉ metadata): sở thích tự áp dụng vào phân loại, lọc, chat; gợi ý theo dõi trang hay xem.

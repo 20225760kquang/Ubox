@@ -1,6 +1,6 @@
 # IMPLEMENTATION PLAN — Ubox Desktop App
 
-Cập nhật ngày : 17/11/2026
+Cập nhật ngày : 18/11/2026
 
 Kế hoạch sau phản hồi của giảng viên hướng dẫn cho bản MVP. Bối cảnh chung xem [OVERVIEW.md](OVERVIEW.md),
 tài liệu giai đoạn MVP nằm trong [archive/](archive/), nhật ký triển khai ghi ở [CHANGE_LOG.md](CHANGE_LOG.md).
@@ -125,6 +125,7 @@ tới `implement/<branch>.md` khi tạo branch; hạn chót chưa chốt.
 | 20 | Web app: ưu tiên thấp | Đồng bộ và nhập cấu hình, công việc (todo) | `feat/config-sync` | 2026-11-08 | Chưa | Chưa | Khôi phục được cấu hình trên máy khác, không chứa khoá bí mật |
 | 21 | AI | Theo dõi bình luận và cảm xúc của một bài trong thời gian ngắn; nút "Theo dõi bài này" | [`feat/post-monitor`](implement/feat-post-monitor.md) | 2026-11-17 | 2026-11-17 | Đã merge, chờ thử bài Facebook thật | Báo đúng cảm xúc và bình luận tăng thêm trong thời gian theo dõi, tự dừng và tổng kết |
 | 22 | AI | Tự cải thiện từ thói quen dùng app (chỉ metadata): sở thích tự áp dụng, gợi ý theo dõi | [`feat/behavior-learning`](implement/feat-behavior-learning.md) | 2026-11-17 | 2026-11-17 | 2026-11-17 | Sở thích học được xem, sửa, xoá được và được dùng khi phân loại, lọc, gợi ý |
+| 23 | AI | Chatbox: trả lời hiện dần, hiển thị Markdown, bố cục kiểu Hermes WebUI | [`feat/chat-ui`](implement/feat-chat-ui.md) | 2026-11-18 | 2026-11-18 | 2026-11-18 | Câu trả lời hiện dần, Markdown hiển thị đúng ở chế độ sáng và tối, Dừng không lưu câu trả lời dở |
 
 Bước 12 là rủi ro lớn nhất của nhóm AI, kết quả có thể làm thay đổi thiết kế các bước sau.
 

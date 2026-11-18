@@ -67,7 +67,8 @@ const api = {
     send: (conversationId: string | null, text: string) =>
       invoke<{ conversationId: string; reply: string }>('chat:send', conversationId, text),
     stop: () => invoke<void>('chat:stop'),
-    onStep: (cb: (step: AgentStep) => void) => on('agent:step', cb)
+    onStep: (cb: (step: AgentStep) => void) => on('agent:step', cb),
+    onDelta: (cb: (d: { text: string; fresh: boolean }) => void) => on('chat:delta', cb)
   },
   services: {
     list: () => invoke<Service[]>('services:list'),

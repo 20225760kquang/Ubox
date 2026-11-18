@@ -3,6 +3,7 @@ import type { ChatMessage, Conversation } from '../../../main/db'
 import type { PendingAction } from '../../../main/ai/pending'
 import type { AgentStep } from '../../../main/ai/assistant'
 import { Button, inputClass, SOURCE_LABEL, timeAgo } from '../ui'
+import { Markdown } from './Markdown'
 
 const SUGGESTIONS = [
   'Tin nào cần tôi trả lời sớm?',
@@ -29,12 +30,61 @@ const STEP_LABEL: Record<string, string> = {
   browser_read_text: '📖 Đọc nội dung trang'
 }
 
+/** Text the model wrote before calling tools, shown inside the activity list instead of the answer */
+const NOTE = 'note'
+
 export const describeStep = (s: AgentStep): string => {
   const a = s.args
+  if (s.tool === NOTE) return `💭 ${String(a.text).replace(/\s+/g, ' ').slice(0, 120)}`
   const detail = [a.ref && `[${a.ref}]`, a.text && `"${String(a.text).slice(0, 40)}"`, a.key, a.direction, a.url, a.query]
     .filter(Boolean)
     .join(' ')
   return `${STEP_LABEL[s.tool] ?? s.tool}${detail ? ' ' + detail : ''}`
+}
+
+/**
+ * The turn's tool calls as one quiet, collapsed row (Hermes WebUI's "Activity" disclosure): the answer stays the
+ * main thing to read, and the steps are one click away.
+ */
+function Activity({ steps, live }: { steps: AgentStep[]; live: boolean }): React.ReactNode {
+  const tools = steps.filter((s) => s.tool !== NOTE).length
+  if (!steps.length && !live) return null
+  if (!steps.length) return <div className="mb-2 animate-pulse text-xs text-slate-400">Đang suy nghĩ…</div>
+  const last = steps[steps.length - 1]
+  return (
+    <details className="group/act mb-2 text-xs text-slate-500">
+      <summary className="flex cursor-pointer list-none items-center gap-1.5 select-none hover:text-slate-700">
+        <span className="transition-transform group-open/act:rotate-90">▸</span>
+        <span className="truncate">
+          Hoạt động: {tools} bước{live ? ` · ${describeStep(last)}` : ''}
+        </span>
+      </summary>
+      <ul className="mt-1.5 space-y-0.5 border-l-2 border-slate-200 pl-3">
+        {steps.map((s, i) => (
+          <li key={i} className="truncate">
+            {describeStep(s)}
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}
+
+function CopyButton({ text }: { text: string }): React.ReactNode {
+  const [copied, setCopied] = useState(false)
+  return (
+    <button
+      className="mt-1 text-xs text-slate-400 opacity-0 group-hover:opacity-100 hover:text-slate-700 focus:opacity-100"
+      onClick={() =>
+        void navigator.clipboard.writeText(text).then(() => {
+          setCopied(true)
+          setTimeout(() => setCopied(false), 1500)
+        })
+      }
+    >
+      {copied ? 'Đã sao chép' : 'Sao chép'}
+    </button>
+  )
 }
 
 export default function Assistant({ onOpenSettings }: { onOpenSettings: () => void }): React.ReactNode {
@@ -46,7 +96,12 @@ export default function Assistant({ onOpenSettings }: { onOpenSettings: () => vo
   const [actions, setActions] = useState<PendingAction[]>([])
   const [error, setError] = useState<string | null>(null)
   const [steps, setSteps] = useState<AgentStep[]>([])
-  const bottom = useRef<HTMLDivElement>(null)
+  const [draft, setDraft] = useState('')
+  const draftRef = useRef('')
+  const scroller = useRef<HTMLDivElement>(null)
+  const textarea = useRef<HTMLTextAreaElement>(null)
+  /** Follow new text only while the user is at the bottom; reading further up while it streams stays put */
+  const stick = useRef(true)
 
   const reloadList = useCallback(() => void window.api.chat.list().then(setConversations), [])
 
@@ -55,29 +110,55 @@ export default function Assistant({ onOpenSettings }: { onOpenSettings: () => vo
     void window.api.actions.list().then(setActions)
     const offs = [
       window.api.actions.onChanged(setActions),
-      window.api.chat.onStep((s) => setSteps((prev) => [...prev, s]))
+      window.api.chat.onStep((s) => setSteps((prev) => [...prev, s])),
+      window.api.chat.onDelta(({ text, fresh }) => {
+        if (fresh) {
+          // A new model call: what it wrote before calling tools was a preamble, not the answer
+          const note = draftRef.current.trim()
+          if (note) setSteps((prev) => [...prev, { tool: NOTE, args: { text: note } }])
+          draftRef.current = ''
+        } else draftRef.current += text
+        setDraft(draftRef.current)
+      })
     ]
     return () => offs.forEach((off) => off())
   }, [reloadList])
 
   useEffect(() => {
-    // braces matter: Chromium's scrollIntoView now returns a Promise, which React would call as a cleanup
-    bottom.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages, busy, steps])
+    const el = scroller.current
+    if (el && stick.current) el.scrollTop = el.scrollHeight
+  }, [messages, busy, steps, draft])
+
+  const resetDraft = (): void => {
+    draftRef.current = ''
+    setDraft('')
+    setSteps([])
+  }
 
   const open = async (id: string | null): Promise<void> => {
     setCurrent(id)
     setError(null)
+    stick.current = true
     setMessages(id ? await window.api.chat.get(id) : [])
+  }
+
+  const resize = (): void => {
+    const el = textarea.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 200)}px`
+    el.style.overflowY = el.scrollHeight > 200 ? 'auto' : 'hidden'
   }
 
   const ask = async (text: string): Promise<void> => {
     if (!text.trim() || busy) return
     setMessages((m) => [...m, { role: 'user', content: text.trim(), ts: Date.now() }])
     setInput('')
+    requestAnimationFrame(resize)
     setBusy(true)
-    setSteps([])
+    resetDraft()
     setError(null)
+    stick.current = true
     try {
       const { conversationId } = await window.api.chat.send(current, text.trim())
       setCurrent(conversationId)
@@ -85,6 +166,7 @@ export default function Assistant({ onOpenSettings }: { onOpenSettings: () => vo
     } catch (e) {
       setError(/abort/i.test(String(e)) ? 'Đã dừng theo yêu cầu.' : String(e))
     } finally {
+      resetDraft()
       setBusy(false)
       reloadList()
     }
@@ -138,8 +220,16 @@ export default function Assistant({ onOpenSettings }: { onOpenSettings: () => vo
       </nav>
 
       <section className="flex min-w-0 flex-1 flex-col">
-        <div className="flex-1 space-y-4 overflow-y-auto p-6">
-          {messages.length === 0 && (
+        <div
+          ref={scroller}
+          className="flex-1 overflow-y-auto"
+          onScroll={(e) => {
+            const el = e.currentTarget
+            stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+          }}
+        >
+          <div className="mx-auto max-w-3xl space-y-6 px-6 py-6">
+          {messages.length === 0 && !busy && (
             <div className="mx-auto mt-16 max-w-md text-center">
               <h2 className="text-lg font-semibold">Trợ lý Ubox</h2>
               <p className="mt-1 text-sm text-slate-500">
@@ -155,33 +245,26 @@ export default function Assistant({ onOpenSettings }: { onOpenSettings: () => vo
               </div>
             </div>
           )}
-          {messages.map((t, i) => (
-            <div key={i} className={`flex ${t.role === 'user' ? 'justify-end' : ''}`}>
-              <div
-                className={`max-w-[80%] rounded-lg px-4 py-2 text-sm whitespace-pre-wrap ${
-                  t.role === 'user' ? 'bg-indigo-600 text-white' : 'bg-white ring-1 ring-slate-200'
-                }`}
-              >
+          {messages.map((t, i) =>
+            t.role === 'user' ? (
+              <div key={i} className="ml-auto w-fit max-w-[85%] rounded-2xl bg-indigo-600 px-4 py-2 text-sm whitespace-pre-wrap text-white">
                 {t.content}
               </div>
-            </div>
-          ))}
-          {busy && (
-            <div className="space-y-1 rounded-lg bg-white p-3 text-sm ring-1 ring-slate-200">
-              {steps.map((s, i) => (
-                <div key={i} className="truncate text-slate-600">
-                  {describeStep(s)}
-                </div>
-              ))}
-              <div className="flex items-center gap-3 text-slate-400">
-                <span className="flex-1">{steps.length ? 'Đang thực hiện…' : 'Đang suy nghĩ…'}</span>
-                <Button variant="danger" onClick={() => void window.api.chat.stop()}>
-                  Dừng
-                </Button>
+            ) : (
+              <div key={i} className="group">
+                <Activity steps={t.steps ?? []} live={false} />
+                <Markdown text={t.content} done />
+                <CopyButton text={t.content} />
               </div>
+            )
+          )}
+          {busy && (
+            <div>
+              {(steps.length > 0 || !draft) && <Activity steps={steps} live />}
+              {draft && <Markdown text={draft} done={false} className="md-live" />}
             </div>
           )}
-          <div ref={bottom} />
+          </div>
         </div>
         {error && (
           <div className="px-6 pb-2 text-sm text-red-600">
@@ -194,21 +277,41 @@ export default function Assistant({ onOpenSettings }: { onOpenSettings: () => vo
           </div>
         )}
         <form
-          className="flex gap-2 border-t border-slate-200 bg-white p-4"
+          className="border-t border-slate-200 bg-white p-4"
           onSubmit={(e) => {
             e.preventDefault()
             void ask(input)
           }}
         >
-          <input
-            className={inputClass}
-            placeholder="Hỏi trợ lý…"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-          />
-          <Button type="submit" disabled={busy || !input.trim()}>
-            Gửi
-          </Button>
+          <div className="mx-auto flex max-w-3xl items-end gap-2">
+            <textarea
+              ref={textarea}
+              rows={1}
+              className={`${inputClass} resize-none overflow-y-hidden py-2 leading-5`}
+              placeholder="Hỏi trợ lý… (Enter để gửi, Shift+Enter xuống dòng)"
+              value={input}
+              onChange={(e) => {
+                setInput(e.target.value)
+                resize()
+              }}
+              onKeyDown={(e) => {
+                // isComposing: Enter that confirms a word in a Vietnamese input method must not send the message
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault()
+                  void ask(input)
+                }
+              }}
+            />
+            {busy ? (
+              <Button type="button" variant="danger" className="py-2" onClick={() => void window.api.chat.stop()}>
+                Dừng
+              </Button>
+            ) : (
+              <Button type="submit" className="py-2" disabled={!input.trim()}>
+                Gửi
+              </Button>
+            )}
+          </div>
         </form>
       </section>
 
