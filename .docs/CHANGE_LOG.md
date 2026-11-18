@@ -1,3 +1,7 @@
+## 2026-11-18 · `fix/chat-markdown`
+
+- Sửa bảng trong câu trả lời bị vỡ khi ô có chữ chứa dấu gạch dưới (vd. `no_change`).
+
 ## 2026-11-18 · `feat/chat-ui`
 
 - Chatbox trả lời hiện dần (stream), hiển thị Markdown (bảng, danh sách, code), bố cục kiểu Hermes WebUI với dòng "Hoạt động" thu gọn được lưu cùng tin, ô nhập nhiều dòng và nút Dừng.

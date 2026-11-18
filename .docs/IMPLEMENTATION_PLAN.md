@@ -126,6 +126,7 @@ tới `implement/<branch>.md` khi tạo branch; hạn chót chưa chốt.
 | 21 | AI | Theo dõi bình luận và cảm xúc của một bài trong thời gian ngắn; nút "Theo dõi bài này" | [`feat/post-monitor`](implement/feat-post-monitor.md) | 2026-11-17 | 2026-11-17 | Đã merge, chờ thử bài Facebook thật | Báo đúng cảm xúc và bình luận tăng thêm trong thời gian theo dõi, tự dừng và tổng kết |
 | 22 | AI | Tự cải thiện từ thói quen dùng app (chỉ metadata): sở thích tự áp dụng, gợi ý theo dõi | [`feat/behavior-learning`](implement/feat-behavior-learning.md) | 2026-11-17 | 2026-11-17 | 2026-11-17 | Sở thích học được xem, sửa, xoá được và được dùng khi phân loại, lọc, gợi ý |
 | 23 | AI | Chatbox: trả lời hiện dần, hiển thị Markdown, bố cục kiểu Hermes WebUI | [`feat/chat-ui`](implement/feat-chat-ui.md) | 2026-11-18 | 2026-11-18 | 2026-11-18 | Câu trả lời hiện dần, Markdown hiển thị đúng ở chế độ sáng và tối, Dừng không lưu câu trả lời dở |
+| 24 | AI | Sửa bảng Markdown bị vỡ khi ô có dấu gạch dưới | [`fix/chat-markdown`](implement/fix-chat-markdown.md) | 2026-11-18 | 2026-11-18 | 2026-11-18 | Bảng có chữ dạng `snake_case` hiển thị liền một bảng khi đang stream và sau khi xong |
 
 Bước 12 là rủi ro lớn nhất của nhóm AI, kết quả có thể làm thay đổi thiết kế các bước sau.
 
