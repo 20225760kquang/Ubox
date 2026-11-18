@@ -233,6 +233,7 @@ export class Db {
     addColumn('chat_messages', 'images', 'TEXT')
     addColumn('conversations', 'title_manual', 'INTEGER NOT NULL DEFAULT 0')
     addColumn('chat_messages', 'stopped', 'INTEGER NOT NULL DEFAULT 0')
+    addColumn('conversations', 'channel', 'TEXT')
     // Reports and chats become searchable memory (Hermes' session_search); existing rows are indexed once
     const hasFts = Boolean(this.db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'chat_fts'").get())
     this.db.exec(MEMORY_FTS)
@@ -617,7 +618,7 @@ export class Db {
   /** Newest first. The sidebar asks for a few; the "all conversations" page for many. */
   listConversations(limit = MAX_ROWS): Conversation[] {
     return this.db
-      .prepare('SELECT id, title, updated_at AS updatedAt FROM conversations ORDER BY updated_at DESC LIMIT ?')
+      .prepare('SELECT id, title, updated_at AS updatedAt, channel FROM conversations ORDER BY updated_at DESC LIMIT ?')
       .all(Number.isFinite(limit) ? Math.min(Math.max(1, Math.floor(limit)), MAX_CONVERSATIONS) : MAX_ROWS) as Conversation[]
   }
 
@@ -632,10 +633,14 @@ export class Db {
     return this.db.prepare(sql).run(title, id).changes > 0
   }
 
-  createConversation(title: string): Conversation {
-    const c: Conversation = { id: randomUUID(), title, updatedAt: Date.now() }
-    this.db.prepare('INSERT INTO conversations (id, title, updated_at) VALUES (@id, @title, @updatedAt)').run(c)
+  createConversation(title: string, channel?: string): Conversation {
+    const c: Conversation = { id: randomUUID(), title, updatedAt: Date.now(), channel: channel ?? null }
+    this.db.prepare('INSERT INTO conversations (id, title, updated_at, channel) VALUES (@id, @title, @updatedAt, @channel)').run(c)
     return c
+  }
+
+  conversationExists(id: string): boolean {
+    return Boolean(this.db.prepare('SELECT 1 FROM conversations WHERE id = ?').get(id))
   }
 
   deleteConversation(id: string): void {
@@ -824,6 +829,8 @@ export interface Conversation {
   id: string
   title: string
   updatedAt: number
+  /** Where it is held besides the app, e.g. 'telegram'; null = the app only */
+  channel: string | null
 }
 
 /** One tool call the assistant made during a turn (same shape as `AgentStep`) */

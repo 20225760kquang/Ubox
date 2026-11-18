@@ -10,9 +10,11 @@ import { SOURCES, type Source } from './connectors/types'
 import { checkOptions, isHttpsUrl, PROVIDERS, RECIPES, type ServicePatch } from './recipes'
 import { createLlm, listModels } from './ai/client'
 import { generateTitle } from './ai/title'
+import { parseAllowedUsers, TelegramBot, type BotStatus } from './channels/telegram-bot'
+import { makeFetch } from './net'
 import { classifyPending } from './ai/classify'
 import { draftReply } from './ai/draft'
-import { chat, validateImages, runAssistant } from './ai/assistant'
+import { chat, validateImages, runAssistant, type AgentStep } from './ai/assistant'
 import { PendingStore } from './ai/pending'
 import { startReminders } from './reminders'
 import { BrowserControl } from './browser'
@@ -128,6 +130,11 @@ app.whenReady().then(async () => {
   nativeTheme.themeSource = settings.get().theme
   const registry = new Registry(db)
   const pending = new PendingStore()
+  // The Telegram bot channel; declared early because job reports and pending sends reach it
+  let telegramBot: TelegramBot | null = null
+  let telegramStatus: BotStatus = { state: 'off' }
+  /** Pending sends already shown in Telegram */
+  const offered = new Set<string>()
   const telegram = new TelegramConnector(registry, settings)
   registry.register(telegram)
   const downloads = new Downloads(
@@ -194,6 +201,8 @@ app.whenReady().then(async () => {
     read: (serviceId, url) => readPage(webviews, serviceId, url),
     readPost: (serviceId, url) => readPost(webviews, serviceId, url),
     notify: (job, text, isError) => {
+      // A channel the user turned on for when they are away, so the app-wide desktop mute does not apply
+      void telegramBot?.notify(`${isError ? '⚠️' : '🤖'} ${job.name}`, text).catch(() => {})
       const s = settings.get()
       if (s.notificationsMuted || !Notification.isSupported()) return
       const n = new Notification({ title: `${isError ? '⚠️' : '🤖'} ${job.name}`, body: text.slice(0, 240), silent: s.soundMuted })
@@ -213,7 +222,15 @@ app.whenReady().then(async () => {
     scheduler.onItems(items)
   })
   registry.on('status', (source, status) => send('connector:status', source, status))
-  pending.on('changed', (list) => send('actions:changed', list))
+  pending.on('changed', (list) => {
+    send('actions:changed', list)
+    if (!telegramBot) return
+    const ids = new Set(list.map((a) => a.id))
+    for (const a of list) if (!offered.has(a.id)) void telegramBot.offer(a).catch(() => {})
+    for (const id of offered) if (!ids.has(id)) void telegramBot.settled(id, 'Đã xử lý trong app')
+    offered.clear()
+    for (const id of ids) offered.add(id)
+  })
 
   ipcMain.handle('items:list', (_e, f: ListFilter) => db.listItems(f))
   ipcMain.handle('items:search', (_e, q: string) => db.search(String(q)))
@@ -231,12 +248,16 @@ app.whenReady().then(async () => {
     settings: settings.get(),
     secrets: {
       llmApiKeys: Object.fromEntries(PROVIDERS.map((p) => [p.id, Boolean(settings.llmKey(p.id))])),
-      telegramApiHash: settings.hasSecret('telegramApiHash')
+      telegramApiHash: settings.hasSecret('telegramApiHash'),
+      telegramBotToken: settings.hasSecret('telegramBotToken')
     }
   }))
   ipcMain.handle(
     'settings:update',
-    async (_e, patch: Partial<AppSettings>, secrets: { llmApiKey?: string; telegramApiHash?: string } = {}) => {
+    async (_e, patch: Partial<AppSettings>, secrets: { llmApiKey?: string; telegramApiHash?: string; telegramBotToken?: string } = {}) => {
+      if (patch.telegramBotUsers !== undefined && String(patch.telegramBotUsers).length > 200) throw new Error('Danh sách user ID quá dài')
+      if (secrets.telegramBotToken && !/^\d{5,15}:[\w-]{30,}$/.test(secrets.telegramBotToken.trim()))
+        throw new Error('Bot token không đúng dạng 123456789:ABC… (lấy từ @BotFather)')
       if (patch.userProfile !== undefined && String(patch.userProfile).length > MAX_PROFILE_CHARS)
         throw new Error(`Hồ sơ tối đa ${MAX_PROFILE_CHARS} ký tự`)
       if (patch.interestProfile !== undefined && String(patch.interestProfile).length > MAX_INTEREST_CHARS)
@@ -248,6 +269,8 @@ app.whenReady().then(async () => {
       // The key belongs to the provider being saved alongside it
       if (secrets.llmApiKey !== undefined) await settings.setSecret(`llmApiKey:${next.llmProvider}`, secrets.llmApiKey)
       if (secrets.telegramApiHash !== undefined) await settings.setSecret('telegramApiHash', secrets.telegramApiHash)
+      if (secrets.telegramBotToken !== undefined) await settings.setSecret('telegramBotToken', secrets.telegramBotToken.trim())
+      if (secrets.telegramBotToken !== undefined || ['telegramBotEnabled', 'telegramBotUsers', 'httpProxy'].some((k) => k in patch)) startTelegramBot()
       send('settings:changed', next)
       return next
     }
@@ -272,36 +295,39 @@ app.whenReady().then(async () => {
   ipcMain.handle('chat:delete', (_e, id: string) => db.deleteConversation(String(id)))
   // One agent run at a time; the chat UI disables sending while busy
   let running: AbortController | null = null
-  ipcMain.handle('chat:send', async (_e, conversationId: string | null, text: string, images?: unknown) => {
-    const pictures = validateImages(images)
-    if (!String(text).trim() && !pictures.length) throw new Error('Tin nhắn trống')
+  /** One chat turn, from the app or the Telegram bot: a new conversation is named in parallel with the answer. */
+  const runConversation = (
+    conversationId: string | null,
+    text: string,
+    pictures: string[],
+    h: { signal: AbortSignal; onStep: (s: AgentStep) => void; onText: (t: string, fresh: boolean) => void },
+    channel?: string
+  ): Promise<{ conversationId: string; reply: string }> => {
     const ctx = { db, registry, pending, browser, llm: createLlm(settings), jobs: scheduler }
-    let id = conversationId ? String(conversationId) : null
+    let id = conversationId
     if (!id) {
       // Created up front with a temporary title, so a generated one can replace it while the answer streams
-      const conversationId = db.createConversation(String(text).replace(/\s+/g, ' ').trim().slice(0, 60) || 'Ảnh').id
+      const conversationId = db.createConversation(text.replace(/\s+/g, ' ').trim().slice(0, 60) || 'Ảnh', channel).id
       id = conversationId
-      send('chat:started', { conversationId })
-      void generateTitle(ctx.llm, ctx.llm.model, String(text), pictures.length).then((title) => {
+      send('chat:started', { conversationId, channel })
+      void generateTitle(ctx.llm, ctx.llm.model, text, pictures.length).then((title) => {
         if (title && db.renameConversation(conversationId, title, false)) send('chat:titled', { conversationId, title })
       })
     }
+    return chat(id, text, ctx, { ...h, profile: profileText(), effort: settings.get().llmEffort || undefined }, pictures)
+  }
+
+  ipcMain.handle('chat:send', async (_e, conversationId: string | null, text: string, images?: unknown) => {
+    const pictures = validateImages(images)
+    if (!String(text).trim() && !pictures.length) throw new Error('Tin nhắn trống')
     running = new AbortController()
     browser.touched = false
     try {
-      return await chat(
-        id,
-        String(text),
-        ctx,
-        {
-          signal: running.signal,
-          profile: profileText(),
-          effort: settings.get().llmEffort || undefined,
-          onStep: (step) => send('agent:step', step),
-          onText: (text, fresh) => send('chat:delta', { text, fresh })
-        },
-        pictures
-      )
+      return await runConversation(conversationId ? String(conversationId) : null, String(text), pictures, {
+        signal: running.signal,
+        onStep: (step) => send('agent:step', step),
+        onText: (text, fresh) => send('chat:delta', { text, fresh })
+      })
     } finally {
       running = null
       // The agent switched to a service to work in it; bring the user back to read the answer
@@ -313,13 +339,63 @@ app.whenReady().then(async () => {
 
   // Writes: only ever triggered by an explicit click in the UI
   ipcMain.handle('actions:list', () => pending.list())
-  ipcMain.handle('actions:reject', (_e, id: string) => void pending.take(id))
-  ipcMain.handle('actions:approve', async (_e, id: string) => {
+  /** Approve or cancel a proposed send, from the app or a Telegram button. */
+  const decideAction = async (id: string, approve: boolean): Promise<string> => {
     const a = pending.take(id)
     if (!a) throw new Error('Yêu cầu không còn tồn tại')
+    if (!approve) return 'Đã huỷ'
     await registry.send(a.source, a.threadId, a.text)
     db.markThreadRead(a.source, a.threadId)
-  })
+    return `Đã gửi tới ${a.threadTitle}`
+  }
+  const telegramChatKey = (chatId: number): string => `telegramBot:conversation:${chatId}`
+  const startTelegramBot = (): void => {
+    telegramBot?.stop()
+    telegramBot = null
+    const s = settings.get()
+    const token = settings.getSecret('telegramBotToken')
+    const allowed = parseAllowedUsers(s.telegramBotUsers)
+    let self: TelegramBot | null = null
+    const setStatus = (st: BotStatus): void => {
+      if (self && telegramBot !== self) return // a bot replaced after a settings change keeps quiet
+      // With nobody allowed the bot still runs, so /start can tell the owner their user id
+      const warning = st.state === 'connected' && !allowed.size ? 'chưa có user ID được phép: nhắn /start cho bot để biết ID' : undefined
+      telegramStatus = { ...telegramStatus, ...st, error: st.state === 'error' ? st.error : warning }
+      send('telegramBot:status', telegramStatus)
+    }
+    if (!s.telegramBotEnabled || !token) return setStatus({ state: 'off', username: undefined })
+    telegramBot = self = new TelegramBot({
+      token,
+      allowed,
+      fetch: makeFetch(s.httpProxy),
+      chat: async (conversationId, text, images, h) => {
+        const r = await runConversation(conversationId, text, validateImages(images), h, 'telegram')
+        send('chat:updated', { conversationId: r.conversationId })
+        return r
+      },
+      conversationOf: (chatId) => {
+        const id = db.getSetting(telegramChatKey(chatId))
+        return id && db.conversationExists(id) ? id : null
+      },
+      bindConversation: (chatId, id) => db.setSetting(telegramChatKey(chatId), id ?? ''),
+      decide: decideAction,
+      onStatus: setStatus
+    })
+    // Sends already waiting when the bot starts are offered too
+    offered.clear()
+    void telegramBot.start().then(() => {
+      for (const a of pending.list()) {
+        if (offered.has(a.id) || telegramBot !== self) continue
+        offered.add(a.id)
+        void telegramBot?.offer(a).catch(() => {})
+      }
+    })
+  }
+  ipcMain.handle('telegramBot:status', () => telegramStatus)
+  startTelegramBot()
+
+  ipcMain.handle('actions:reject', (_e, id: string) => void decideAction(String(id), false).catch(() => {}))
+  ipcMain.handle('actions:approve', async (_e, id: string) => void (await decideAction(String(id), true)))
   ipcMain.handle('send:direct', async (_e, source: Source, threadId: string, text: string) => {
     await registry.send(source, threadId, String(text))
     db.markThreadRead(source, threadId)
@@ -470,6 +546,7 @@ app.whenReady().then(async () => {
 
   app.on('before-quit', () => {
     void registry.stopAll()
+    telegramBot?.stop()
   })
   app.on('will-quit', () => db.close())
 })

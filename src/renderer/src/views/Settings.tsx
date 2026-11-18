@@ -3,6 +3,7 @@ import type { AppSettings } from '../../../main/settings'
 import { MAX_INTEREST_CHARS, MAX_PROFILE_CHARS, PROVIDERS } from '../../../main/recipes'
 import { RecoveryCode } from './LockScreen'
 import { ModelSelect } from './ModelSelect'
+import type { BotStatus } from '../../../main/channels/telegram-bot'
 import { Button, inputClass } from '../ui'
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }): React.ReactNode {
@@ -67,16 +68,24 @@ function AppLockSection(): React.ReactNode {
 
 export default function Settings(): React.ReactNode {
   const [s, setS] = useState<AppSettings | null>(null)
-  const [hasSecret, setHasSecret] = useState<{ llmApiKeys: Record<string, boolean>; telegramApiHash: boolean }>({
+  const [hasSecret, setHasSecret] = useState<{ llmApiKeys: Record<string, boolean>; telegramApiHash: boolean; telegramBotToken: boolean }>({
     llmApiKeys: {},
-    telegramApiHash: false
+    telegramApiHash: false,
+    telegramBotToken: false
   })
+  const [botToken, setBotToken] = useState('')
+  const [bot, setBot] = useState<BotStatus>({ state: 'off' })
+  const [error, setError] = useState('')
   const [llmApiKey, setLlmApiKey] = useState('')
   const [apiHash, setApiHash] = useState('')
   const [saved, setSaved] = useState(false)
   const [models, setModels] = useState<string[]>([])
   const [activity, setActivity] = useState<{ count: number; busy: boolean; error: string }>({ count: 0, busy: false, error: '' })
   const loaded = useRef<AppSettings | null>(null)
+  useEffect(() => {
+    void window.api.telegramBot.status().then(setBot)
+    return window.api.telegramBot.onStatus(setBot)
+  }, [])
 
   useEffect(() => {
     void window.api.settings.get().then((r) => {
@@ -102,17 +111,26 @@ export default function Settings(): React.ReactNode {
   const save = async (): Promise<void> => {
     // Only what changed here: the top bar can flip other settings while this page is open
     const patch = Object.fromEntries(Object.entries(s).filter(([k, v]) => v !== loaded.current?.[k as keyof AppSettings]))
+    setError('')
+    try {
+      await window.api.settings.update(patch, {
+        ...(llmApiKey ? { llmApiKey } : {}),
+        ...(apiHash ? { telegramApiHash: apiHash } : {}),
+        ...(botToken ? { telegramBotToken: botToken } : {})
+      })
+    } catch (e) {
+      setError(String(e).replace(/^Error: (Error invoking remote method '[^']+': )?(Error: )?/, ''))
+      return
+    }
     loaded.current = s
-    await window.api.settings.update(patch, {
-      ...(llmApiKey ? { llmApiKey } : {}),
-      ...(apiHash ? { telegramApiHash: apiHash } : {})
-    })
     setHasSecret({
       llmApiKeys: { ...hasSecret.llmApiKeys, [s.llmProvider]: hasSecret.llmApiKeys[s.llmProvider] || !!llmApiKey },
-      telegramApiHash: hasSecret.telegramApiHash || !!apiHash
+      telegramApiHash: hasSecret.telegramApiHash || !!apiHash,
+      telegramBotToken: hasSecret.telegramBotToken || !!botToken
     })
     setLlmApiKey('')
     setApiHash('')
+    setBotToken('')
     setSaved(true)
     setTimeout(() => setSaved(false), 2000)
   }
@@ -261,6 +279,36 @@ export default function Settings(): React.ReactNode {
         </section>
 
         <section className="space-y-4 rounded-lg bg-white p-5 ring-1 ring-slate-200">
+          <div className="flex items-center gap-3">
+            <h2 className="flex-1 font-medium">Kênh Telegram (bot)</h2>
+            <span role="status" className={`text-xs ${bot.state === 'error' ? 'text-red-600' : bot.state === 'connected' && !bot.error ? 'text-green-700' : bot.state === 'connected' ? 'text-amber-800' : 'text-slate-400'}`}>
+              {bot.state === 'connected' ? `Đang chạy · @${bot.username}${bot.error ? ` · ${bot.error}` : ''}` : bot.state === 'connecting' ? 'Đang kết nối…' : bot.state === 'error' ? bot.error : 'Đang tắt'}
+            </span>
+          </div>
+          <p className="text-sm text-slate-500">
+            Chat với trợ lý và nhận báo cáo, đề xuất gửi tin (có nút duyệt) qua Telegram khi không ngồi ở máy. Máy chạy Ubox cần đang bật. Chỉ user ID trong danh sách
+            mới dùng được bot.
+          </p>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={s.telegramBotEnabled} onChange={(e) => set('telegramBotEnabled', e.target.checked)} />
+            Bật kênh Telegram
+          </label>
+          <Field label="Bot token" hint="Nhắn /newbot cho @BotFather trên Telegram để tạo bot và nhận token · lưu mã hoá bằng keyring của hệ điều hành">
+            <input
+              className={inputClass}
+              type="password"
+              autoComplete="off"
+              placeholder={hasSecret.telegramBotToken ? '•••••• (đã lưu, nhập để thay)' : '123456789:ABC…'}
+              value={botToken}
+              onChange={(e) => setBotToken(e.target.value)}
+            />
+          </Field>
+          <Field label="User ID được phép" hint="Số ID Telegram của bạn, nhiều ID cách nhau bằng dấu phẩy · chưa biết ID: bật kênh, lưu, rồi nhắn /start cho bot, bot sẽ trả lời ID của bạn">
+            <input className={inputClass} inputMode="numeric" placeholder="123456789" value={s.telegramBotUsers} onChange={(e) => set('telegramBotUsers', e.target.value)} />
+          </Field>
+        </section>
+
+        <section className="space-y-4 rounded-lg bg-white p-5 ring-1 ring-slate-200">
           <h2 className="font-medium">Nhắc nhở</h2>
           <Field label="Nhắc tin cần trả lời sau (phút)" hint="0 = tắt nhắc nhở">
             <input
@@ -326,6 +374,7 @@ export default function Settings(): React.ReactNode {
         </section>
 
         <div className="flex items-center justify-end gap-3">
+          {error && <span role="alert" className="text-sm text-red-600">{error}</span>}
           {saved && <span className="text-sm text-green-600">Đã lưu</span>}
           <Button onClick={() => void save()}>Lưu cài đặt</Button>
         </div>

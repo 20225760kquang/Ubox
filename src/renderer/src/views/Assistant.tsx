@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChatMessage, Conversation } from '../../../main/db'
 import type { PendingAction } from '../../../main/ai/pending'
 import type { AgentStep } from '../../../main/ai/assistant'
+import { describeStep, NOTE } from '../../../main/ai/steps'
 import { Button, SOURCE_LABEL } from '../ui'
 import { Markdown } from './Markdown'
 import { Composer } from './Composer'
@@ -12,37 +13,6 @@ const SUGGESTIONS = [
   'Tóm tắt các tin chưa đọc hôm nay',
   'Mở Facebook và cho tôi biết trên màn hình đang có gì'
 ]
-
-const STEP_LABEL: Record<string, string> = {
-  list_unread: '📥 Xem tin chưa đọc',
-  search_items: '🔎 Tìm trong hộp thư',
-  get_thread: '💬 Đọc cuộc trò chuyện',
-  draft_reply: '✍️ Soạn nháp',
-  send_message: '📤 Tạo yêu cầu gửi',
-  manage_jobs: '⏰ Quản lý việc tự động',
-  search_memory: '🧠 Tìm trong trí nhớ',
-  browser_list_services: '🗂 Xem danh sách dịch vụ',
-  browser_snapshot: '👀 Xem trang',
-  browser_click: '🖱 Click',
-  browser_type: '⌨️ Gõ',
-  browser_press: '⌨️ Nhấn phím',
-  browser_scroll: '↕️ Cuộn',
-  browser_navigate: '🌐 Mở địa chỉ',
-  browser_back: '↩️ Quay lại',
-  browser_read_text: '📖 Đọc nội dung trang'
-}
-
-/** Text the model wrote before calling tools, shown inside the activity list instead of the answer */
-const NOTE = 'note'
-
-export const describeStep = (s: AgentStep): string => {
-  const a = s.args
-  if (s.tool === NOTE) return `💭 ${String(a.text).replace(/\s+/g, ' ').slice(0, 120)}`
-  const detail = [a.ref && `[${a.ref}]`, a.text && `"${String(a.text).slice(0, 40)}"`, a.key, a.direction, a.url, a.query]
-    .filter(Boolean)
-    .join(' ')
-  return `${STEP_LABEL[s.tool] ?? s.tool}${detail ? ' ' + detail : ''}`
-}
 
 /**
  * The turn's tool calls as one quiet, collapsed row (Hermes WebUI's "Activity" disclosure): the answer stays the
@@ -98,6 +68,8 @@ export default function Assistant({ onOpenSettings }: { onOpenSettings: () => vo
   currentRef.current = current
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [busy, setBusy] = useState(false)
+  const busyRef = useRef(false)
+  busyRef.current = busy
   const [actions, setActions] = useState<PendingAction[]>([])
   const [error, setError] = useState<string | null>(null)
   const [steps, setSteps] = useState<AgentStep[]>([])
@@ -116,10 +88,17 @@ export default function Assistant({ onOpenSettings }: { onOpenSettings: () => vo
     const offs = [
       window.api.actions.onChanged(setActions),
       window.api.chat.onStep((s) => setSteps((prev) => [...prev, s])),
-      window.api.chat.onStarted(({ conversationId }) => {
-        currentRef.current = conversationId
-        setCurrent(conversationId)
+      window.api.chat.onStarted(({ conversationId, channel }) => {
+        // A conversation started from Telegram only shows up in the list; it never takes over this window
+        if (!channel) {
+          currentRef.current = conversationId
+          setCurrent(conversationId)
+        }
         reloadList()
+      }),
+      window.api.chat.onUpdated(({ conversationId }) => {
+        reloadList()
+        if (conversationId === currentRef.current && !busyRef.current) void window.api.chat.get(conversationId).then(setMessages)
       }),
       window.api.chat.onTitled(reloadList),
       window.api.chat.onDelta(({ text, fresh }) => {

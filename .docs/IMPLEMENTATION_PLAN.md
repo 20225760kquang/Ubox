@@ -1,6 +1,6 @@
 # IMPLEMENTATION PLAN — Ubox Desktop App
 
-Cập nhật ngày : 18/11/2026
+Cập nhật ngày : 19/11/2026
 
 Kế hoạch sau phản hồi của giảng viên hướng dẫn cho bản MVP. Bối cảnh chung xem [OVERVIEW.md](OVERVIEW.md),
 tài liệu giai đoạn MVP nằm trong [archive/](archive/), nhật ký triển khai ghi ở [CHANGE_LOG.md](CHANGE_LOG.md).
@@ -130,6 +130,7 @@ tới `implement/<branch>.md` khi tạo branch; hạn chót chưa chốt.
 | 25 | AI | Ô nhập kiểu Claude: dán ảnh, chọn model và mức suy luận | [`feat/chat-composer`](implement/feat-chat-composer.md) | 2026-11-18 | 2026-11-18 | 2026-11-18 | Dán ảnh hỏi được agent; đổi model, mức suy luận tại ô nhập và được lưu |
 | 26 | AI | Quản lý phiên chat: tự đặt tên, đổi tên, 15 phiên gần nhất, "Xem tất cả" | [`feat/chat-sessions`](implement/feat-chat-sessions.md) | 2026-11-18 | 2026-11-18 | 2026-11-18 | Phiên mới tự có tên không làm chậm câu trả lời; đổi tên được; xem và tìm được mọi phiên cũ |
 | 27 | AI | Chỉnh chatbox: thông báo dừng trong hội thoại, chọn model trong Cài đặt có tìm kiếm | [`fix/chat-ux`](implement/fix-chat-ux.md) | 2026-11-18 | 2026-11-18 | 2026-11-18 | Thông báo dừng được lưu trong hội thoại; ô nhập chỉ đổi mức suy luận; chọn được mọi model chat hoặc gõ tay |
+| 28 | AI | Kênh Telegram: chat với agent qua bot, nhận báo cáo và duyệt tin gửi từ điện thoại | [`feat/telegram-bot`](implement/feat-telegram-bot.md) | 2026-11-19 | 2026-11-19 | Đã merge, chờ thử với bot thật | Nhập token và user ID thì chat được qua Telegram, nhận báo cáo, duyệt được tin gửi |
 
 Bước 12 là rủi ro lớn nhất của nhóm AI, kết quả có thể làm thay đổi thiết kế các bước sau.
 

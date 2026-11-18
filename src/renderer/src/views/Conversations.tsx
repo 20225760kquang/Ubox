@@ -70,6 +70,11 @@ export function ConversationRow({
           className={`flex min-w-0 flex-1 items-baseline gap-3 px-2 text-left text-sm ${wide ? 'py-3' : 'py-1.5'} ${active ? 'text-indigo-700' : 'text-slate-700'}`}
         >
           <span className="min-w-0 flex-1 truncate">{c.title}</span>
+          {c.channel === 'telegram' && (
+            <span title="Trò chuyện qua bot Telegram" className="shrink-0 text-xs text-slate-400">
+              Telegram
+            </span>
+          )}
           {wide && <span className="shrink-0 text-xs text-slate-400 group-hover:invisible">{timeAgo(c.updatedAt)}</span>}
         </button>
       )}

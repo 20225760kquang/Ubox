@@ -1,3 +1,7 @@
+## 2026-11-19 · `feat/telegram-bot`
+
+- Kênh Telegram: chat với trợ lý qua bot (token + danh sách user ID), trả lời hiện dần, lệnh /new /stop, gửi ảnh; nhận báo cáo việc tự động và duyệt tin gửi bằng nút ngay trong Telegram; phiên chung lịch sử với app.
+
 ## 2026-11-18 · `fix/chat-ux`
 
 - Thông báo "Bạn đã dừng câu trả lời" nằm trong hội thoại và được lưu cùng phần chữ dở; ô nhập hiện tên model đang chat nhưng chỉ đổi được mức suy luận; Cài đặt có ô tìm và chọn mọi model chat của nhà cung cấp (vẫn gõ tay được); bỏ ô model đặt tiêu đề.

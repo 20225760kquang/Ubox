@@ -7,6 +7,7 @@ import type { PendingAction } from '../main/ai/pending'
 import type { AgentStep } from '../main/ai/assistant'
 import type { Service, ServicePatch, Workspace } from '../main/recipes'
 import type { Download } from '../main/downloads'
+import type { BotStatus } from '../main/channels/telegram-bot'
 
 type Unsubscribe = () => void
 
@@ -31,10 +32,10 @@ const api = {
   },
   settings: {
     get: () =>
-      invoke<{ settings: AppSettings; secrets: { llmApiKeys: Record<string, boolean>; telegramApiHash: boolean } }>(
+      invoke<{ settings: AppSettings; secrets: { llmApiKeys: Record<string, boolean>; telegramApiHash: boolean; telegramBotToken: boolean } }>(
         'settings:get'
       ),
-    update: (patch: Partial<AppSettings>, secrets?: { llmApiKey?: string; telegramApiHash?: string }) =>
+    update: (patch: Partial<AppSettings>, secrets?: { llmApiKey?: string; telegramApiHash?: string; telegramBotToken?: string }) =>
       invoke<AppSettings>('settings:update', patch, secrets),
     onChanged: (cb: (s: AppSettings) => void) => on('settings:changed', cb)
   },
@@ -47,6 +48,10 @@ const api = {
     submitCode: (code: string) => invoke<void>('telegram:code', code),
     submitPassword: (pw: string) => invoke<void>('telegram:password', pw),
     logout: () => invoke<void>('telegram:logout')
+  },
+  telegramBot: {
+    status: () => invoke<BotStatus>('telegramBot:status'),
+    onStatus: (cb: (s: BotStatus) => void) => on('telegramBot:status', cb)
   },
   ai: {
     draft: (itemId: string, instruction?: string) => invoke<string>('ai:draft', itemId, instruction),
@@ -71,7 +76,9 @@ const api = {
     stop: () => invoke<void>('chat:stop'),
     onStep: (cb: (step: AgentStep) => void) => on('agent:step', cb),
     onDelta: (cb: (d: { text: string; fresh: boolean }) => void) => on('chat:delta', cb),
-    onStarted: (cb: (d: { conversationId: string }) => void) => on('chat:started', cb),
+    onStarted: (cb: (d: { conversationId: string; channel?: string }) => void) => on('chat:started', cb),
+    /** A turn finished outside this window (the Telegram bot) */
+    onUpdated: (cb: (d: { conversationId: string }) => void) => on('chat:updated', cb),
     onTitled: (cb: (d: { conversationId: string; title: string }) => void) => on('chat:titled', cb)
   },
   services: {

@@ -1,6 +1,6 @@
 # OVERVIEW — Ubox
 
-Đồ án tốt nghiệp · 20225760 - Nguyễn Khắc Quang · Cập nhật: 2026-11-18
+Đồ án tốt nghiệp · 20225760 - Nguyễn Khắc Quang · Cập nhật: 2026-11-19
 
 *Ubox là tên tạm thời từ 2026-10-30 (trước đó: Unify Inbox).*
 
@@ -53,6 +53,7 @@ Telegram kết nối qua giao thức MTProto. Các nền tảng còn lại và d
 | | Khoá app bằng mật khẩu | |
 | Hộp thư | Hộp thư hợp nhất, tìm kiếm, phân loại ưu tiên theo sở thích người dùng, nhắc tin chưa trả lời | |
 | Trợ lý AI | Chat tra cứu, soạn nháp, gửi Telegram sau khi người dùng duyệt | |
+| | Chat với trợ lý qua bot Telegram khi không ở máy: nhận báo cáo việc tự động, duyệt tin gửi bằng nút | Chưa thử với bot thật |
 | | Trả lời hiện dần, hiển thị Markdown (bảng, danh sách, code), các bước của agent gọn trong một dòng thu gọn | |
 | | Dán ảnh để hỏi agent, ô nhập hiện model đang chat và chọn được mức suy luận; chọn model từ danh sách của nhà cung cấp trong Cài đặt | |
 | | Phiên chat tự đặt tên, đổi tên được, xem và tìm mọi phiên cũ | |
@@ -72,6 +73,7 @@ Telegram kết nối qua giao thức MTProto. Các nền tảng còn lại và d
 |---|---|---|
 | Cao | Nghiệp vụ AI | Kiểm thử theo dõi group và bài viết trên Facebook thật bằng tài khoản phụ |
 | Trung bình | An toàn AI | Guardrail nhiều lớp: duyệt hành động trên trình duyệt, giới hạn tốc độ, kiểm duyệt nội dung, audit; tự gửi tin theo quy tắc người dùng đặt trước |
+| Trung bình | Kênh liên lạc | Chat với trợ lý qua WhatsApp, như kênh Telegram |
 | Trung bình | Nhà cung cấp AI | Thêm nhà cung cấp bất kỳ bằng URL và API key, ngoài OpenRouter và Together AI |
 | Thấp | Thông báo | Lịch không làm phiền |
 | Thấp | Giao diện | Chia đôi màn hình, nhiều tab trong một dịch vụ, command palette, chế độ tập trung |

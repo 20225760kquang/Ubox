@@ -12,6 +12,10 @@ export interface AppSettings {
   telegramApiId: string
   /** Proxy for Telegram: "http://host:port" (CONNECT) or "socks5://host:port"; empty = direct */
   telegramProxy: string
+  /** Chat with the agent from a Telegram bot (token in secrets) */
+  telegramBotEnabled: boolean
+  /** Telegram user ids allowed to use the bot, comma separated */
+  telegramBotUsers: string
   reminderMinutes: number
   /** What the user wants the assistant to know about them; written only by the user */
   userProfile: string
@@ -44,6 +48,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   httpProxy: '',
   telegramApiId: '',
   telegramProxy: '',
+  telegramBotEnabled: false,
+  telegramBotUsers: '',
   reminderMinutes: 30,
   userProfile: '',
   learnFromActivity: true,
@@ -61,8 +67,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
 }
 
 /** One LLM key per provider, so switching provider never sends a key to the wrong service. */
-export type SecretKey = `llmApiKey:${string}` | 'telegramApiHash' | 'telegramSession'
-const SECRET_KEYS: SecretKey[] = [...PROVIDERS.map((p) => `llmApiKey:${p.id}` as const), 'telegramApiHash', 'telegramSession']
+export type SecretKey = `llmApiKey:${string}` | 'telegramApiHash' | 'telegramSession' | 'telegramBotToken'
+const SECRET_KEYS: SecretKey[] = [...PROVIDERS.map((p) => `llmApiKey:${p.id}` as const), 'telegramApiHash', 'telegramSession', 'telegramBotToken']
 
 export interface SecretCodec {
   encrypt(plain: string): Promise<string>

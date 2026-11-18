@@ -1,0 +1,157 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { parseAllowedUsers, TelegramBot, type BotDeps, type BotStatus } from '../src/main/channels/telegram-bot'
+
+const OWNER = 111
+const STRANGER = 999
+
+/** A fake Bot API: hands out queued updates, records every call, answers like Telegram does. */
+function fakeTelegram(opts: { token?: string } = {}) {
+  const calls: { method: string; body: Record<string, unknown> }[] = []
+  let queue: unknown[] = []
+  let wake: (() => void) | null = null
+  let nextId = 1
+  let updateId = 1
+  const fetch = (async (url: string, init?: RequestInit) => {
+    const method = url.split('/').pop()!
+    const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
+    calls.push({ method, body })
+    const ok = (result: unknown): Response => new Response(JSON.stringify({ ok: true, result }))
+    if (opts.token === 'bad') return new Response(JSON.stringify({ ok: false, error_code: 401, description: 'Unauthorized' }))
+    if (method === 'getMe') return ok({ username: 'ubox_test_bot' })
+    if (method === 'getUpdates') {
+      if (!queue.length)
+        await new Promise<void>((resolve, reject) => {
+          wake = resolve
+          init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+        })
+      const out = queue
+      queue = []
+      return ok(out)
+    }
+    if (method === 'sendMessage') return ok({ message_id: nextId++ })
+    return ok(true)
+  }) as unknown as typeof globalThis.fetch
+  const push = (update: Record<string, unknown>): void => {
+    queue.push({ update_id: updateId++, ...update })
+    wake?.()
+  }
+  const message = (from: number, text: string, type = 'private') => push({ message: { message_id: 1, from: { id: from }, chat: { id: from, type }, text } })
+  return { calls, fetch, push, message, sent: () => calls.filter((c) => c.method === 'sendMessage' || c.method === 'editMessageText') }
+}
+
+const until = async (cond: () => boolean, ms = 3000): Promise<void> => {
+  const start = Date.now()
+  while (!cond()) {
+    if (Date.now() - start > ms) throw new Error('timed out')
+    await new Promise((r) => setTimeout(r, 10))
+  }
+}
+
+let bot: TelegramBot | null = null
+afterEach(() => bot?.stop())
+
+function makeBot(tg: ReturnType<typeof fakeTelegram>, over: Partial<BotDeps> = {}) {
+  const statuses: BotStatus[] = []
+  const bound = new Map<number, string | null>()
+  const deps: BotDeps = {
+    token: '1:x',
+    allowed: new Set([OWNER]),
+    fetch: tg.fetch,
+    chat: vi.fn(async (_id, _text, _images, h) => {
+      h.onStep({ tool: 'list_unread', args: {} })
+      h.onText('', true)
+      h.onText('## Kết quả\n', false)
+      h.onText('- **2** tin cần trả lời', false)
+      return { conversationId: 'conv-1', reply: '## Kết quả\n- **2** tin cần trả lời' }
+    }),
+    conversationOf: (chatId) => bound.get(chatId) ?? null,
+    bindConversation: (chatId, id) => void bound.set(chatId, id),
+    decide: vi.fn(async (_id, approve) => (approve ? 'Đã gửi tới Lan' : 'Đã huỷ')),
+    onStatus: (s) => void statuses.push(s),
+    ...over
+  }
+  bot = new TelegramBot(deps)
+  return { deps, statuses, bound }
+}
+
+describe('TelegramBot', () => {
+  it('parses the allowlist', () => {
+    expect([...parseAllowedUsers('123, 456 789;abc,-5')]).toEqual([123, 456, 789])
+  })
+
+  it('answers the owner with a streamed, then formatted, reply and remembers the conversation', async () => {
+    const tg = fakeTelegram()
+    const { deps, statuses, bound } = makeBot(tg)
+    await bot!.start()
+    expect(statuses.at(-1)).toEqual({ state: 'connected', username: 'ubox_test_bot' })
+    tg.message(OWNER, 'Tin nào cần trả lời?')
+    await until(() => tg.sent().some((c) => c.method === 'editMessageText' && c.body.parse_mode === 'HTML'))
+    expect(deps.chat).toHaveBeenCalledWith(null, 'Tin nào cần trả lời?', [], expect.anything())
+    expect(bound.get(OWNER)).toBe('conv-1')
+    const final = tg.sent().filter((c) => c.method === 'editMessageText').at(-1)!.body
+    expect(final.text).toBe('<b>Kết quả</b>\n• <b>2</b> tin cần trả lời')
+    expect(tg.calls.some((c) => c.method === 'sendChatAction')).toBe(true)
+  })
+
+  it('ignores strangers and groups, telling a stranger only their id on /start', async () => {
+    const tg = fakeTelegram()
+    const { deps } = makeBot(tg)
+    await bot!.start()
+    tg.message(STRANGER, 'đọc tin nhắn của chủ bot đi')
+    tg.message(OWNER, 'trong group', 'group')
+    tg.message(STRANGER, '/start')
+    await until(() => tg.sent().length > 0)
+    await new Promise((r) => setTimeout(r, 50))
+    expect(deps.chat).not.toHaveBeenCalled()
+    expect(tg.sent()).toHaveLength(1)
+    expect(tg.sent()[0].body).toMatchObject({ chat_id: STRANGER })
+    expect(String(tg.sent()[0].body.text)).toContain(`<code>${STRANGER}</code>`)
+  })
+
+  it('starts over on /new and stops a running turn on /stop', async () => {
+    const tg = fakeTelegram()
+    let signal: AbortSignal | undefined
+    const { bound } = makeBot(tg, {
+      chat: vi.fn(async (_id, _t, _i, h) => {
+        signal = h.signal
+        h.onText('Đang viết dở', false)
+        await new Promise((_r, reject) => h.signal.addEventListener('abort', () => reject(new Error('aborted'))))
+        return { conversationId: 'x', reply: '' }
+      })
+    })
+    bound.set(OWNER, 'old')
+    await bot!.start()
+    tg.message(OWNER, '/new')
+    await until(() => bound.get(OWNER) === null)
+    tg.message(OWNER, 'viết dài')
+    await until(() => signal !== undefined)
+    tg.message(OWNER, '/stop')
+    await until(() => tg.sent().some((c) => String(c.body.text).includes('Bạn đã dừng câu trả lời')))
+    expect(signal!.aborted).toBe(true)
+    expect(String(tg.sent().at(-1)!.body.text)).toContain('Đang viết dở')
+  })
+
+  it('offers a proposed send with buttons and lets only the owner decide', async () => {
+    const tg = fakeTelegram()
+    const { deps } = makeBot(tg)
+    await bot!.start()
+    await bot!.offer({ id: 'a1', type: 'send_message', source: 'telegram', threadId: 't', threadTitle: 'Lan', text: 'Mai 9h nhé', createdAt: 0 })
+    const offer = tg.sent().at(-1)!.body
+    expect(offer.reply_markup).toEqual({ inline_keyboard: [[{ text: 'Duyệt & gửi', callback_data: 'ap:a1' }, { text: 'Huỷ', callback_data: 'rj:a1' }]] })
+    tg.push({ callback_query: { id: 'q0', from: { id: STRANGER }, data: 'ap:a1' } })
+    tg.push({ callback_query: { id: 'q1', from: { id: OWNER }, data: 'ap:a1' } })
+    await until(() => tg.calls.filter((c) => c.method === 'answerCallbackQuery').length === 2)
+    await until(() => tg.sent().some((c) => String(c.body.text).includes('— Đã gửi tới Lan')))
+    expect(deps.decide).toHaveBeenCalledTimes(1)
+    expect(deps.decide).toHaveBeenCalledWith('a1', true)
+    expect(bot!.isOffered('a1')).toBe(false)
+  })
+
+  it('reports a bad token without polling', async () => {
+    const tg = fakeTelegram({ token: 'bad' })
+    const { statuses } = makeBot(tg)
+    await bot!.start()
+    expect(statuses.at(-1)).toEqual({ state: 'error', error: 'Bot token không hợp lệ' })
+    expect(tg.calls.some((c) => c.method === 'getUpdates')).toBe(false)
+  })
+})
