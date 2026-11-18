@@ -1,3 +1,7 @@
+## 2026-11-19 · `fix/chat-nav`
+
+- Mục Chat trong khu Trợ lý mở cuộc trò chuyện mới; bỏ nút "+ Cuộc trò chuyện mới".
+
 ## 2026-11-19 · `feat/agent-hub`
 
 - Khu Trợ lý Ubox kiểu dashboard Hermes: Chat, Kênh, Model, Bộ nhớ, Cron; Cài đặt chỉ còn cấu hình chung. Kết quả việc Cron báo về nơi tạo việc (phiên chat trong app hoặc bot Telegram), đổi được cho từng việc.

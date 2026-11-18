@@ -132,6 +132,7 @@ tới `implement/<branch>.md` khi tạo branch; hạn chót chưa chốt.
 | 27 | AI | Chỉnh chatbox: thông báo dừng trong hội thoại, chọn model trong Cài đặt có tìm kiếm | [`fix/chat-ux`](implement/fix-chat-ux.md) | 2026-11-18 | 2026-11-18 | 2026-11-18 | Thông báo dừng được lưu trong hội thoại; ô nhập chỉ đổi mức suy luận; chọn được mọi model chat hoặc gõ tay |
 | 28 | AI | Kênh Telegram: chat với agent qua bot, nhận báo cáo và duyệt tin gửi từ điện thoại | [`feat/telegram-bot`](implement/feat-telegram-bot.md) | 2026-11-19 | 2026-11-19 | Đã merge, chờ thử với bot thật | Nhập token và user ID thì chat được qua Telegram, nhận báo cáo, duyệt được tin gửi |
 | 29 | AI | Khu Trợ lý Ubox: Chat, Kênh, Model, Bộ nhớ, Cron; báo kết quả Cron về phiên chat hoặc Telegram | [`feat/agent-hub`](implement/feat-agent-hub.md) | 2026-11-19 | 2026-11-19 | 2026-11-19 | Cấu hình trợ lý nằm trong khu Trợ lý, Cài đặt chỉ còn phần chung; báo cáo về đúng nơi đã chọn |
+| 30 | AI | Mục Chat mở cuộc trò chuyện mới, bỏ nút trùng | [`fix/chat-nav`](implement/fix-chat-nav.md) | 2026-11-19 | 2026-11-19 | 2026-11-19 | Bấm Chat mở phiên mới, không còn nút "+ Cuộc trò chuyện mới" |
 
 Bước 12 là rủi ro lớn nhất của nhóm AI, kết quả có thể làm thay đổi thiết kế các bước sau.
 

@@ -223,7 +223,11 @@ export default function Assistant({ target }: { target: AgentTarget | null }): R
                 className={`flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-sm ${
                   view === x.id || (x.id === 'chat' && view === 'all') ? 'bg-indigo-50 font-medium text-indigo-700' : 'text-slate-700 hover:bg-slate-100'
                 }`}
+                title={x.id === 'chat' ? 'Cuộc trò chuyện mới' : undefined}
                 onClick={() => {
+                  // Chat starts a new conversation (Claude's "New chat"); older ones are under "Gần đây".
+                  // While a reply is streaming it just returns to that conversation.
+                  if (x.id === 'chat' && !busy) return void open(null)
                   setView(x.id)
                   if (x.id === 'cron') setCronFocus(undefined)
                 }}
@@ -234,12 +238,7 @@ export default function Assistant({ target }: { target: AgentTarget | null }): R
             </li>
           ))}
         </ul>
-        <div className="px-3 pt-3 pb-2">
-          <Button className="w-full" onClick={() => void open(null)}>
-            + Cuộc trò chuyện mới
-          </Button>
-        </div>
-        <div className="px-4 pb-1 text-xs font-medium text-slate-400">Gần đây</div>
+        <div className="px-4 pt-3 pb-1 text-xs font-medium text-slate-400">Gần đây</div>
         <ul className="flex-1 overflow-y-auto px-2 pb-2">
           {conversations.slice(0, SIDEBAR_CONVERSATIONS).map((c) => (
             <ConversationRow key={c.id} c={c} active={view === 'chat' && c.id === current} {...rowActions} />
