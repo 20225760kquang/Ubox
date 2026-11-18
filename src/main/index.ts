@@ -248,6 +248,7 @@ app.whenReady().then(async () => {
       // The key belongs to the provider being saved alongside it
       if (secrets.llmApiKey !== undefined) await settings.setSecret(`llmApiKey:${next.llmProvider}`, secrets.llmApiKey)
       if (secrets.telegramApiHash !== undefined) await settings.setSecret('telegramApiHash', secrets.telegramApiHash)
+      send('settings:changed', next)
       return next
     }
   )
@@ -281,8 +282,7 @@ app.whenReady().then(async () => {
       const conversationId = db.createConversation(String(text).replace(/\s+/g, ' ').trim().slice(0, 60) || 'Ảnh').id
       id = conversationId
       send('chat:started', { conversationId })
-      const s = settings.get()
-      void generateTitle(ctx.llm, s.titleModel.trim() || s.llmModel, String(text), pictures.length).then((title) => {
+      void generateTitle(ctx.llm, ctx.llm.model, String(text), pictures.length).then((title) => {
         if (title && db.renameConversation(conversationId, title, false)) send('chat:titled', { conversationId, title })
       })
     }

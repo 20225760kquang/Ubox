@@ -129,6 +129,7 @@ tới `implement/<branch>.md` khi tạo branch; hạn chót chưa chốt.
 | 24 | AI | Sửa bảng Markdown bị vỡ khi ô có dấu gạch dưới | [`fix/chat-markdown`](implement/fix-chat-markdown.md) | 2026-11-18 | 2026-11-18 | 2026-11-18 | Bảng có chữ dạng `snake_case` hiển thị liền một bảng khi đang stream và sau khi xong |
 | 25 | AI | Ô nhập kiểu Claude: dán ảnh, chọn model và mức suy luận | [`feat/chat-composer`](implement/feat-chat-composer.md) | 2026-11-18 | 2026-11-18 | 2026-11-18 | Dán ảnh hỏi được agent; đổi model, mức suy luận tại ô nhập và được lưu |
 | 26 | AI | Quản lý phiên chat: tự đặt tên, đổi tên, 15 phiên gần nhất, "Xem tất cả" | [`feat/chat-sessions`](implement/feat-chat-sessions.md) | 2026-11-18 | 2026-11-18 | 2026-11-18 | Phiên mới tự có tên không làm chậm câu trả lời; đổi tên được; xem và tìm được mọi phiên cũ |
+| 27 | AI | Chỉnh chatbox: thông báo dừng trong hội thoại, chọn model trong Cài đặt có tìm kiếm | [`fix/chat-ux`](implement/fix-chat-ux.md) | 2026-11-18 | 2026-11-18 | 2026-11-18 | Thông báo dừng được lưu trong hội thoại; ô nhập chỉ đổi mức suy luận; chọn được mọi model chat hoặc gõ tay |
 
 Bước 12 là rủi ro lớn nhất của nhóm AI, kết quả có thể làm thay đổi thiết kế các bước sau.
 

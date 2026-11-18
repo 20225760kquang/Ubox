@@ -35,7 +35,8 @@ const api = {
         'settings:get'
       ),
     update: (patch: Partial<AppSettings>, secrets?: { llmApiKey?: string; telegramApiHash?: string }) =>
-      invoke<AppSettings>('settings:update', patch, secrets)
+      invoke<AppSettings>('settings:update', patch, secrets),
+    onChanged: (cb: (s: AppSettings) => void) => on('settings:changed', cb)
   },
   connectors: {
     status: () => invoke<Partial<Record<Source, ConnectorStatus>>>('connectors:status'),

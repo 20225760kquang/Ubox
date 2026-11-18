@@ -93,6 +93,9 @@ export default function Assistant({ onOpenSettings }: { onOpenSettings: () => vo
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [current, setCurrent] = useState<string | null>(null)
   const [view, setView] = useState<'chat' | 'all'>('chat')
+  /** The conversation being answered; a new one gets its id from chat:started while the reply streams */
+  const currentRef = useRef<string | null>(null)
+  currentRef.current = current
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [busy, setBusy] = useState(false)
   const [actions, setActions] = useState<PendingAction[]>([])
@@ -114,6 +117,7 @@ export default function Assistant({ onOpenSettings }: { onOpenSettings: () => vo
       window.api.actions.onChanged(setActions),
       window.api.chat.onStep((s) => setSteps((prev) => [...prev, s])),
       window.api.chat.onStarted(({ conversationId }) => {
+        currentRef.current = conversationId
         setCurrent(conversationId)
         reloadList()
       }),
@@ -162,7 +166,10 @@ export default function Assistant({ onOpenSettings }: { onOpenSettings: () => vo
       setCurrent(conversationId)
       setMessages(await window.api.chat.get(conversationId))
     } catch (e) {
-      setError(/abort/i.test(String(e)) ? 'Đã dừng theo yêu cầu.' : String(e))
+      const id = currentRef.current
+      // A stopped reply is saved in the conversation (with any partial text), so show it there, not as an error
+      if (/abort/i.test(String(e)) && id) setMessages(await window.api.chat.get(id))
+      else setError(String(e))
     } finally {
       resetDraft()
       setBusy(false)
@@ -266,8 +273,12 @@ export default function Assistant({ onOpenSettings }: { onOpenSettings: () => vo
             ) : (
               <div key={i} className="group">
                 <Activity steps={t.steps ?? []} live={false} />
-                <Markdown text={t.content} done />
-                <CopyButton text={t.content} />
+                {t.content && <Markdown text={t.content} done />}
+                {t.stopped ? (
+                  <p className="mt-1.5 text-sm text-slate-400">Bạn đã dừng câu trả lời.</p>
+                ) : (
+                  <CopyButton text={t.content} />
+                )}
               </div>
             )
           )}

@@ -176,16 +176,32 @@ export async function chat(
   const { db } = ctx
   const id = conversationId ?? db.createConversation(text.replace(/\s+/g, ' ').slice(0, 60) || 'Ảnh').id
   db.addChatMessage(id, 'user', text, Date.now(), { images })
-  const history = db.getChat(id, 20).map(({ role, content, images }) => ({ role, content, images }))
+  const history = db
+    .getChat(id, 20)
+    .filter((m) => !(m.stopped && !m.content)) // a reply stopped before any text has nothing to remember
+    .map(({ role, content, images }) => ({ role, content, images }))
   // Kept with the reply so the turn's activity still shows when the conversation is reopened
   const steps: AgentStep[] = []
-  const reply = await runAssistant(history, ctx, {
-    ...opts,
-    onStep: (step) => {
-      steps.push(step)
-      opts.onStep?.(step)
-    }
-  })
-  db.addChatMessage(id, 'assistant', reply, Date.now(), { steps })
-  return { conversationId: id, reply }
+  let partial = ''
+  try {
+    const reply = await runAssistant(history, ctx, {
+      ...opts,
+      onStep: (step) => {
+        steps.push(step)
+        opts.onStep?.(step)
+      },
+      onText:
+        opts.onText &&
+        ((delta, fresh) => {
+          partial = fresh ? '' : partial + delta
+          opts.onText!(delta, fresh)
+        })
+    })
+    db.addChatMessage(id, 'assistant', reply, Date.now(), { steps })
+    return { conversationId: id, reply }
+  } catch (err) {
+    // Like Claude's "You stopped Claude's response": the turn stays in the conversation with what it had written
+    if (opts.signal?.aborted) db.addChatMessage(id, 'assistant', partial, Date.now(), { steps, stopped: true })
+    throw err
+  }
 }

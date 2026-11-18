@@ -112,7 +112,7 @@ describe('chat', () => {
     expect(db.getChat(conversationId)[0]).not.toHaveProperty('steps')
   })
 
-  it('stopping a streamed reply stores nothing for it', async () => {
+  it('stopping a streamed reply keeps it in the conversation as stopped, with what it had written', async () => {
     const db = new Db(':memory:')
     const chunk = (content: string) => ({ id: 'r', object: 'chat.completion.chunk', created: 0, model: 'm', choices: [{ index: 0, delta: { content }, finish_reason: null }] })
     async function* slow(): AsyncGenerator<unknown> {
@@ -136,7 +136,27 @@ describe('chat', () => {
       chat(null, 'Viết dài', ctx, { signal: stop.signal, onText: (t) => t && ++deltas === 3 && stop.abort() })
     ).rejects.toThrow(/abort/i)
     const [conv] = db.listConversations()
-    expect(db.getChat(conv.id).map((m) => m.role)).toEqual(['user'])
+    const [, stopped] = db.getChat(conv.id)
+    expect(stopped).toMatchObject({ role: 'assistant', stopped: true, content: 'đoạn 0 đoạn 1 đoạn 2 ' })
+    expect(db.getChat(conv.id)[0]).not.toHaveProperty('stopped')
+  })
+
+  it('leaves a reply stopped before any text out of the next request', async () => {
+    const db = new Db(':memory:')
+    const c = db.createConversation('Thời tiết')
+    db.addChatMessage(c.id, 'user', 'thời tiết hà nội', 1)
+    db.addChatMessage(c.id, 'assistant', '', 2, { stopped: true })
+    const create = vi.fn(async () => ({ choices: [{ message: { content: 'Trời nắng.' } }] }))
+    const ctx: ToolContext = {
+      db,
+      registry: new Registry(db),
+      pending: new PendingStore(),
+      browser: {} as ToolContext['browser'],
+      llm: { client: { chat: { completions: { create } } }, model: 'm' } as unknown as ToolContext['llm']
+    }
+    await chat(c.id, 'hỏi lại nhé', ctx)
+    const sent = (create.mock.calls[0] as unknown as [{ messages: { role: string }[] }])[0].messages
+    expect(sent.map((m) => m.role)).toEqual(['system', 'user', 'user'])
   })
 
   it('sends pasted images with the latest turn only, and the reasoning effort when set', async () => {

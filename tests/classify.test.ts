@@ -38,5 +38,6 @@ describe('chatModelIds', () => {
   it('keeps chat models, and every model when the provider does not say the type', () => {
     expect(chatModelIds([{ id: 'z/chat', type: 'chat' }, { id: 'BAAI/bge', type: 'embedding' }, { id: 'a/img', type: 'image' }, { id: 'b/chat', type: 'chat' }])).toEqual(['b/chat', 'z/chat'])
     expect(chatModelIds([{ id: 'openai/gpt-4o-mini' }, { id: 'anthropic/claude' }])).toEqual(['anthropic/claude', 'openai/gpt-4o-mini'])
+    expect(chatModelIds([{ id: 'zai-org/GLM' }, { id: 'Qwen/Q' }, { id: 'meta-llama/L' }])).toEqual(['meta-llama/L', 'Qwen/Q', 'zai-org/GLM'])
   })
 })

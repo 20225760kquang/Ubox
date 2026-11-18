@@ -77,5 +77,5 @@ export function chatModelIds(models: Model[]): string[] {
   return models
     .filter((m) => !m.type || m.type === 'chat')
     .map((m) => m.id)
-    .sort()
+    .sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' })) // zai-org/… next to ZhipuAI/…, not after every capital
 }

@@ -60,62 +60,9 @@ function Popover({ label, title, children }: { label: string; title: string; chi
   )
 }
 
-function ModelPicker({ provider, model, onPick }: { provider: string; model: string; onPick: (m: string) => void }): React.ReactNode {
-  const [models, setModels] = useState<string[] | null>(null)
-  const [query, setQuery] = useState('')
-  const load = (): void => {
-    if (models === null) void window.api.ai.models(provider).then(setModels, () => setModels([]))
-  }
-  const q = query.trim().toLowerCase()
-  const shown = (models ?? []).filter((m) => m.toLowerCase().includes(q)).slice(0, 60)
-  return (
-    <div onMouseEnter={load} onFocus={load}>
-      <Popover label={model.split('/').pop() || 'Chọn model'} title={`Model: ${model}`}>
-        {(close) => (
-          <>
-            <input
-              autoFocus
-              className="mb-1 w-full rounded-md border border-slate-200 bg-white px-2 py-1 text-xs outline-none focus:border-indigo-500"
-              placeholder="Lọc hoặc gõ tên model, Enter để chọn"
-              value={query}
-              onFocus={load}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && query.trim()) {
-                  e.preventDefault()
-                  onPick(shown.length === 1 ? shown[0] : query.trim())
-                  close()
-                }
-              }}
-            />
-            <ul className="max-h-64 overflow-y-auto">
-              {models === null && <li className="px-2 py-1 text-xs text-slate-400">Đang tải danh sách…</li>}
-              {models !== null && !shown.length && <li className="px-2 py-1 text-xs text-slate-400">Không có model khớp; Enter để dùng tên đã gõ</li>}
-              {shown.map((m) => (
-                <li key={m}>
-                  <button
-                    type="button"
-                    className={`w-full truncate rounded px-2 py-1 text-left text-xs hover:bg-slate-100 ${m === model ? 'font-semibold text-indigo-700' : ''}`}
-                    onClick={() => {
-                      onPick(m)
-                      close()
-                    }}
-                  >
-                    {m}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-      </Popover>
-    </div>
-  )
-}
-
 /**
- * The message box, laid out like Claude's: pasted images, the text, then one row with the model, the reasoning
- * effort and the send/stop button. Model and effort are app settings, so a change applies from the next message.
+ * The message box, laid out like Claude's: pasted images, the text, then one row with the reasoning effort and the
+ * send/stop button. The model is chosen in Settings (the list is long); effort is a setting applied from the next message.
  */
 export function Composer({
   busy,
@@ -133,7 +80,11 @@ export function Composer({
   const [s, setS] = useState<AppSettings | null>(null)
   const textarea = useRef<HTMLTextAreaElement>(null)
 
-  useEffect(() => void window.api.settings.get().then((r) => setS(r.settings)), [])
+  useEffect(() => {
+    void window.api.settings.get().then((r) => setS(r.settings))
+    // the chat view stays mounted, so follow model changes made in Settings
+    return window.api.settings.onChanged(setS)
+  }, [])
 
   const save = (patch: Partial<AppSettings>): void => {
     void window.api.settings.update(patch).then(setS, (e) => onError(String(e)))
@@ -220,8 +171,11 @@ export function Composer({
           <span className="flex-1 px-2 text-xs text-slate-400">Enter để gửi · Shift+Enter xuống dòng · Ctrl+V dán ảnh</span>
           {s && (
             <>
-              <ModelPicker provider={s.llmProvider} model={s.llmModel} onPick={(m) => save({ llmModel: m })} />
-              <Popover label={EFFORTS.find((x) => x.value === s.llmEffort)?.label ?? 'Mặc định'} title="Mức suy luận (reasoning effort)">
+              {/* Shown, not editable here: the provider's list is long, so the model is chosen in Settings */}
+              <span className="max-w-48 truncate px-2 text-xs text-slate-500" title={`Model: ${s.llmModel} · đổi trong Cài đặt`}>
+                {s.llmModel.split('/').pop()}
+              </span>
+              <Popover label={`Suy luận: ${EFFORTS.find((x) => x.value === s.llmEffort)?.label ?? 'Mặc định'}`} title="Mức suy luận (reasoning effort)">
                 {(close) => (
                   <>
                     <div className="px-2 py-1 text-xs text-slate-400">Mức suy luận</div>

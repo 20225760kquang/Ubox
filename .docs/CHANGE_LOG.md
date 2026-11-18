@@ -1,3 +1,7 @@
+## 2026-11-18 · `fix/chat-ux`
+
+- Thông báo "Bạn đã dừng câu trả lời" nằm trong hội thoại và được lưu cùng phần chữ dở; ô nhập hiện tên model đang chat nhưng chỉ đổi được mức suy luận; Cài đặt có ô tìm và chọn mọi model chat của nhà cung cấp (vẫn gõ tay được); bỏ ô model đặt tiêu đề.
+
 ## 2026-11-18 · `feat/chat-sessions`
 
 - Tự đặt tên phiên chat bằng request LLM riêng chạy song song, đổi tên phiên (tên tự đặt không ghi đè tên người dùng), sidebar 15 phiên gần nhất và trang "Xem tất cả" có tìm kiếm.

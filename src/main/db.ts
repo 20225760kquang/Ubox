@@ -232,6 +232,7 @@ export class Db {
     addColumn('chat_messages', 'steps', 'TEXT')
     addColumn('chat_messages', 'images', 'TEXT')
     addColumn('conversations', 'title_manual', 'INTEGER NOT NULL DEFAULT 0')
+    addColumn('chat_messages', 'stopped', 'INTEGER NOT NULL DEFAULT 0')
     // Reports and chats become searchable memory (Hermes' session_search); existing rows are indexed once
     const hasFts = Boolean(this.db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'chat_fts'").get())
     this.db.exec(MEMORY_FTS)
@@ -644,10 +645,11 @@ export class Db {
   /** Last `limit` messages of a conversation, oldest first. */
   getChat(conversationId: string, limit = MAX_ROWS): ChatMessage[] {
     const rows = this.db
-      .prepare('SELECT role, content, ts, steps, images FROM chat_messages WHERE conversation_id = ? ORDER BY id DESC LIMIT ?')
-      .all(conversationId, clampLimit(limit, MAX_ROWS)) as (Pick<ChatMessage, 'role' | 'content' | 'ts'> & { steps: string | null; images: string | null })[]
-    return rows.reverse().map(({ steps, images, ...m }) => ({
+      .prepare('SELECT role, content, ts, steps, images, stopped FROM chat_messages WHERE conversation_id = ? ORDER BY id DESC LIMIT ?')
+      .all(conversationId, clampLimit(limit, MAX_ROWS)) as (Pick<ChatMessage, 'role' | 'content' | 'ts'> & { steps: string | null; images: string | null; stopped: number })[]
+    return rows.reverse().map(({ steps, images, stopped, ...m }) => ({
       ...m,
+      ...(stopped && { stopped: true as const }),
       ...(steps && { steps: JSON.parse(steps) as ChatStep[] }),
       ...(images && { images: JSON.parse(images) as string[] })
     }))
@@ -658,13 +660,13 @@ export class Db {
     role: ChatMessage['role'],
     content: string,
     ts = Date.now(),
-    extra: Pick<ChatMessage, 'steps' | 'images'> = {}
+    extra: Pick<ChatMessage, 'steps' | 'images' | 'stopped'> = {}
   ): void {
     const json = (v?: unknown[]): string | null => (v?.length ? JSON.stringify(v) : null)
     this.db.transaction(() => {
       this.db
-        .prepare('INSERT INTO chat_messages (conversation_id, role, content, ts, steps, images) VALUES (?, ?, ?, ?, ?, ?)')
-        .run(conversationId, role, content, ts, json(extra.steps), json(extra.images))
+        .prepare('INSERT INTO chat_messages (conversation_id, role, content, ts, steps, images, stopped) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(conversationId, role, content, ts, json(extra.steps), json(extra.images), extra.stopped ? 1 : 0)
       this.db.prepare('UPDATE conversations SET updated_at = ? WHERE id = ?').run(ts, conversationId)
     })()
   }
@@ -838,4 +840,6 @@ export interface ChatMessage {
   steps?: ChatStep[]
   /** Images the user pasted, as data URLs; absent when there were none */
   images?: string[]
+  /** The user stopped this reply; `content` is what had been written by then */
+  stopped?: true
 }

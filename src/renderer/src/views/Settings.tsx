@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { AppSettings } from '../../../main/settings'
 import { MAX_INTEREST_CHARS, MAX_PROFILE_CHARS, PROVIDERS } from '../../../main/recipes'
 import { RecoveryCode } from './LockScreen'
+import { ModelSelect } from './ModelSelect'
 import { Button, inputClass } from '../ui'
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }): React.ReactNode {
@@ -143,25 +144,11 @@ export default function Settings(): React.ReactNode {
           </Field>
           <Field
             label="Model"
-            hint={`Mã model của ${current.name}, ví dụ ${current.defaultModel}${
-              current.id === 'together' && !providerHasKey ? ' · lưu API key để hiện danh sách gợi ý' : ''
-            }`}
+            hint={`${models.length ? `${models.length} model chat từ API của ${current.name}` : `Mã model của ${current.name}, ví dụ ${current.defaultModel}`}${
+              current.id === 'together' && !providerHasKey ? ' · lưu API key để tải danh sách' : ''
+            } · model này cũng dùng để đặt tên cuộc trò chuyện`}
           >
-            <input className={inputClass} list="llm-models" value={s.llmModel} onChange={(e) => set('llmModel', e.target.value)} />
-            <datalist id="llm-models">
-              {models.map((m) => (
-                <option key={m} value={m} />
-              ))}
-            </datalist>
-          </Field>
-          <Field label="Model đặt tiêu đề" hint="Đặt tên cho cuộc trò chuyện mới, chạy song song với câu trả lời · để trống để dùng model ở trên">
-            <input
-              className={inputClass}
-              list="llm-models"
-              placeholder={s.llmModel}
-              value={s.titleModel}
-              onChange={(e) => set('titleModel', e.target.value)}
-            />
+            <ModelSelect value={s.llmModel} models={models} onChange={(m) => set('llmModel', m)} />
           </Field>
           <Field
             label={`API key ${current.name}`}
