@@ -11,7 +11,7 @@ import { checkOptions, isHttpsUrl, PROVIDERS, RECIPES, type ServicePatch } from 
 import { createLlm, listModels } from './ai/client'
 import { classifyPending } from './ai/classify'
 import { draftReply } from './ai/draft'
-import { chat, runAssistant } from './ai/assistant'
+import { chat, validateImages, runAssistant } from './ai/assistant'
 import { PendingStore } from './ai/pending'
 import { startReminders } from './reminders'
 import { BrowserControl } from './browser'
@@ -265,17 +265,26 @@ app.whenReady().then(async () => {
   ipcMain.handle('chat:delete', (_e, id: string) => db.deleteConversation(String(id)))
   // One agent run at a time; the chat UI disables sending while busy
   let running: AbortController | null = null
-  ipcMain.handle('chat:send', async (_e, conversationId: string | null, text: string) => {
+  ipcMain.handle('chat:send', async (_e, conversationId: string | null, text: string, images?: unknown) => {
+    const pictures = validateImages(images)
+    if (!String(text).trim() && !pictures.length) throw new Error('Tin nhắn trống')
     const ctx = { db, registry, pending, browser, llm: createLlm(settings), jobs: scheduler }
     running = new AbortController()
     browser.touched = false
     try {
-      return await chat(conversationId ? String(conversationId) : null, String(text), ctx, {
-        signal: running.signal,
-        profile: profileText(),
-        onStep: (step) => send('agent:step', step),
-        onText: (text, fresh) => send('chat:delta', { text, fresh })
-      })
+      return await chat(
+        conversationId ? String(conversationId) : null,
+        String(text),
+        ctx,
+        {
+          signal: running.signal,
+          profile: profileText(),
+          effort: settings.get().llmEffort || undefined,
+          onStep: (step) => send('agent:step', step),
+          onText: (text, fresh) => send('chat:delta', { text, fresh })
+        },
+        pictures
+      )
     } finally {
       running = null
       // The agent switched to a service to work in it; bring the user back to read the answer

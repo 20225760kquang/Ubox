@@ -1,3 +1,7 @@
+## 2026-11-18 · `feat/chat-composer`
+
+- Ô nhập kiểu Claude: dán ảnh bằng Ctrl+V để hỏi agent, chọn model và mức suy luận ngay tại ô nhập; danh sách model chỉ còn model chat.
+
 ## 2026-11-18 · `fix/chat-markdown`
 
 - Sửa bảng trong câu trả lời bị vỡ khi ô có chữ chứa dấu gạch dưới (vd. `no_change`).

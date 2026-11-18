@@ -127,6 +127,7 @@ tới `implement/<branch>.md` khi tạo branch; hạn chót chưa chốt.
 | 22 | AI | Tự cải thiện từ thói quen dùng app (chỉ metadata): sở thích tự áp dụng, gợi ý theo dõi | [`feat/behavior-learning`](implement/feat-behavior-learning.md) | 2026-11-17 | 2026-11-17 | 2026-11-17 | Sở thích học được xem, sửa, xoá được và được dùng khi phân loại, lọc, gợi ý |
 | 23 | AI | Chatbox: trả lời hiện dần, hiển thị Markdown, bố cục kiểu Hermes WebUI | [`feat/chat-ui`](implement/feat-chat-ui.md) | 2026-11-18 | 2026-11-18 | 2026-11-18 | Câu trả lời hiện dần, Markdown hiển thị đúng ở chế độ sáng và tối, Dừng không lưu câu trả lời dở |
 | 24 | AI | Sửa bảng Markdown bị vỡ khi ô có dấu gạch dưới | [`fix/chat-markdown`](implement/fix-chat-markdown.md) | 2026-11-18 | 2026-11-18 | 2026-11-18 | Bảng có chữ dạng `snake_case` hiển thị liền một bảng khi đang stream và sau khi xong |
+| 25 | AI | Ô nhập kiểu Claude: dán ảnh, chọn model và mức suy luận | [`feat/chat-composer`](implement/feat-chat-composer.md) | 2026-11-18 | 2026-11-18 | 2026-11-18 | Dán ảnh hỏi được agent; đổi model, mức suy luận tại ô nhập và được lưu |
 
 Bước 12 là rủi ro lớn nhất của nhóm AI, kết quả có thể làm thay đổi thiết kế các bước sau.
 

@@ -2,8 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChatMessage, Conversation } from '../../../main/db'
 import type { PendingAction } from '../../../main/ai/pending'
 import type { AgentStep } from '../../../main/ai/assistant'
-import { Button, inputClass, SOURCE_LABEL, timeAgo } from '../ui'
+import { Button, SOURCE_LABEL, timeAgo } from '../ui'
 import { Markdown } from './Markdown'
+import { Composer } from './Composer'
 
 const SUGGESTIONS = [
   'Tin nào cần tôi trả lời sớm?',
@@ -91,7 +92,6 @@ export default function Assistant({ onOpenSettings }: { onOpenSettings: () => vo
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [current, setCurrent] = useState<string | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
-  const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [actions, setActions] = useState<PendingAction[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -99,7 +99,6 @@ export default function Assistant({ onOpenSettings }: { onOpenSettings: () => vo
   const [draft, setDraft] = useState('')
   const draftRef = useRef('')
   const scroller = useRef<HTMLDivElement>(null)
-  const textarea = useRef<HTMLTextAreaElement>(null)
   /** Follow new text only while the user is at the bottom; reading further up while it streams stays put */
   const stick = useRef(true)
 
@@ -142,25 +141,15 @@ export default function Assistant({ onOpenSettings }: { onOpenSettings: () => vo
     setMessages(id ? await window.api.chat.get(id) : [])
   }
 
-  const resize = (): void => {
-    const el = textarea.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 200)}px`
-    el.style.overflowY = el.scrollHeight > 200 ? 'auto' : 'hidden'
-  }
-
-  const ask = async (text: string): Promise<void> => {
-    if (!text.trim() || busy) return
-    setMessages((m) => [...m, { role: 'user', content: text.trim(), ts: Date.now() }])
-    setInput('')
-    requestAnimationFrame(resize)
+  const ask = async (text: string, images: string[] = []): Promise<void> => {
+    if ((!text.trim() && !images.length) || busy) return
+    setMessages((m) => [...m, { role: 'user', content: text.trim(), ts: Date.now(), ...(images.length && { images }) }])
     setBusy(true)
     resetDraft()
     setError(null)
     stick.current = true
     try {
-      const { conversationId } = await window.api.chat.send(current, text.trim())
+      const { conversationId } = await window.api.chat.send(current, text.trim(), images)
       setCurrent(conversationId)
       setMessages(await window.api.chat.get(conversationId))
     } catch (e) {
@@ -247,8 +236,15 @@ export default function Assistant({ onOpenSettings }: { onOpenSettings: () => vo
           )}
           {messages.map((t, i) =>
             t.role === 'user' ? (
-              <div key={i} className="ml-auto w-fit max-w-[85%] rounded-2xl bg-indigo-600 px-4 py-2 text-sm whitespace-pre-wrap text-white">
-                {t.content}
+              <div key={i} className="ml-auto flex w-fit max-w-[85%] flex-col items-end gap-1.5">
+                {t.images && (
+                  <div className="flex flex-wrap justify-end gap-1.5">
+                    {t.images.map((src, j) => (
+                      <img key={j} src={src} alt={`Ảnh ${j + 1}`} className="max-h-40 max-w-60 rounded-lg object-cover ring-1 ring-slate-200" />
+                    ))}
+                  </div>
+                )}
+                {t.content && <div className="rounded-2xl bg-indigo-600 px-4 py-2 text-sm whitespace-pre-wrap text-white">{t.content}</div>}
               </div>
             ) : (
               <div key={i} className="group">
@@ -276,43 +272,7 @@ export default function Assistant({ onOpenSettings }: { onOpenSettings: () => vo
             )}
           </div>
         )}
-        <form
-          className="border-t border-slate-200 bg-white p-4"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void ask(input)
-          }}
-        >
-          <div className="mx-auto flex max-w-3xl items-end gap-2">
-            <textarea
-              ref={textarea}
-              rows={1}
-              className={`${inputClass} resize-none overflow-y-hidden py-2 leading-5`}
-              placeholder="Hỏi trợ lý… (Enter để gửi, Shift+Enter xuống dòng)"
-              value={input}
-              onChange={(e) => {
-                setInput(e.target.value)
-                resize()
-              }}
-              onKeyDown={(e) => {
-                // isComposing: Enter that confirms a word in a Vietnamese input method must not send the message
-                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                  e.preventDefault()
-                  void ask(input)
-                }
-              }}
-            />
-            {busy ? (
-              <Button type="button" variant="danger" className="py-2" onClick={() => void window.api.chat.stop()}>
-                Dừng
-              </Button>
-            ) : (
-              <Button type="submit" className="py-2" disabled={!input.trim()}>
-                Gửi
-              </Button>
-            )}
-          </div>
-        </form>
+        <Composer busy={busy} onSend={(text, images) => void ask(text, images)} onStop={() => void window.api.chat.stop()} onError={setError} />
       </section>
 
       {actions.length > 0 && (

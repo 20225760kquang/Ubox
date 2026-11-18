@@ -64,8 +64,8 @@ const api = {
     list: () => invoke<Conversation[]>('chat:list'),
     get: (id: string) => invoke<ChatMessage[]>('chat:get', id),
     remove: (id: string) => invoke<void>('chat:delete', id),
-    send: (conversationId: string | null, text: string) =>
-      invoke<{ conversationId: string; reply: string }>('chat:send', conversationId, text),
+    send: (conversationId: string | null, text: string, images: string[] = []) =>
+      invoke<{ conversationId: string; reply: string }>('chat:send', conversationId, text, images),
     stop: () => invoke<void>('chat:stop'),
     onStep: (cb: (step: AgentStep) => void) => on('agent:step', cb),
     onDelta: (cb: (d: { text: string; fresh: boolean }) => void) => on('chat:delta', cb)

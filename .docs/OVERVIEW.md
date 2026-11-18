@@ -54,6 +54,7 @@ Telegram kết nối qua giao thức MTProto. Các nền tảng còn lại và d
 | Hộp thư | Hộp thư hợp nhất, tìm kiếm, phân loại ưu tiên theo sở thích người dùng, nhắc tin chưa trả lời | |
 | Trợ lý AI | Chat tra cứu, soạn nháp, gửi Telegram sau khi người dùng duyệt | |
 | | Trả lời hiện dần, hiển thị Markdown (bảng, danh sách, code), các bước của agent gọn trong một dòng thu gọn | |
+| | Dán ảnh để hỏi agent, chọn model và mức suy luận ngay tại ô nhập | |
 | | Thao tác trình duyệt trên web app đã đăng nhập, giới hạn trong tên miền của dịch vụ | Bản demo, chưa có bước duyệt |
 | | Chọn nhà cung cấp AI (OpenRouter, Together AI) | |
 | Agent chạy nền | Theo dõi trang (group, trang thông báo) theo lịch, chỉ báo bài mới đúng chủ đề | Đọc bằng cửa sổ ẩn, chưa thử trên group Facebook thật |

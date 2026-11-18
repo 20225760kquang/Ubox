@@ -66,6 +66,16 @@ export async function listModels(settings: SettingsStore, providerId: string): P
     headers: key ? { Authorization: `Bearer ${key}` } : {}
   })
   if (!res.ok) throw new Error(`Không tải được danh sách model (HTTP ${res.status})`)
-  const body = (await res.json()) as { id: string }[] | { data?: { id: string }[] }
-  return (Array.isArray(body) ? body : (body.data ?? [])).map((m) => m.id).sort()
+  const body = (await res.json()) as Model[] | { data?: Model[] }
+  return chatModelIds(Array.isArray(body) ? body : (body.data ?? []))
+}
+
+type Model = { id: string; type?: string }
+
+/** Together also lists embedding, image and video models, which fail in chat; providers without `type` list chat models only. */
+export function chatModelIds(models: Model[]): string[] {
+  return models
+    .filter((m) => !m.type || m.type === 'chat')
+    .map((m) => m.id)
+    .sort()
 }

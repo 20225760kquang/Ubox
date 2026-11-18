@@ -5,6 +5,8 @@ export interface AppSettings {
   /** Id from PROVIDERS in recipes.ts */
   llmProvider: string
   llmModel: string
+  /** Reasoning effort for chat; empty = do not send the parameter (the provider's default) */
+  llmEffort: '' | 'low' | 'medium' | 'high'
   /** HTTP(S) proxy for LLM calls; empty = use HTTPS_PROXY env, "direct" = none */
   httpProxy: string
   telegramApiId: string
@@ -38,6 +40,7 @@ export interface AppSettings {
 export const DEFAULT_SETTINGS: AppSettings = {
   llmProvider: 'together',
   llmModel: process.env.TOGETHER_DEFAULT_MODEL || PROVIDERS.find((p) => p.id === 'together')!.defaultModel,
+  llmEffort: '',
   httpProxy: '',
   telegramApiId: '',
   telegramProxy: '',

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Db } from '../src/main/db'
 import { Registry } from '../src/main/connectors/registry'
 import { PendingStore } from '../src/main/ai/pending'
-import { chat, runAssistant, sdkTools, type AgentStep } from '../src/main/ai/assistant'
+import { chat, runAssistant, sdkTools, validateImages, type AgentStep } from '../src/main/ai/assistant'
 import type { ToolContext } from '../src/main/ai/tools'
 import { newItem } from './helpers'
 
@@ -137,6 +137,47 @@ describe('chat', () => {
     ).rejects.toThrow(/abort/i)
     const [conv] = db.listConversations()
     expect(db.getChat(conv.id).map((m) => m.role)).toEqual(['user'])
+  })
+
+  it('sends pasted images with the latest turn only, and the reasoning effort when set', async () => {
+    const db = new Db(':memory:')
+    const create = vi.fn(async () => ({ choices: [{ message: { content: 'Đó là logo Facebook.' } }] }))
+    const ctx: ToolContext = {
+      db,
+      registry: new Registry(db),
+      pending: new PendingStore(),
+      browser: {} as ToolContext['browser'],
+      llm: { client: { chat: { completions: { create } } }, model: 'm' } as unknown as ToolContext['llm']
+    }
+    const png = 'data:image/png;base64,iVBORw0KGgo='
+    type Req = { messages: { role: string; content: unknown }[]; reasoning_effort?: string }
+    const req = (i: number): Req => (create.mock.calls[i] as unknown as [Req])[0]
+
+    const first = await chat(null, '', ctx, {}, [png])
+    expect(db.listConversations()[0].title).toBe('Ảnh')
+    expect(req(0).messages.at(-1)!.content).toEqual([
+      { type: 'text', text: 'Ảnh đính kèm.' },
+      { type: 'image_url', image_url: { url: png } }
+    ])
+    expect(req(0)).not.toHaveProperty('reasoning_effort')
+
+    await chat(first.conversationId, 'Còn màu gì?', ctx, { effort: 'low' })
+    const sent = req(1).messages
+    expect(JSON.stringify(sent)).not.toContain('image_url')
+    expect(JSON.stringify(sent.find((m) => m.role === 'user')!.content)).toContain('[đã đính kèm 1 ảnh]')
+    expect(req(1).reasoning_effort).toBe('low')
+    expect(db.getChat(first.conversationId)[0]).toMatchObject({ role: 'user', content: '', images: [png] })
+  })
+
+  it('accepts only a few small base64 image data URLs', () => {
+    const png = 'data:image/png;base64,iVBORw0KGgo='
+    expect(validateImages(undefined)).toEqual([])
+    expect(validateImages([png, png])).toEqual([png, png])
+    expect(() => validateImages([png, png, png, png, png])).toThrow(/Tối đa 4/)
+    expect(() => validateImages(['data:image/svg+xml;base64,PHN2Zz4='])).toThrow(/PNG/)
+    expect(() => validateImages(['https://evil.example/a.png'])).toThrow(/PNG/)
+    expect(() => validateImages('x')).toThrow()
+    expect(() => validateImages([`data:image/png;base64,${'A'.repeat(7_000_000)}`])).toThrow(/5 MB/)
   })
 
   it('exposes every inbox and browser tool to the agent', () => {
