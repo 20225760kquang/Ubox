@@ -1,6 +1,6 @@
 # OVERVIEW — Ubox
 
-Đồ án tốt nghiệp · 20225760 - Nguyễn Khắc Quang · Cập nhật: 2026-11-08
+Đồ án tốt nghiệp · 20225760 - Nguyễn Khắc Quang · Cập nhật: 2026-11-17
 
 *Ubox là tên tạm thời từ 2026-10-30 (trước đó: Unify Inbox).*
 
@@ -51,18 +51,24 @@ Telegram kết nối qua giao thức MTProto. Các nền tảng còn lại và d
 | | Màn hình lỗi và tải lại khi dịch vụ crash | |
 | | Chế độ tối cho giao diện và trang web | |
 | | Khoá app bằng mật khẩu | |
-| Hộp thư | Hộp thư hợp nhất, tìm kiếm, phân loại ưu tiên, nhắc tin chưa trả lời | |
+| Hộp thư | Hộp thư hợp nhất, tìm kiếm, phân loại ưu tiên theo sở thích người dùng, nhắc tin chưa trả lời | |
 | Trợ lý AI | Chat tra cứu, soạn nháp, gửi Telegram sau khi người dùng duyệt | |
 | | Thao tác trình duyệt trên web app đã đăng nhập, giới hạn trong tên miền của dịch vụ | Bản demo, chưa có bước duyệt |
 | | Chọn nhà cung cấp AI (OpenRouter, Together AI) | |
+| Agent chạy nền | Theo dõi trang (group, trang thông báo) theo lịch, chỉ báo bài mới đúng chủ đề | Đọc bằng cửa sổ ẩn, chưa thử trên group Facebook thật |
+| | Theo dõi bình luận và cảm xúc của một bài trong thời gian ngắn, nút "Theo dõi bài này" | Chưa thử trên bài Facebook thật |
+| | Nhiệm vụ theo lịch và xử lý ngay khi có tin mới; đề xuất trả lời, người dùng duyệt mới gửi | |
+| | Lịch kiểu Hermes Agent: chạy bù khi app mở lại, tự dừng, giám sát và lịch sử báo cáo | |
+| Tự cải thiện | Phản hồi 👍/👎 trên báo cáo thành tiêu chí của từng việc, người dùng duyệt | Có số liệu trước/sau trên tập gán nhãn |
+| | Học sở thích từ thói quen dùng app (chỉ metadata), gợi ý theo dõi trang hay xem | Bật/tắt và xoá được |
+| | Hồ sơ người dùng tự viết, tìm lại báo cáo và chat cũ | |
 
 ### 3.2. Sẽ làm
 
 | Ưu tiên | Nhóm | Chức năng |
 |---|---|---|
-| Cao | Nghiệp vụ AI | Theo dõi tự động: đọc định kỳ thông báo, group và bài viết; báo phần thay đổi |
-| Trung bình | Nghiệp vụ AI | Memory: hiểu sở thích người dùng, cải thiện từ phản hồi |
-| Trung bình | An toàn AI | Guardrail nhiều lớp: duyệt hành động trên trình duyệt, giới hạn tốc độ, kiểm duyệt nội dung, audit |
+| Cao | Nghiệp vụ AI | Kiểm thử theo dõi group và bài viết trên Facebook thật bằng tài khoản phụ |
+| Trung bình | An toàn AI | Guardrail nhiều lớp: duyệt hành động trên trình duyệt, giới hạn tốc độ, kiểm duyệt nội dung, audit; tự gửi tin theo quy tắc người dùng đặt trước |
 | Trung bình | Nhà cung cấp AI | Thêm nhà cung cấp bất kỳ bằng URL và API key, ngoài OpenRouter và Together AI |
 | Thấp | Thông báo | Lịch không làm phiền |
 | Thấp | Giao diện | Chia đôi màn hình, nhiều tab trong một dịch vụ, command palette, chế độ tập trung |
@@ -94,6 +100,9 @@ flowchart LR
   G <--> E
   G -- điều khiển --> C
   G <--> H[Nhà cung cấp AI]
+  I[Lịch chạy nền] --> J[Cửa sổ ẩn đọc trang] --> E
+  I --> G
+  C -- thói quen xem --> E
 ```
 
 Công nghệ chính: Electron, React, Tailwind, SQLite (FTS5), OpenAI Agents SDK.
@@ -104,7 +113,8 @@ Công nghệ chính: Electron, React, Tailwind, SQLite (FTS5), OpenAI Agents SDK
 |---|---|---|
 | MVP (báo cáo đợt 1) | Tổng hợp 12 nền tảng, đa tài khoản, workspace, trợ lý AI, agent trình duyệt bản demo | Hoàn thành |
 | Hoàn thiện gom web app | Làm trước tính năng AI: thêm web app bằng URL, chạy nền, kiểm soát thông báo, ngủ đông, thao tác cơ bản, tải xuống, xử lý lỗi, giao diện, khoá app và tuỳ chọn theo dịch vụ | Đã code, còn kiểm thử nhiều tài khoản thật |
-| Tính năng AI | Theo dõi tự động và memory theo phản hồi của giảng viên; guardrail và agent trình duyệt bản sản phẩm; thêm nhà cung cấp AI bằng URL và API key | Tiếp theo |
+| Tính năng AI | Agent chạy nền theo dõi group, bài viết, tin mới; tự cải thiện từ phản hồi và thói quen | Đã code, còn kiểm thử trên Facebook thật |
+| An toàn và mở rộng AI | Guardrail và agent trình duyệt bản sản phẩm; thêm nhà cung cấp AI bằng URL và API key | Tiếp theo |
 | Mở rộng | Kết nối API cho Gmail, Outlook, Slack, Teams; các tính năng web app ưu tiên thấp | Dự kiến |
 | Đánh giá | Đo tỷ lệ chặn của guardrail bằng bộ kịch bản tấn công, lấy số liệu cho báo cáo cuối; app làm MCP server (tuỳ chọn) | Dự kiến |
 

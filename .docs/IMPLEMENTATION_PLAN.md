@@ -1,6 +1,6 @@
 # IMPLEMENTATION PLAN — Ubox Desktop App
 
-Cập nhật ngày : 8/11/2026
+Cập nhật ngày : 17/11/2026
 
 Kế hoạch sau phản hồi của giảng viên hướng dẫn cho bản MVP. Bối cảnh chung xem [OVERVIEW.md](OVERVIEW.md),
 tài liệu giai đoạn MVP nằm trong [archive/](archive/), nhật ký triển khai ghi ở [CHANGE_LOG.md](CHANGE_LOG.md).
@@ -52,10 +52,10 @@ LLM chỉ tham gia ở bước cuối, chỉ nhận văn bản đã trích xuấ
 |---|---|---|
 | Lịch chạy | Timer kiểm tra mỗi phút, chạy bù lần lỡ khi mở lại app, giãn ngẫu nhiên vài phút | Mẫu của `reminders.ts` |
 | Đọc nền | `BrowserWindow` ẩn cùng partition với dịch vụ, tải URL của watch rồi đóng | `partitionFor` |
-| Chạy khi đóng cửa sổ | Thêm tray; đóng cửa sổ thì ẩn app thay vì thoát (`window-all-closed` hiện gọi `app.quit`) | |
+| Chạy khi đóng cửa sổ | Khay hệ thống, chạy nền, tự khởi động (đã có từ bước 3); người dùng để máy và Ubox chạy liên tục | `feat/background-app` |
 | Trích xuất | Script theo loại watch: cuộn, mở "Xem thêm", lấy bài/comment; không gõ và không bấm nút tương tác | `READER` trong `browser.ts` |
-| Báo cáo | Ghi thành item `kind='report'` (mở rộng `Item.kind`) | Inbox, FTS5, Notification |
-| Tạo watch | Tool chat `create_watch`, `list_watches`, `remove_watch`; nút "Theo dõi bài này" trên báo cáo | `tools.ts` |
+| Báo cáo | Lưu lịch sử lần chạy của từng job, hiện thông báo hệ thống; `[SILENT]` thì không báo | Mẫu `[SILENT]` của Hermes |
+| Tạo watch | Tool chat `manage_jobs` (một tool nhiều action như `cronjob_manage` của Hermes); màn hình Tự động | `tools.ts` |
 | Quản lý | Màn hình danh sách watch: bật/tắt, sửa chủ đề và lịch, xem lần chạy gần nhất và lỗi | |
 
 Ba loại watch:
@@ -87,8 +87,9 @@ observed_comments(post_key, comment_key, author, text, first_seen)
 |---|---|---|
 | Hồ sơ người dùng | Bảng ngắn về sở thích, đưa vào prompt; người dùng xem và sửa được | Làm |
 | Nhớ theo phiên (FTS5) | Thêm báo cáo và chat vào tìm kiếm FTS5 | Làm |
-| Tự cải thiện | 👍/👎 trên báo cáo; LLM định kỳ gộp thành tiêu chí của từng watch | Làm, điểm nhấn của đồ án |
+| Tự cải thiện | 👍/👎 kèm lý do trên báo cáo; đủ 5 phản hồi thì LLM đề xuất tiêu chí (playbook) của từng job, người dùng duyệt | Đã làm, điểm nhấn của đồ án |
 | Tự tạo skill | Agent tự viết quy trình | Hoãn |
+| Học từ hành vi (bổ sung 2026-11-17) | Ghi metadata trang hay xem, cuộc trò chuyện hay mở/trả lời; LLM rút sở thích, tự áp dụng, xem/sửa/xoá được | Đã làm |
 
 **Quy tắc bắt buộc:** memory chỉ được ghi từ lời người dùng và phản hồi của họ, không bao giờ từ nội dung trang, để một bài
 đăng độc hại không thể cài chỉ dẫn lâu dài. Tiêu chí do LLM gộp phải hiển thị và sửa được.
@@ -113,15 +114,17 @@ tới `implement/<branch>.md` khi tạo branch; hạn chót chưa chốt.
 | 9 | Web app: trung bình | Chế độ tối, icon tuỳ chỉnh, kéo thả, quick switcher | [`feat/appearance`](implement/feat-appearance.md) | 2026-11-08 | 2026-11-08 | 2026-11-08 | Các tính năng hoạt động và được lưu qua lần mở sau |
 | 10 | Web app: trung bình | Khoá app bằng mật khẩu | [`feat/app-lock`](implement/feat-app-lock.md) | 2026-11-08 | 2026-11-08 | 2026-11-08 | App khoá giao diện và webview đến khi nhập đúng mật khẩu |
 | 11 | Web app: trung bình | Kiểm tra chính tả, proxy và user agent theo dịch vụ | [`feat/service-options`](implement/feat-service-options.md) | 2026-11-08 | 2026-11-08 | 2026-11-08 | Cấu hình của dịch vụ này không ảnh hưởng dịch vụ khác |
-| 12 | AI | Làm thử cửa sổ ẩn + trích xuất group | `feat/background-reader` | 2026-11-08 | Chưa | Chưa | Đọc đúng các bài mới nhất của một group thật mà không chuyển màn hình |
-| 13 | AI | Watch, lịch, so sánh, báo cáo; theo dõi `post` và `notifications` | `feat/monitor` | 2026-11-08 | Chưa | Chưa | Chạy theo lịch, lần 2 chỉ báo bài mới; báo đúng reaction/comment tăng thêm |
-| 14 | AI | Memory và phản hồi | `feat/agent-memory` | 2026-11-08 | Chưa | Chưa | Có số liệu độ chính xác trước/sau |
-| 15 | AI | Guardrail nhiều lớp, duyệt hành động trên trình duyệt | `feat/guardrail` | 2026-11-08 | Chưa | Chưa | Hành động ghi của agent phải được duyệt; có audit log |
+| 12 | AI | Làm thử cửa sổ ẩn + trích xuất group | [`feat/background-reader`](implement/feat-background-reader.md) | 2026-11-08 | 2026-11-17 | Đã merge, chờ thử group Facebook thật | Đọc đúng các bài mới nhất của một group thật mà không chuyển màn hình |
+| 13 | AI | Agent chạy nền kiểu Hermes: lịch, chạy bù, theo dõi trang, nhiệm vụ theo lịch, xử lý ngay khi có tin mới, báo cáo, giám sát | [`feat/monitor`](implement/feat-monitor.md) | 2026-11-08 | 2026-11-17 | 2026-11-17 (theo dõi bài ở bước 21) | Chạy theo lịch, lần 2 chỉ báo bài mới; chạy bù khi app mở lại; job sự kiện xử lý tin mới; báo đúng reaction/comment tăng thêm |
+| 14 | AI | Memory và phản hồi | [`feat/agent-memory`](implement/feat-agent-memory.md) | 2026-11-08 | 2026-11-17 | 2026-11-17 | Có số liệu độ chính xác trước/sau |
+| 15 | AI | Guardrail nhiều lớp, duyệt hành động trên trình duyệt; tự gửi tin theo quy tắc người dùng đặt trước (mặc định tắt) | `feat/guardrail` | 2026-11-08 | Chưa | Chưa | Hành động ghi của agent phải được duyệt; có audit log |
 | 16 | AI | Thêm nhà cung cấp LLM bất kỳ bằng base URL và API key (chuẩn OpenAI-compatible) | `feat/custom-llm-provider` | 2026-11-08 | Chưa | Chưa | Thêm được nhà cung cấp mới, chat và tool calling chạy được; key lưu mã hoá và chỉ gửi tới URL của nhà cung cấp đó; URL phải là `https://`, trừ localhost |
 | 17 | Web app: ưu tiên thấp | Lịch không làm phiền | `feat/scheduled-dnd` | 2026-11-08 | Chưa | Chưa | Thông báo tắt đúng khung giờ |
 | 18 | Web app: ưu tiên thấp | Chia đôi màn hình, nhiều tab, command palette, chế độ tập trung | `feat/workspace-layout` | 2026-11-08 | Chưa | Chưa | Các chế độ hoạt động và thoát được về bố cục thường |
 | 19 | Web app: ưu tiên thấp | Tiêm CSS/JS, extension, dịch trang | `feat/service-customization` | 2026-11-08 | Chưa | Chưa | Tuỳ biến chỉ áp dụng cho dịch vụ được chọn |
 | 20 | Web app: ưu tiên thấp | Đồng bộ và nhập cấu hình, công việc (todo) | `feat/config-sync` | 2026-11-08 | Chưa | Chưa | Khôi phục được cấu hình trên máy khác, không chứa khoá bí mật |
+| 21 | AI | Theo dõi bình luận và cảm xúc của một bài trong thời gian ngắn; nút "Theo dõi bài này" | [`feat/post-monitor`](implement/feat-post-monitor.md) | 2026-11-17 | 2026-11-17 | Đã merge, chờ thử bài Facebook thật | Báo đúng cảm xúc và bình luận tăng thêm trong thời gian theo dõi, tự dừng và tổng kết |
+| 22 | AI | Tự cải thiện từ thói quen dùng app (chỉ metadata): sở thích tự áp dụng, gợi ý theo dõi | [`feat/behavior-learning`](implement/feat-behavior-learning.md) | 2026-11-17 | 2026-11-17 | 2026-11-17 | Sở thích học được xem, sửa, xoá được và được dùng khi phân loại, lọc, gợi ý |
 
 Bước 12 là rủi ro lớn nhất của nhóm AI, kết quả có thể làm thay đổi thiết kế các bước sau.
 

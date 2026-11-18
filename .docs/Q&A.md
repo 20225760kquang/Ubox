@@ -2,6 +2,37 @@
 
 Mục mới thêm lên đầu. Tổng quan dự án xem [OVERVIEW.md](OVERVIEW.md), kế hoạch kỹ thuật xem [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
 
+## Claude Code và Hermes Agent chạy 24/7 thế nào, Ubox cần gì để làm trợ lý chạy liên tục? (2026-11-17)
+
+Đối chiếu mã nguồn và tài liệu Hermes Agent `48c7a09` (`cron/`, `gateway/`, `website/docs`) với tài liệu chính thức của Claude Code.
+
+**Hai harness giữ agent chạy liên tục bằng cách nào**
+
+| Cơ chế | Hermes Agent | Claude Code |
+|---|---|---|
+| Tiến trình luôn chạy | `hermes gateway` cài thành dịch vụ systemd/launchd, có `enable-linger` để sống sau khi đăng xuất | Không có daemon cục bộ; bản bền là routine trên cloud, Desktop task cần máy bật |
+| Lịch | Mỗi 60 giây tick đọc `jobs.json`, có khoá chống chạy chồng; hỗ trợ một lần, `every 2h`, cron, ISO | `/loop` và cron chỉ sống trong phiên, hết hạn sau 7 ngày; `/schedule` tạo routine cron trên cloud |
+| Lần chạy lỡ | Mỗi lần đến hạn chạy nhiều nhất một lần; lỡ thì chạy bù trong cửa sổ ân hạn, nhiều lần lỡ gộp làm một, lần bỏ qua có ghi lý do | Routine trên cloud không phụ thuộc máy |
+| Theo dõi thay đổi | `monitor_script`/`monitor_url`: băm đầu ra, không đổi thì không gọi LLM; script-only job không tốn token; trả `[SILENT]` thì không gửi gì | Công cụ Monitor đẩy từng dòng output của lệnh nền về cho agent; hook theo sự kiện |
+| Ngữ cảnh mỗi lần chạy | Job chạy phiên mới, prompt phải tự đủ; `/heartbeat` chạy lại trong cùng phiên khi rảnh | `/loop` chạy trong phiên hiện tại; `claude -p` chạy headless một lượt |
+| Hành động nguy hiểm khi không có người | `approvals.cron_mode: deny` mặc định | Chế độ không tương tác dừng lệnh nền khi hết giờ; quyền theo cấu hình |
+| Giám sát | Trạng thái từng job (`ok`, `error`, `delivery_failed`), `hermes cron status/doctor`, heartbeat của scheduler, OTLP | Danh sách tác vụ trong phiên, lịch sử routine |
+
+**Kết luận cho Ubox**
+
+1. Chạy 24/7 không nằm ở vòng lặp chat mà ở một tiến trình chủ luôn chạy, giữ lịch bền trong cơ sở dữ liệu. Với Ubox, tiến trình đó là main process Electron: đã có khay, chạy nền và tự khởi động (bước 3).
+2. Ubox là app desktop nên chỉ chạy khi máy bật và không ngủ. Phải chạy bù khi app mở lại hoặc khi máy thức dậy (`powerMonitor` `resume`), và báo rõ khoảng thời gian đã lỡ. Chạy trên server thì 24/7 thật, nhưng phiên đăng nhập mạng xã hội phải rời máy người dùng, nên để sau đồ án.
+3. Hai loại kích hoạt: theo **lịch** (đọc group, bài viết, trang thông báo) và theo **sự kiện** (tin mới từ Telegram MTProto hoặc thông báo webview đi qua `Registry`). Loại sự kiện phản hồi gần như tức thời và đã có sẵn đường dẫn.
+4. Trước khi gọi LLM phải có cổng rẻ: trích xuất bằng script cố định, so với lần trước, không có gì mới thì im lặng. Lấy ý tưởng `monitor_script` và `[SILENT]` của Hermes.
+5. Job chạy nền chỉ có quyền đọc. Nhắn tin thay người dùng chia ba mức: chỉ báo; soạn nháp và chờ duyệt (đã có `PendingStore`); tự gửi theo quy tắc người dùng đặt trước cho từng người hoặc từng nhóm, kèm audit log và thời gian huỷ. Mức ba thuộc bước 15 (guardrail), mặc định tắt, giống `cron_mode: deny`.
+6. Cần màn hình giám sát: heartbeat của scheduler, lần chạy gần nhất, lỗi và lần lỡ của từng job.
+
+Nguồn: [Claude Code: Run prompts on a schedule](https://code.claude.com/docs/en/scheduled-tasks),
+[Claude Code: Routines](https://code.claude.com/docs/en/routines),
+[Claude Code: Run programmatically](https://code.claude.com/docs/en/headless),
+[Claude Code: Tools reference](https://code.claude.com/docs/en/tools-reference),
+Hermes Agent `website/docs/developer-guide/cron-internals.md`, `guides/cron-script-only.md`, `user-guide/features/cron.md`, `heartbeat.md`, `loops.md`, `user-guide/security.md`, `cron/monitor.py`.
+
 ## Có tài liệu học Electron bằng tiếng Việt không? (2026-11-08)
 
 Rất ít: tìm kiếm không thấy khoá học dạy hoàn toàn bằng tiếng Việt hay chuỗi bài về IPC và bảo mật. Có bài nhập môn
