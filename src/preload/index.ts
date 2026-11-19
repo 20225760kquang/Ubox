@@ -43,12 +43,6 @@ const api = {
     status: () => invoke<Partial<Record<Source, ConnectorStatus>>>('connectors:status'),
     onStatus: (cb: (source: Source, status: ConnectorStatus) => void) => on('connector:status', cb)
   },
-  telegram: {
-    login: (phone: string) => invoke<void>('telegram:login', phone),
-    submitCode: (code: string) => invoke<void>('telegram:code', code),
-    submitPassword: (pw: string) => invoke<void>('telegram:password', pw),
-    logout: () => invoke<void>('telegram:logout')
-  },
   telegramBot: {
     status: () => invoke<BotStatus>('telegramBot:status'),
     onStatus: (cb: (s: BotStatus) => void) => on('telegramBot:status', cb)

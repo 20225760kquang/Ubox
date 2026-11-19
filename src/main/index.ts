@@ -288,10 +288,6 @@ app.whenReady().then(async () => {
   )
 
   ipcMain.handle('connectors:status', () => registry.statuses())
-  ipcMain.handle('telegram:login', (_e, phone: string) => telegram.login(String(phone)))
-  ipcMain.handle('telegram:code', (_e, code: string) => telegram.submitCode(String(code)))
-  ipcMain.handle('telegram:password', (_e, pw: string) => telegram.submitPassword(String(pw)))
-  ipcMain.handle('telegram:logout', () => telegram.logout())
 
   ipcMain.handle('ai:draft', (_e, itemId: string, instruction?: string) => draftReply(db, createLlm(settings), itemId, instruction))
   ipcMain.handle('ai:models', (_e, providerId: string) => listModels(settings, String(providerId)))

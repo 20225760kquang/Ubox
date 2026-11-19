@@ -1,3 +1,7 @@
+## 2026-11-19 · `feat/accounts-cleanup`
+
+- Bỏ màn Accounts và thẻ đăng nhập Telegram (MTProto) trong Cài đặt; workspace Google dùng logo Google.
+
 ## 2026-11-19 · `feat/download-toast`
 
 - Thanh trên căn giữa cụm điều hướng và ô tìm kiếm; bỏ màn Tải xuống, thay bằng thông báo "Download complete" có nút mở tệp và mở thư mục (thư mục lưu đặt trong Cài đặt).

@@ -8,7 +8,6 @@ import Assistant, { type AgentTarget } from './views/Assistant'
 import { describeStep } from '../../main/ai/steps'
 import { ServiceMenu } from './views/ServiceMenu'
 import type { AgentStep } from '../../main/ai/assistant'
-import Accounts from './views/Accounts'
 import Settings from './views/Settings'
 import Services from './views/Services'
 import SocialView from './views/SocialView'
@@ -17,9 +16,10 @@ import { DownloadToasts } from './views/DownloadToasts'
 import QuickSwitcher from './views/QuickSwitcher'
 import LockScreen from './views/LockScreen'
 import { Icon, ServiceIcon } from './ui'
+import googleMark from './assets/google.svg'
 import uboxLogo from './assets/ubox.svg'
 
-type View = 'inbox' | 'assistant' | 'accounts' | 'settings' | 'services' | `service:${string}`
+type View = 'inbox' | 'assistant' | 'settings' | 'services' | `service:${string}`
 
 const ALL = ''
 /**
@@ -315,7 +315,6 @@ export default function App(): React.ReactNode {
         />
         <BarButton icon="inbox" label={t('Hộp thư hợp nhất')} active={view === 'inbox'} badge={totalUnread} onClick={() => setView('inbox')} />
         <BarButton icon="grid" label={t('Dịch vụ & Workspace')} active={view === 'services'} onClick={() => setView('services')} />
-        <BarButton icon="user" label={t('Tài khoản')} active={view === 'accounts'} onClick={() => setView('accounts')} />
         <BarButton icon="settings" label={t('Cài đặt')} active={view === 'settings'} onClick={() => setView('settings')} />
         </div>
       </header>
@@ -340,7 +339,7 @@ export default function App(): React.ReactNode {
           <div className="h-px w-8 shrink-0 bg-slate-200" />
           {[
             { id: ALL, name: t('Tất cả dịch vụ'), mark: <Icon name="home" className="size-5 text-slate-600" /> },
-            { id: '@google', name: 'Google Workspace', mark: <ServiceIcon source="gmail" name="Google Workspace" size="size-6" /> },
+            { id: '@google', name: 'Google Workspace', mark: <img src={googleMark} alt="" className="size-6" /> },
             { id: '@microsoft', name: 'Microsoft 365', mark: <MicrosoftMark /> },
             ...workspaces.map((w) => ({
               id: w.id,
@@ -461,7 +460,6 @@ export default function App(): React.ReactNode {
             <div className={view === 'assistant' ? 'h-full' : 'hidden'}>
               <Assistant target={agentTarget} />
             </div>
-            {view === 'accounts' && <Accounts />}
             {view === 'settings' && <Settings />}
             {view === 'services' && <Services services={services} workspaces={workspaces} onChanged={reloadServices} />}
             {/* Webviews of every enabled service stay mounted, even outside the current workspace,

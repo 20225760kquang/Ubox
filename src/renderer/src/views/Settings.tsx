@@ -51,7 +51,6 @@ function AppLockSection(): React.ReactNode {
 
 export default function Settings(): React.ReactNode {
   const { s, set, save, hasSecret, status } = useSettingsForm()
-  const [apiHash, setApiHash] = useState('')
   if (!s) return null
 
   return (
@@ -61,24 +60,6 @@ export default function Settings(): React.ReactNode {
           <h1 className="text-xl font-semibold">{t('Cài đặt')}</h1>
         </div>
 
-        <section className="space-y-4 rounded-lg bg-white p-5 ring-1 ring-slate-200">
-          <h2 className="font-medium">{t('Tài khoản Telegram')}</h2>
-          <Field label="api_id">
-            <input className={inputClass} value={s.telegramApiId} onChange={(e) => set('telegramApiId', e.target.value)} />
-          </Field>
-          <Field label="api_hash">
-            <input
-              className={inputClass}
-              type="password"
-              placeholder={hasSecret.telegramApiHash ? t('•••••• (đã lưu, nhập để thay)') : ''}
-              value={apiHash}
-              onChange={(e) => setApiHash(e.target.value)}
-            />
-          </Field>
-          <Field label={t('Proxy cho Telegram')}>
-            <input className={inputClass} value={s.telegramProxy} onChange={(e) => set('telegramProxy', e.target.value)} />
-          </Field>
-        </section>
 
         <section className="space-y-4 rounded-lg bg-white p-5 ring-1 ring-slate-200">
           <h2 className="font-medium">{t('Nhắc nhở')}</h2>
@@ -154,7 +135,7 @@ export default function Settings(): React.ReactNode {
           </Field>
         </section>
 
-        <SaveBar status={status} label={t('Lưu cài đặt')} onSave={() => void save({ telegramApiHash: apiHash }).then((ok) => ok && setApiHash(''))} />
+        <SaveBar status={status} label={t('Lưu cài đặt')} onSave={() => void save()} />
 
         <AppLockSection />
       </div>

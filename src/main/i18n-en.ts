@@ -440,6 +440,7 @@ export const EN: Record<string, string> = {
   "Tải xuống hoàn tất": "Download complete",
   "Tải xuống thất bại": "Download failed",
   "Mở tệp": "Open file",
+  "Chưa có tin hay thông báo nào.": "No messages or notifications yet.",
   "Tất cả dịch vụ": "All services",
   "Xoá dịch vụ": "Remove service"
 }

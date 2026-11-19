@@ -88,7 +88,7 @@ export default function Inbox({
         <ul className="flex-1 overflow-y-auto">
           {items.length === 0 && (
             <li className="p-6 text-center text-sm text-slate-400">
-              {t('Chưa có gì. Kết nối Telegram ở mục Tài khoản hoặc thêm dịch vụ ở thanh bên.')}
+              {t('Chưa có tin hay thông báo nào.')}
             </li>
           )}
           {items.map((it) => (
