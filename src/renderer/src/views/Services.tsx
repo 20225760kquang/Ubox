@@ -61,9 +61,6 @@ export default function Services({
 
         <section className="space-y-4 rounded-lg bg-white p-5 ring-1 ring-slate-200">
           <h2 className="font-medium">{t('Thêm dịch vụ')}</h2>
-          <p className="text-sm text-slate-500">
-            {t('Thêm cùng một nền tảng nhiều lần để dùng nhiều tài khoản; mỗi lần thêm có phiên đăng nhập riêng.')}
-          </p>
           {CATEGORIES.map((c) => (
             <div key={c}>
               <div className="mb-2 text-xs font-medium tracking-wide text-slate-400 uppercase">{t(CATEGORY_LABEL[c])}</div>
@@ -192,14 +189,10 @@ export default function Services({
               />
             </div>
           ))}
-          <p className="text-xs text-slate-500">
-            {t('URL để trống = địa chỉ mặc định của nền tảng. Ví dụ Outlook công ty/trường: https://outlook.office.com/mail/')}
-          </p>
         </section>
 
         <section className="space-y-3 rounded-lg bg-white p-5 ring-1 ring-slate-200">
           <h2 className="font-medium">Workspace</h2>
-          <p className="text-sm text-slate-500">{t('Nhóm dịch vụ theo ngữ cảnh, ví dụ Công việc · Bạn bè · Game. Chọn workspace ở đầu thanh bên.')}</p>
           {workspaces.map((w) => (
             <div key={w.id} className="flex gap-2">
               <input

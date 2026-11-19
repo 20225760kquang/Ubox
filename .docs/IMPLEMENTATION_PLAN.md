@@ -134,6 +134,7 @@ tới `implement/<branch>.md` khi tạo branch; hạn chót chưa chốt.
 | 29 | AI | Khu Trợ lý Ubox: Chat, Kênh, Model, Bộ nhớ, Cron; báo kết quả Cron về phiên chat hoặc Telegram | [`feat/agent-hub`](implement/feat-agent-hub.md) | 2026-11-19 | 2026-11-19 | 2026-11-19 | Cấu hình trợ lý nằm trong khu Trợ lý, Cài đặt chỉ còn phần chung; báo cáo về đúng nơi đã chọn |
 | 30 | AI | Mục Chat mở cuộc trò chuyện mới, bỏ nút trùng | [`fix/chat-nav`](implement/fix-chat-nav.md) | 2026-11-19 | 2026-11-19 | 2026-11-19 | Bấm Chat mở phiên mới, không còn nút "+ Cuộc trò chuyện mới" |
 | 31 | Web app | Giao diện tiếng Anh làm mặc định, chọn ngôn ngữ trong Cài đặt | [`feat/i18n-en`](implement/feat-i18n-en.md) | 2026-11-19 | 2026-11-19 | 2026-11-19 | App mở bằng tiếng Anh, đổi được sang tiếng Việt ngay; báo cáo agent theo ngôn ngữ đã chọn |
+| 32 | Web app | Gọn điều hướng kiểu Rambox: menu chuột phải cho dịch vụ, workspace trên thanh bên, thanh trên ít nút hơn, bỏ chú thích | [`feat/rail-ux`](implement/feat-rail-ux.md) | 2026-11-19 | 2026-11-19 | 2026-11-19 | Quản lý dịch vụ bằng chuột phải, chọn và tạo workspace trên thanh bên, thanh trên không còn nút trùng |
 
 Bước 12 là rủi ro lớn nhất của nhóm AI, kết quả có thể làm thay đổi thiết kế các bước sau.
 

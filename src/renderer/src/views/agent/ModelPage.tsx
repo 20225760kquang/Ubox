@@ -36,9 +36,9 @@ export default function ModelPage(): React.ReactNode {
   const current = PROVIDERS.find((p) => p.id === s.llmProvider) ?? PROVIDERS[0]
 
   return (
-    <Page title="Model" intro={t('Mô hình AI mà trợ lý dùng ở mọi nơi: chat trên máy, Telegram, việc tự động và đặt tên cuộc trò chuyện.')}>
+    <Page title="Model">
       <Card title={t('Nhà cung cấp và model')}>
-        <Field label={t('Nhà cung cấp')} hint={t('Hiện hỗ trợ OpenRouter và Together AI')}>
+        <Field label={t('Nhà cung cấp')}>
           <select
             className={inputClass}
             value={s.llmProvider}
@@ -57,15 +57,10 @@ export default function ModelPage(): React.ReactNode {
             ))}
           </select>
         </Field>
-        <Field
-          label="Model"
-          hint={`${models.length ? t('{n} model chat từ API của {provider}', { n: models.length, provider: current.name }) : t('Mã model của {provider}, ví dụ {model}', { provider: current.name, model: current.defaultModel })}${
-            current.id === 'together' && !providerHasKey ? ` · ${t('lưu API key để tải danh sách')}` : ''
-          }`}
-        >
+        <Field label="Model">
           <ModelSelect value={s.llmModel} models={models} onChange={(m) => set('llmModel', m)} />
         </Field>
-        <Field label={t('Mức suy luận mặc định')} hint={t('Đổi nhanh được ở ô nhập của chat; chỉ áp cho chat, không áp cho việc tự động')}>
+        <Field label={t('Mức suy luận mặc định')}>
           <select className={inputClass} value={s.llmEffort} onChange={(e) => set('llmEffort', e.target.value as AppSettings['llmEffort'])}>
             {EFFORTS.map((x) => (
               <option key={x.value} value={x.value}>
@@ -78,7 +73,6 @@ export default function ModelPage(): React.ReactNode {
       <Card title={t('Kết nối')}>
         <Field
           label={`API key ${current.name}`}
-          hint={t('Tạo tại {page} · mỗi nhà cung cấp một key riêng, lưu mã hoá bằng keyring của hệ điều hành', { page: KEY_PAGE[current.id] ?? current.baseUrl })}
         >
           <input
             className={inputClass}
@@ -89,7 +83,7 @@ export default function ModelPage(): React.ReactNode {
             onChange={(e) => setApiKey(e.target.value)}
           />
         </Field>
-        <Field label="Proxy HTTP" hint={t('Cho các lệnh gọi AI và bot Telegram · trống = dùng biến môi trường HTTPS_PROXY; "direct" = không dùng proxy')}>
+        <Field label="Proxy HTTP">
           <input className={inputClass} value={s.httpProxy} onChange={(e) => set('httpProxy', e.target.value)} />
         </Field>
       </Card>

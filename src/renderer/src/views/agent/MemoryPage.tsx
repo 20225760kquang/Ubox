@@ -25,9 +25,8 @@ export default function MemoryPage({ onOpenJob }: { onOpenJob: (id: string) => v
   const learned = jobs.filter((j) => j.playbook.trim())
 
   return (
-    <Page title={t('Bộ nhớ')} intro={t('Những gì trợ lý biết về bạn. Trợ lý dùng chúng khi chat, khi xếp ưu tiên hộp thư và khi lọc báo cáo; bạn xem, sửa hoặc xoá được tất cả.')}>
+    <Page title={t('Bộ nhớ')}>
       <Card title={t('Hồ sơ của bạn')} aside={<span className="text-xs text-slate-400">{s.userProfile.length}/{MAX_PROFILE_CHARS}</span>}>
-        <p className="text-xs text-slate-500">{t('Chỉ bạn viết được; nội dung trang web không bao giờ được ghi vào đây.')}</p>
         <textarea
           aria-label={t('Hồ sơ của bạn')}
           className={`${inputClass} min-h-24`}
@@ -39,9 +38,6 @@ export default function MemoryPage({ onOpenJob }: { onOpenJob: (id: string) => v
       </Card>
 
       <Card title={t('Sở thích học từ thói quen')}>
-        <p className="text-xs text-slate-500">
-          {t('Ubox ghi địa chỉ (không kèm tham số), tiêu đề và thời gian bạn xem từng trang, cùng cuộc trò chuyện bạn mở, rồi rút ra sở thích. Chỉ lưu trên máy này 30 ngày; chỉ tiêu đề và địa chỉ được gửi tới AI. Đã ghi {n} lượt trong 30 ngày.', { n: activity.count })}
-        </p>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={s.learnFromActivity} onChange={(e) => set('learnFromActivity', e.target.checked)} />
           {t('Học từ thói quen dùng app')}
@@ -96,9 +92,6 @@ export default function MemoryPage({ onOpenJob }: { onOpenJob: (id: string) => v
       <SaveBar status={status} onSave={() => void save()} />
 
       <Card title={t('Tiêu chí học từ phản hồi')} aside={<span className="text-xs text-slate-400">{t('{n} việc', { n: learned.length })}</span>}>
-        <p className="text-xs text-slate-500">
-          {t('Khi bạn chấm 👍/👎 báo cáo của một việc tự động, trợ lý đề xuất tiêu chí cho việc đó; tiêu chí chỉ áp dụng sau khi bạn duyệt. Sửa trong trang Cron.')}
-        </p>
         {!learned.length && <p className="text-sm text-slate-400">{t('Chưa có việc nào có tiêu chí.')}</p>}
         <ul className="space-y-3">
           {learned.map((j) => (

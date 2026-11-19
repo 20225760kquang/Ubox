@@ -37,9 +37,6 @@ export default function Accounts(): React.ReactNode {
               {tg.account ? ` · ${tg.account}` : ''}
             </span>
           </div>
-          <p className="text-sm text-slate-500">
-            {t('Kết nối qua API chính thức MTProto. Cần nhập api_id/api_hash ở mục Cài đặt trước.')}
-          </p>
           {tg.error && <div className="text-sm text-red-600">{tg.error}</div>}
 
           {(tg.state === 'disconnected' || tg.state === 'error') && (
@@ -91,10 +88,6 @@ export default function Accounts(): React.ReactNode {
 
         <section className="space-y-3 rounded-lg bg-white p-5 ring-1 ring-slate-200">
           <h2 className="font-medium">{t('Dịch vụ web')}</h2>
-          <p className="text-sm text-slate-500">
-            {t('Các nền tảng khác chạy dưới dạng trang web nhúng: thêm ở mục "Thêm / quản lý dịch vụ" trên thanh bên, mở và đăng nhập như trên trình duyệt. App ghi nhận thông báo mà trang hiển thị cho bạn; Trợ lý AI chỉ thao tác trên trang khi bạn yêu cầu trong khung chat.')}
-            {t('Nhớ bật thông báo trình duyệt trong cài đặt của từng trang.')}
-          </p>
         </section>
       </div>
     </div>

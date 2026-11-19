@@ -99,7 +99,6 @@ function CreateForm({ services, onCreated }: { services: Service[]; onCreated: (
           </button>
         ))}
       </div>
-      <p className="text-xs text-slate-500">{t(KIND_HINT[f.kind])}</p>
       <input aria-label={t('Tên')} className={inputClass} placeholder={t('Tên (tuỳ chọn)')} value={f.name} onChange={(e) => set('name', e.target.value)} />
       {(f.kind === 'watch' || f.kind === 'post') && (
         <>
@@ -155,9 +154,6 @@ function CreateForm({ services, onCreated }: { services: Service[]; onCreated: (
               onChange={(e) => set('duration', e.target.value)}
             />
           </div>
-          <p className="mt-1 text-xs text-slate-500">
-            {t('"every 3h", "30m" (lặp lại) · "in 30m" (một lần) · "every day at 8am", "weekdays at 9am" · cron "0 9 * * *"')}
-          </p>
         </div>
       )}
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
@@ -372,9 +368,6 @@ export default function Automation({ focusJobId, onOpenConversation }: { focusJo
             {stale ? t('⚠️ Bộ lập lịch chưa chạy gần đây') : t('● Bộ lập lịch hoạt động · kiểm tra lúc {time}', { time: new Date(lastTickAt).toLocaleTimeString(locale()) })}
           </span>
         </div>
-        <p className="text-sm text-slate-500">
-          {t('Việc trợ lý tự làm theo lịch hoặc khi có tin mới, chạy khi Ubox đang mở hoặc chạy nền trong khay. Máy tắt hoặc ngủ thì lần lỡ được chạy bù một lần khi Ubox chạy lại. Kết quả báo về bot Telegram hoặc một phiên chat trong app; việc nhờ trợ lý tạo (vd. "theo dõi group X về học bổng 3 lần mỗi ngày") báo về đúng nơi bạn nhờ.')}
-        </p>
         <Suggestions onCreated={() => void load()} />
         <CreateForm services={services} onCreated={() => void load()} />
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}

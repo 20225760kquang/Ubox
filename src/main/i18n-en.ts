@@ -434,5 +434,9 @@ export const EN: Record<string, string> = {
   "Tuỳ chỉnh": "Custom",
   "Cao": "High",
   "Proxy cho Telegram": "Telegram proxy",
-  "Trang hay xem": "Frequently visited page"
+  "Trang hay xem": "Frequently visited page",
+  "Tạo workspace": "New workspace",
+  "Đang bật": "Enabled",
+  "Tất cả dịch vụ": "All services",
+  "Xoá dịch vụ": "Remove service"
 }

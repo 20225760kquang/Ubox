@@ -31,7 +31,6 @@ function AppLockSection(): React.ReactNode {
   return (
     <section className="space-y-3 rounded-lg bg-white p-5 ring-1 ring-slate-200">
       <h2 className="font-medium">{t('Khoá ứng dụng')}</h2>
-      <p className="text-xs text-slate-500">{t('Khi đặt mật khẩu, app cấp một mã khôi phục để dùng nếu quên. Mất cả mật khẩu lẫn mã thì không mở khoá được, trừ khi xoá dữ liệu ứng dụng.')}</p>
       {code && <RecoveryCode code={code} onDone={() => setCode(null)} />}
       {enabled && <input aria-label={t('Mật khẩu hiện tại')} className={inputClass} type="password" placeholder={t('Mật khẩu hiện tại')} value={current} onChange={(e) => setCurrent(e.target.value)} />}
       <input aria-label={t('Mật khẩu mới')} className={inputClass} type="password" placeholder={t('Mật khẩu mới')} value={next} onChange={(e) => setNext(e.target.value)} />
@@ -60,15 +59,11 @@ export default function Settings(): React.ReactNode {
       <div className="mx-auto max-w-2xl space-y-6">
         <div>
           <h1 className="text-xl font-semibold">{t('Cài đặt')}</h1>
-          <p className="mt-1 text-sm text-slate-500">{t('Cài đặt chung của ứng dụng. Model, kênh chat, bộ nhớ và việc tự động của trợ lý nằm trong khu Trợ lý Ubox (ô đầu sidebar).')}</p>
         </div>
 
         <section className="space-y-4 rounded-lg bg-white p-5 ring-1 ring-slate-200">
           <h2 className="font-medium">{t('Tài khoản Telegram')}</h2>
-          <p className="text-xs text-slate-500">
-            {t('Đăng nhập tài khoản Telegram của bạn (MTProto) để tin nhắn vào Hộp thư và trợ lý gửi trả lời sau khi bạn duyệt. Muốn chat với trợ lý qua bot Telegram, xem Trợ lý Ubox → Kênh.')}
-          </p>
-          <Field label="api_id" hint={t('Tạo tại my.telegram.org → API development tools')}>
+          <Field label="api_id">
             <input className={inputClass} value={s.telegramApiId} onChange={(e) => set('telegramApiId', e.target.value)} />
           </Field>
           <Field label="api_hash">
@@ -80,14 +75,14 @@ export default function Settings(): React.ReactNode {
               onChange={(e) => setApiHash(e.target.value)}
             />
           </Field>
-          <Field label={t('Proxy cho Telegram')} hint={t('http://host:port hoặc socks5://host:port; trống = kết nối trực tiếp')}>
+          <Field label={t('Proxy cho Telegram')}>
             <input className={inputClass} value={s.telegramProxy} onChange={(e) => set('telegramProxy', e.target.value)} />
           </Field>
         </section>
 
         <section className="space-y-4 rounded-lg bg-white p-5 ring-1 ring-slate-200">
           <h2 className="font-medium">{t('Nhắc nhở')}</h2>
-          <Field label={t('Nhắc tin cần trả lời sau (phút)')} hint={t('0 = tắt nhắc nhở')}>
+          <Field label={t('Nhắc tin cần trả lời sau (phút)')}>
             <input
               className={inputClass}
               type="number"
@@ -116,10 +111,10 @@ export default function Settings(): React.ReactNode {
               <option value="dark">{t('Tối')}</option>
             </select>
           </Field>
-          <Field label={t('Tự ngủ đông dịch vụ không dùng sau (phút)')} hint={t('0 = không tự ngủ đông. Dịch vụ ngủ đông giải phóng RAM, giữ đăng nhập, nhưng không nhận thông báo cho tới khi mở lại')}>
+          <Field label={t('Tự ngủ đông dịch vụ không dùng sau (phút)')}>
             <input className={inputClass} type="number" min={0} value={s.hibernateMinutes} onChange={(e) => set('hibernateMinutes', Number(e.target.value))} />
           </Field>
-          <Field label={t('Thư mục tải xuống')} hint={t('Trống = thư mục Tải xuống của hệ thống')}>
+          <Field label={t('Thư mục tải xuống')}>
             <div className="flex gap-2">
               <input className={inputClass} value={s.downloadDir} onChange={(e) => set('downloadDir', e.target.value)} />
               <Button
@@ -154,7 +149,7 @@ export default function Settings(): React.ReactNode {
 
         <section className="space-y-3 rounded-lg bg-white p-5 ring-1 ring-slate-200">
           <h2 className="font-medium">{t('Tự khoá')}</h2>
-          <Field label={t('Khoá sau khi máy không dùng (phút)')} hint={t('0 = không tự khoá; cần đặt mật khẩu ở mục dưới')}>
+          <Field label={t('Khoá sau khi máy không dùng (phút)')}>
             <input className={inputClass} type="number" min={0} value={s.lockIdleMinutes} onChange={(e) => set('lockIdleMinutes', Number(e.target.value))} />
           </Field>
         </section>

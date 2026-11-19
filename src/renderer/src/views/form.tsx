@@ -3,17 +3,16 @@ import { useEffect, useRef, useState } from 'react'
 import type { AppSettings } from '../../../main/settings'
 import { Button } from '../ui'
 
-export function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }): React.ReactNode {
+export function Field({ label, children }: { label: string; children: React.ReactNode }): React.ReactNode {
   return (
     <label className="block space-y-1">
       <span className="text-sm font-medium text-slate-700">{label}</span>
       {children}
-      {hint && <span className="block text-xs text-slate-500">{hint}</span>}
     </label>
   )
 }
 
-export const Card = ({ title, aside, children }: { title: string; aside?: React.ReactNode; children: React.ReactNode }): React.ReactNode => (
+export const Card = ({ title, aside, children }: { title: string; aside?: React.ReactNode; children?: React.ReactNode }): React.ReactNode => (
   <section className="space-y-4 rounded-lg bg-white p-5 ring-1 ring-slate-200">
     <div className="flex items-center gap-3">
       <h2 className="flex-1 font-medium">{title}</h2>
@@ -23,12 +22,11 @@ export const Card = ({ title, aside, children }: { title: string; aside?: React.
   </section>
 )
 
-export const Page = ({ title, intro, children }: { title: string; intro?: string; children: React.ReactNode }): React.ReactNode => (
+export const Page = ({ title, children }: { title: string; children: React.ReactNode }): React.ReactNode => (
   <div className="h-full overflow-y-auto p-8">
     <div className="mx-auto max-w-2xl space-y-6">
       <div>
         <h1 className="text-xl font-semibold">{title}</h1>
-        {intro && <p className="mt-1 text-sm text-slate-500">{intro}</p>}
       </div>
       {children}
     </div>

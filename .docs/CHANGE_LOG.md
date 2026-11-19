@@ -1,3 +1,7 @@
+## 2026-11-19 · `feat/rail-ux`
+
+- Chuột phải vào dịch vụ để bật/ngủ đông, tắt âm thanh, thông báo hoặc xoá; workspace hiển thị trên thanh bên (Tất cả, Google Workspace, Microsoft 365, workspace tự tạo, nút +); thanh trên bỏ nút theo dõi bài, ngủ đông và ô chọn workspace, đổi icon Cài đặt; bỏ chú thích ở các trang cấu hình.
+
 ## 2026-11-19 · `feat/i18n-en`
 
 - Giao diện tiếng Anh (mặc định) và tiếng Việt, chọn trong Cài đặt và đổi ngay; menu, khay, thông báo, bot Telegram cũng đổi theo; báo cáo của agent viết theo ngôn ngữ đã chọn.

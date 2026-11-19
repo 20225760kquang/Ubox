@@ -6,6 +6,7 @@ import { moveTo, recipeOf, serviceUrl, type Service, type Workspace } from '../.
 import Inbox from './views/Inbox'
 import Assistant, { type AgentTarget } from './views/Assistant'
 import { describeStep } from '../../main/ai/steps'
+import { ServiceMenu } from './views/ServiceMenu'
 import type { AgentStep } from '../../main/ai/assistant'
 import Accounts from './views/Accounts'
 import Settings from './views/Settings'
@@ -21,6 +22,23 @@ import uboxLogo from './assets/ubox.svg'
 type View = 'inbox' | 'assistant' | 'accounts' | 'settings' | 'services' | 'downloads' | `service:${string}`
 
 const ALL = ''
+/**
+ * Workspaces every install has, like Rambox's: the suite's services together, even before the user makes any.
+ * They are filters over recipes, not stored workspaces.
+ */
+const PRESETS: { id: string; name: string; recipes: string[] }[] = [
+  { id: '@google', name: 'Google Workspace', recipes: ['gmail'] },
+  { id: '@microsoft', name: 'Microsoft 365', recipes: ['outlook', 'teams'] }
+]
+
+const MicrosoftMark = (): React.ReactNode => (
+  <svg viewBox="0 0 24 24" className="size-6" aria-hidden>
+    <rect x="2" y="2" width="9.5" height="9.5" fill="#f25022" />
+    <rect x="12.5" y="2" width="9.5" height="9.5" fill="#7fba00" />
+    <rect x="2" y="12.5" width="9.5" height="9.5" fill="#00a4ef" />
+    <rect x="12.5" y="12.5" width="9.5" height="9.5" fill="#ffb900" />
+  </svg>
+)
 const loadWorkspace = (): string => {
   try {
     return localStorage.getItem('workspace') ?? ALL
@@ -98,6 +116,9 @@ export default function App(): React.ReactNode {
   const [notificationsMuted, setNotificationsMuted] = useState(false)
   // Hibernated services have no webview at all, which is what frees their memory; the session stays on disk
   const [sleeping, setSleeping] = useState<ReadonlySet<string>>(new Set())
+  /** Right-click panel of a service in the rail */
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null)
+  const [naming, setNaming] = useState(false)
   const lastUsed = useRef(new Map<string, number>())
   const startedAt = useRef(Date.now())
   // null until the main process answers, so nothing flashes on screen before the lock appears
@@ -135,8 +156,14 @@ export default function App(): React.ReactNode {
 
   const hibernate = (id: string): void => {
     setSleeping((s) => new Set(s).add(id))
-    setView('assistant')
+    if (view === `service:${id}`) setView('assistant')
   }
+  const wake = (id: string): void =>
+    setSleeping((s) => {
+      const next = new Set(s)
+      next.delete(id)
+      return next
+    })
 
   useEffect(() => {
     const timer = setInterval(async () => {
@@ -150,18 +177,6 @@ export default function App(): React.ReactNode {
     }, 30_000)
     return () => clearInterval(timer)
   }, [services, view])
-
-  // Follows the post on screen with the defaults (15 min, 6 h); the first read runs now to set the baseline
-  const followPost = async (): Promise<void> => {
-    if (!current || !currentView) return
-    try {
-      const job = await window.api.jobs.create({ kind: 'post', serviceId: current.id, url: currentView.getURL(), name: `${t('Bài')}: ${currentView.getTitle().slice(0, 60)}` })
-      void window.api.jobs.run(job.id)
-      openAgent('cron', job.id)
-    } catch (e) {
-      alert(String(e).replace(/^Error: (Error invoking remote method '[^']+': )?(Error: )?/, ''))
-    }
-  }
 
   const toggleNotifications = (): void => {
     setNotificationsMuted(!notificationsMuted)
@@ -212,9 +227,10 @@ export default function App(): React.ReactNode {
   }
 
   // A workspace deleted in the meantime falls back to showing everything
-  const workspace = workspaces.some((w) => w.id === savedWorkspace) ? savedWorkspace : ALL
+  const workspace = PRESETS.some((p) => p.id === savedWorkspace) || workspaces.some((w) => w.id === savedWorkspace) ? savedWorkspace : ALL
   const enabled = services.filter((s) => s.enabled)
-  const shown = enabled.filter((s) => !workspace || !s.workspaceId || s.workspaceId === workspace)
+  const preset = PRESETS.find((p) => p.id === workspace)
+  const shown = enabled.filter((s) => (preset ? preset.recipes.includes(s.recipe) : !workspace || !s.workspaceId || s.workspaceId === workspace))
   const totalUnread = Object.values(counts).reduce((a, b) => a + b, 0)
   const current = view.startsWith('service:') ? services.find((s) => `service:${s.id}` === view) : undefined
   const currentView = current ? webviews.current.get(current.id) : undefined
@@ -269,8 +285,6 @@ export default function App(): React.ReactNode {
           disabled={!current}
           onClick={() => current && void currentView?.loadURL(serviceUrl(current))}
         />
-        <BarButton icon="eye" label={t('Theo dõi bình luận và cảm xúc của bài đang xem')} disabled={!currentView} onClick={() => void followPost()} />
-        <BarButton icon="moon" label={t('Ngủ đông dịch vụ này')} disabled={!current} onClick={() => current && hibernate(current.id)} />
         <form
           className="mx-3 flex max-w-xl flex-1 items-center gap-2 rounded-md bg-white/15 px-3 py-1.5 focus-within:bg-white/25"
           onSubmit={(e) => {
@@ -288,20 +302,6 @@ export default function App(): React.ReactNode {
             onChange={(e) => setSearch(e.target.value)}
           />
         </form>
-        <select
-          aria-label="Workspace"
-          title="Workspace"
-          className="mr-2 max-w-40 rounded-md bg-white/15 px-2 py-1.5 text-sm text-white outline-none [&>option]:text-slate-900"
-          value={workspace}
-          onChange={(e) => chooseWorkspace(e.target.value)}
-        >
-          <option value={ALL}>{t('Mọi workspace')}</option>
-          {workspaces.map((w) => (
-            <option key={w.id} value={w.id}>
-              {w.name}
-            </option>
-          ))}
-        </select>
         <BarButton
           icon={notificationsMuted ? 'bellOff' : 'bell'}
           label={notificationsMuted ? t('Bật lại thông báo') : t('Tắt thông báo toàn app')}
@@ -333,6 +333,58 @@ export default function App(): React.ReactNode {
             )}
           </button>
           <div className="h-px w-8 shrink-0 bg-slate-200" />
+          {[
+            { id: ALL, name: t('Tất cả dịch vụ'), mark: <Icon name="home" className="size-5 text-slate-600" /> },
+            { id: '@google', name: 'Google Workspace', mark: <ServiceIcon source="gmail" name="Google Workspace" size="size-6" /> },
+            { id: '@microsoft', name: 'Microsoft 365', mark: <MicrosoftMark /> },
+            ...workspaces.map((w) => ({
+              id: w.id,
+              name: w.name,
+              mark: <span className="text-sm font-semibold text-slate-600">{w.name.trim().charAt(0).toUpperCase() || 'W'}</span>
+            }))
+          ].map((w) => (
+            <button
+              key={w.id || 'all'}
+              title={w.name}
+              aria-label={w.name}
+              aria-pressed={workspace === w.id}
+              onClick={() => chooseWorkspace(w.id)}
+              className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${
+                workspace === w.id ? 'bg-indigo-50 ring-2 ring-indigo-500' : 'bg-slate-50 hover:bg-slate-100'
+              }`}
+            >
+              {w.mark}
+            </button>
+          ))}
+          {naming ? (
+            <input
+              autoFocus
+              aria-label={t('Tên workspace mới')}
+              placeholder={t('Tên')}
+              maxLength={40}
+              className="w-12 shrink-0 rounded-md border border-indigo-500 bg-white px-1 py-1 text-xs outline-none"
+              onBlur={() => setNaming(false)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') setNaming(false)
+                if (e.key === 'Enter' && e.currentTarget.value.trim()) {
+                  void window.api.workspaces.add(e.currentTarget.value.trim()).then((w) => {
+                    setNaming(false)
+                    void reloadServices().then(() => chooseWorkspace(w.id))
+                  })
+                }
+              }}
+            />
+          ) : (
+            <button
+              title={t('Tạo workspace')}
+              aria-label={t('Tạo workspace')}
+              onClick={() => setNaming(true)}
+              className="flex size-7 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            >
+              <Icon name="plus" className="size-4" />
+            </button>
+          )}
+          <div className="h-px w-8 shrink-0 bg-slate-200" />
           {shown.map((s) => {
             const active = view === `service:${s.id}`
             return (
@@ -342,6 +394,11 @@ export default function App(): React.ReactNode {
                 aria-label={s.name}
                 aria-current={active ? 'page' : undefined}
                 onClick={() => openService(s.id)}
+                onContextMenu={(e) => {
+                  e.preventDefault()
+                  const r = e.currentTarget.getBoundingClientRect()
+                  setMenu({ id: s.id, x: r.right + 8, y: r.top })
+                }}
                 draggable
                 onDragStart={() => (dragged.current = s.id)}
                 onDragOver={(e) => e.preventDefault()}
@@ -370,6 +427,20 @@ export default function App(): React.ReactNode {
             <Icon name="plus" />
           </button>
         </nav>
+        {menu && services.some((s) => s.id === menu.id) && (
+          <ServiceMenu
+            service={services.find((s) => s.id === menu.id)!}
+            at={menu}
+            awake={!sleeping.has(menu.id)}
+            onAwake={(awake) => (awake ? wake(menu.id) : hibernate(menu.id))}
+            onSettings={() => {
+              setMenu(null)
+              setView('services')
+            }}
+            onChanged={() => void reloadServices()}
+            onClose={() => setMenu(null)}
+          />
+        )}
 
         <main className="flex min-w-0 flex-1 flex-col">
           {aiError && (
