@@ -1,3 +1,4 @@
+import { t } from '../../../main/i18n'
 import { useState } from 'react'
 import type { Service } from '../../../main/recipes'
 import { inputClass, ServiceIcon } from '../ui'
@@ -23,9 +24,9 @@ export default function QuickSwitcher({
       <div className="h-fit w-96 space-y-2 rounded-lg bg-white p-3 shadow-xl" onClick={(e) => e.stopPropagation()}>
         <input
           autoFocus
-          aria-label="Chuyển nhanh dịch vụ"
+          aria-label={t('Chuyển nhanh dịch vụ')}
           className={inputClass}
-          placeholder="Nhập tên dịch vụ…"
+          placeholder={t('Nhập tên dịch vụ…')}
           value={query}
           onChange={(e) => {
             setQuery(e.target.value)
@@ -49,7 +50,7 @@ export default function QuickSwitcher({
               {s.name}
             </button>
           ))}
-          {hits.length === 0 && <p className="p-2 text-sm text-slate-400">Không có dịch vụ phù hợp.</p>}
+          {hits.length === 0 && <p className="p-2 text-sm text-slate-400">{t('Không có dịch vụ phù hợp.')}</p>}
         </div>
       </div>
     </div>

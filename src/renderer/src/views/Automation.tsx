@@ -1,3 +1,4 @@
+import { locale, t } from '../../../main/i18n'
 import { useCallback, useEffect, useState } from 'react'
 import type { Delivery, Job, JobKind, JobRun, JobStatus } from '../../../main/db'
 import type { JobInput } from '../../../main/agent/scheduler'
@@ -28,12 +29,12 @@ const STATUS: Record<JobStatus, [string, string]> = {
   error: ['Lỗi', 'bg-red-100 text-red-700']
 }
 
-const time = (ms: number | null): string => (ms ? new Date(ms).toLocaleString('vi-VN') : '—')
+const time = (ms: number | null): string => (ms ? new Date(ms).toLocaleString(locale()) : '—')
 
 function StatusBadge({ status }: { status: JobStatus | null }): React.ReactNode {
-  if (!status) return <span className="text-xs text-slate-400">chưa chạy</span>
+  if (!status) return <span className="text-xs text-slate-400">{t('chưa chạy')}</span>
   const [label, style] = STATUS[status]
-  return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${style}`}>{label}</span>
+  return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${style}`}>{t(label)}</span>
 }
 
 const DELIVERY_LABEL: Record<Delivery['channel'], string> = {
@@ -45,12 +46,12 @@ const DELIVERY_LABEL: Record<Delivery['channel'], string> = {
 function DeliverySelect({ value, onChange }: { value: Delivery['channel']; onChange: (c: Delivery['channel']) => void }): React.ReactNode {
   return (
     <select
-      aria-label="Báo kết quả về"
+      aria-label={t('Báo kết quả về')}
       className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs outline-none focus:border-indigo-500"
       value={value} onChange={(e) => onChange(e.target.value as Delivery['channel'])}>
       {(Object.keys(DELIVERY_LABEL) as Delivery['channel'][]).map((c) => (
         <option key={c} value={c}>
-          {DELIVERY_LABEL[c]}
+          {t(DELIVERY_LABEL[c])}
         </option>
       ))}
     </select>
@@ -83,8 +84,8 @@ function CreateForm({ services, onCreated }: { services: Service[]; onCreated: (
         )
       }}
     >
-      <h2 className="font-medium">Tạo việc tự động</h2>
-      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Loại job">
+      <h2 className="font-medium">{t('Tạo việc tự động')}</h2>
+      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t('Loại job')}>
         {(Object.keys(KIND_LABEL) as JobKind[]).map((k) => (
           <button
             key={k}
@@ -94,16 +95,16 @@ function CreateForm({ services, onCreated }: { services: Service[]; onCreated: (
             onClick={() => setF({ ...f, kind: k, ...(k === 'post' ? POST_DEFAULTS : f.kind === 'post' ? { schedule: EMPTY.schedule, duration: '' } : {}) })}
             className={`rounded-full px-3 py-1 text-sm ring-1 ${f.kind === k ? 'bg-indigo-600 text-white ring-indigo-600' : 'ring-slate-300 hover:bg-slate-50'}`}
           >
-            {KIND_LABEL[k]}
+            {t(KIND_LABEL[k])}
           </button>
         ))}
       </div>
-      <p className="text-xs text-slate-500">{KIND_HINT[f.kind]}</p>
-      <input aria-label="Tên" className={inputClass} placeholder="Tên (tuỳ chọn)" value={f.name} onChange={(e) => set('name', e.target.value)} />
+      <p className="text-xs text-slate-500">{t(KIND_HINT[f.kind])}</p>
+      <input aria-label={t('Tên')} className={inputClass} placeholder={t('Tên (tuỳ chọn)')} value={f.name} onChange={(e) => set('name', e.target.value)} />
       {(f.kind === 'watch' || f.kind === 'post') && (
         <>
-          <select aria-label="Dịch vụ" className={inputClass} value={f.serviceId ?? ''} onChange={(e) => set('serviceId', e.target.value)}>
-            <option value="">Chọn dịch vụ (tài khoản dùng để đọc)</option>
+          <select aria-label={t('Dịch vụ')} className={inputClass} value={f.serviceId ?? ''} onChange={(e) => set('serviceId', e.target.value)}>
+            <option value="">{t('Chọn dịch vụ (tài khoản dùng để đọc)')}</option>
             {services.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
@@ -111,33 +112,33 @@ function CreateForm({ services, onCreated }: { services: Service[]; onCreated: (
             ))}
           </select>
           <input
-            aria-label="Địa chỉ cần theo dõi"
+            aria-label={t('Địa chỉ cần theo dõi')}
             className={inputClass}
-            placeholder={f.kind === 'post' ? 'Địa chỉ của bài viết, vd. https://www.facebook.com/groups/.../posts/...' : 'https://www.facebook.com/groups/... (trống = trang chủ dịch vụ)'}
+            placeholder={f.kind === 'post' ? t('Địa chỉ của bài viết, vd. https://www.facebook.com/groups/.../posts/...') : t('https://www.facebook.com/groups/... (trống = trang chủ dịch vụ)')}
             value={f.url ?? ''}
             onChange={(e) => set('url', e.target.value)}
           />
-          {f.kind === 'watch' && <input aria-label="Chủ đề" className={inputClass} placeholder="Chủ đề cần lọc, vd. học bổng (trống = mọi bài mới)" value={f.topic} onChange={(e) => set('topic', e.target.value)} />}
+          {f.kind === 'watch' && <input aria-label={t('Chủ đề')} className={inputClass} placeholder={t('Chủ đề cần lọc, vd. học bổng (trống = mọi bài mới)')} value={f.topic} onChange={(e) => set('topic', e.target.value)} />}
         </>
       )}
       {f.kind === 'event' && (
         <div className="flex flex-wrap gap-2">
-          <select aria-label="Nền tảng" className={`${inputClass} w-48`} value={f.source ?? ''} onChange={(e) => set('source', (e.target.value || null) as Source | null)}>
-            <option value="">Mọi nền tảng</option>
+          <select aria-label={t('Nền tảng')} className={`${inputClass} w-48`} value={f.source ?? ''} onChange={(e) => set('source', (e.target.value || null) as Source | null)}>
+            <option value="">{t('Mọi nền tảng')}</option>
             {SOURCES.map((s) => (
               <option key={s} value={s}>
                 {SOURCE_LABEL[s]}
               </option>
             ))}
           </select>
-          <input aria-label="Từ khoá" className={`${inputClass} flex-1`} placeholder="Chỉ tin chứa từ khoá (tuỳ chọn)" value={f.keyword} onChange={(e) => set('keyword', e.target.value)} />
+          <input aria-label={t('Từ khoá')} className={`${inputClass} flex-1`} placeholder={t('Chỉ tin chứa từ khoá (tuỳ chọn)')} value={f.keyword} onChange={(e) => set('keyword', e.target.value)} />
         </div>
       )}
       {(f.kind === 'prompt' || f.kind === 'event') && (
         <textarea
-          aria-label="Nhiệm vụ"
+          aria-label={t('Nhiệm vụ')}
           className={`${inputClass} min-h-20`}
-          placeholder={f.kind === 'event' ? 'Vd. Nếu ai hỏi lịch họp, soạn câu trả lời lịch sự và đề xuất gửi.' : 'Vd. Tóm tắt các tin cần trả lời, sắp theo mức gấp.'}
+          placeholder={f.kind === 'event' ? t('Vd. Nếu ai hỏi lịch họp, soạn câu trả lời lịch sự và đề xuất gửi.') : t('Vd. Tóm tắt các tin cần trả lời, sắp theo mức gấp.')}
           value={f.prompt}
           onChange={(e) => set('prompt', e.target.value)}
         />
@@ -145,25 +146,25 @@ function CreateForm({ services, onCreated }: { services: Service[]; onCreated: (
       {f.kind !== 'event' && (
         <div>
           <div className="flex gap-2">
-            <input aria-label="Lịch chạy" className={inputClass} value={f.schedule} onChange={(e) => set('schedule', e.target.value)} />
+            <input aria-label={t('Lịch chạy')} className={inputClass} value={f.schedule} onChange={(e) => set('schedule', e.target.value)} />
             <input
-              aria-label="Tự dừng sau"
+              aria-label={t('Tự dừng sau')}
               className={`${inputClass} w-44`}
-              placeholder="Tự dừng sau (vd. 6h, 3d)"
+              placeholder={t('Tự dừng sau (vd. 6h, 3d)')}
               value={f.duration ?? ''}
               onChange={(e) => set('duration', e.target.value)}
             />
           </div>
           <p className="mt-1 text-xs text-slate-500">
-            "every 3h", "30m" (lặp lại) · "in 30m" (một lần) · "every day at 8am", "weekdays at 9am" · cron "0 9 * * *"
+            {t('"every 3h", "30m" (lặp lại) · "in 30m" (một lần) · "every day at 8am", "weekdays at 9am" · cron "0 9 * * *"')}
           </p>
         </div>
       )}
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
       <div className="flex items-center justify-end gap-2">
-        <span className="text-sm whitespace-nowrap text-slate-500">Báo kết quả về</span>
+        <span className="text-sm whitespace-nowrap text-slate-500">{t('Báo kết quả về')}</span>
         <DeliverySelect value={deliver ?? 'chat'} onChange={setDeliver} />
-        <Button type="submit">Tạo</Button>
+        <Button type="submit">{t('Tạo')}</Button>
       </div>
     </form>
   )
@@ -177,7 +178,7 @@ function Feedback({ run }: { run: JobRun }): React.ReactNode {
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
       <button
-        aria-label="Báo cáo hữu ích"
+        aria-label={t('Báo cáo hữu ích')}
         aria-pressed={run.feedback === 1}
         className={`rounded px-2 py-0.5 ring-1 ${run.feedback === 1 ? 'bg-green-100 ring-green-700' : 'ring-slate-300'}`}
         onClick={() => give(run.feedback === 1 ? null : 1)}
@@ -185,7 +186,7 @@ function Feedback({ run }: { run: JobRun }): React.ReactNode {
         👍
       </button>
       <button
-        aria-label="Báo cáo không hữu ích"
+        aria-label={t('Báo cáo không hữu ích')}
         aria-pressed={run.feedback === -1}
         className={`rounded px-2 py-0.5 ring-1 ${run.feedback === -1 ? 'bg-red-100 ring-red-700' : 'ring-slate-300'}`}
         onClick={() => {
@@ -205,14 +206,14 @@ function Feedback({ run }: { run: JobRun }): React.ReactNode {
           }}
         >
           <input
-            aria-label="Lý do"
+            aria-label={t('Lý do')}
             className={`${inputClass} py-0.5 text-xs`}
-            placeholder="Vì sao? Vd. không cần bài tuyển dụng, chỉ học bổng thạc sĩ"
+            placeholder={t('Vì sao? Vd. không cần bài tuyển dụng, chỉ học bổng thạc sĩ')}
             value={note}
             onChange={(e) => setNote(e.target.value)}
           />
           <Button type="submit" variant="secondary" className="py-0.5 text-xs">
-            Lưu
+            {t('Lưu')}
           </Button>
         </form>
       )}
@@ -234,34 +235,34 @@ function Playbook({ job, onError }: { job: JobView; onError: (e: string) => void
   return (
     <div className="space-y-2 rounded-md bg-slate-50 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-medium">Tiêu chí đã học</h3>
+        <h3 className="text-sm font-medium">{t('Tiêu chí đã học')}</h3>
         <Button variant="secondary" disabled={busy || !job.feedbackPending} onClick={() => call(() => window.api.jobs.review(job.id))}>
-          {busy ? 'Đang học…' : `Học từ ${job.feedbackPending} phản hồi mới`}
+          {busy ? t('Đang học…') : t('Học từ {n} phản hồi mới', { n: job.feedbackPending })}
         </Button>
       </div>
       {job.proposal && (
         <div role="status" className="space-y-2 rounded-md bg-amber-50 p-3 text-sm ring-1 ring-amber-200">
-          <p className="font-medium">Đề xuất từ phản hồi của bạn{job.proposalReason ? `: ${job.proposalReason}` : ''}</p>
+          <p className="font-medium">{t('Đề xuất từ phản hồi của bạn')}{job.proposalReason ? `: ${job.proposalReason}` : ''}</p>
           <p className="whitespace-pre-wrap">{job.proposal}</p>
           <div className="flex gap-2">
-            <Button onClick={() => call(() => window.api.jobs.decide(job.id, true))}>Duyệt</Button>
+            <Button onClick={() => call(() => window.api.jobs.decide(job.id, true))}>{t('Duyệt')}</Button>
             <Button variant="secondary" onClick={() => call(() => window.api.jobs.decide(job.id, false))}>
-              Bỏ
+              {t('Bỏ')}
             </Button>
           </div>
         </div>
       )}
       <textarea
-        aria-label="Tiêu chí đã học"
+        aria-label={t('Tiêu chí đã học')}
         className={`${inputClass} min-h-16 text-sm`}
         maxLength={MAX_PLAYBOOK_CHARS}
-        placeholder="Chưa có. Chấm 👍/👎 các báo cáo (kèm lý do), Ubox sẽ đề xuất tiêu chí; bạn cũng có thể tự viết."
+        placeholder={t('Chưa có. Chấm 👍/👎 các báo cáo (kèm lý do), Ubox sẽ đề xuất tiêu chí; bạn cũng có thể tự viết.')}
         value={text}
         onChange={(e) => setText(e.target.value)}
       />
       {text !== job.playbook && (
         <Button variant="secondary" onClick={() => call(() => window.api.jobs.update(job.id, { playbook: text }))}>
-          Lưu tiêu chí
+          {t('Lưu tiêu chí')}
         </Button>
       )}
     </div>
@@ -276,7 +277,7 @@ function Runs({ jobId }: { jobId: string }): React.ReactNode {
     return window.api.jobs.onChanged(load)
   }, [jobId])
   if (!runs) return null
-  if (!runs.length) return <p className="text-sm text-slate-400">Chưa có lần chạy nào.</p>
+  if (!runs.length) return <p className="text-sm text-slate-400">{t('Chưa có lần chạy nào.')}</p>
   return (
     <ol className="space-y-2">
       {runs.map((r) => (
@@ -284,7 +285,7 @@ function Runs({ jobId }: { jobId: string }): React.ReactNode {
           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
             <span>{time(r.startedAt)}</span>
             <StatusBadge status={r.status} />
-            <span>{Math.max(1, Math.round((r.finishedAt - r.startedAt) / 1000))} giây</span>
+            <span>{t('{n} giây', { n: Math.max(1, Math.round((r.finishedAt - r.startedAt) / 1000)) })}</span>
             {r.note && <span className="text-amber-800">{r.note}</span>}
           </div>
           {r.output && <p className="mt-1 whitespace-pre-wrap">{r.output}</p>}
@@ -305,24 +306,24 @@ function Suggestions({ onCreated }: { onCreated: () => void }): React.ReactNode 
   if (!list.length) return null
   return (
     <section className="space-y-2 rounded-lg bg-indigo-50 p-4 ring-1 ring-slate-200">
-      <h2 className="font-medium">Gợi ý từ thói quen của bạn</h2>
+      <h2 className="font-medium">{t('Gợi ý từ thói quen của bạn')}</h2>
       {list.map((p) => (
         <div key={p.serviceId + p.url} className="flex flex-wrap items-center gap-2 text-sm">
           <span className="min-w-0 flex-1 truncate">
-            {p.title || p.url} <span className="text-slate-500">· {p.service} · xem {p.days} ngày trong 2 tuần</span>
+            {p.title || p.url} <span className="text-slate-500">· {p.service} · {t('xem {n} ngày trong 2 tuần', { n: p.days })}</span>
           </span>
           <Button
             variant="secondary"
             onClick={() =>
               void window.api.jobs
-                .create({ kind: 'watch', name: (p.title || 'Trang hay xem').slice(0, 60), serviceId: p.serviceId, url: p.url, schedule: 'every 3h' })
+                .create({ kind: 'watch', name: (p.title || t('Trang hay xem')).slice(0, 60), serviceId: p.serviceId, url: p.url, schedule: 'every 3h' })
                 .then(() => {
                   load()
                   onCreated()
                 })
             }
           >
-            Theo dõi bài mới
+            {t('Theo dõi bài mới')}
           </Button>
         </div>
       ))}
@@ -360,7 +361,7 @@ export default function Automation({ focusJobId, onOpenConversation }: { focusJo
   }
 
   const stale = Date.now() - lastTickAt > 3 * 60_000
-  const serviceName = (id: string | null): string => services.find((s) => s.id === id)?.name ?? 'dịch vụ đã xoá'
+  const serviceName = (id: string | null): string => services.find((s) => s.id === id)?.name ?? t('dịch vụ đã xoá')
 
   return (
     <div className="h-full overflow-y-auto p-8">
@@ -368,58 +369,56 @@ export default function Automation({ focusJobId, onOpenConversation }: { focusJo
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h1 className="text-xl font-semibold">Cron</h1>
           <span role="status" className={`text-sm ${stale ? 'text-amber-800' : 'text-slate-500'}`}>
-            {stale ? '⚠️ Bộ lập lịch chưa chạy gần đây' : `● Bộ lập lịch hoạt động · kiểm tra lúc ${new Date(lastTickAt).toLocaleTimeString('vi-VN')}`}
+            {stale ? t('⚠️ Bộ lập lịch chưa chạy gần đây') : t('● Bộ lập lịch hoạt động · kiểm tra lúc {time}', { time: new Date(lastTickAt).toLocaleTimeString(locale()) })}
           </span>
         </div>
         <p className="text-sm text-slate-500">
-          Việc trợ lý tự làm theo lịch hoặc khi có tin mới, chạy khi Ubox đang mở hoặc chạy nền trong khay. Máy tắt hoặc ngủ thì lần lỡ được chạy bù một lần
-          khi Ubox chạy lại. Kết quả báo về bot Telegram hoặc một phiên chat trong app; việc nhờ trợ lý tạo (vd. "theo dõi group X về học bổng 3 lần mỗi ngày")
-          báo về đúng nơi bạn nhờ.
+          {t('Việc trợ lý tự làm theo lịch hoặc khi có tin mới, chạy khi Ubox đang mở hoặc chạy nền trong khay. Máy tắt hoặc ngủ thì lần lỡ được chạy bù một lần khi Ubox chạy lại. Kết quả báo về bot Telegram hoặc một phiên chat trong app; việc nhờ trợ lý tạo (vd. "theo dõi group X về học bổng 3 lần mỗi ngày") báo về đúng nơi bạn nhờ.')}
         </p>
         <Suggestions onCreated={() => void load()} />
         <CreateForm services={services} onCreated={() => void load()} />
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
         <section className="space-y-3">
-          {jobs.length === 0 && <p className="text-sm text-slate-400">Chưa có việc tự động nào.</p>}
+          {jobs.length === 0 && <p className="text-sm text-slate-400">{t('Chưa có việc tự động nào.')}</p>}
           {jobs.map((j) => (
             <article key={j.id} className="space-y-2 rounded-lg bg-white p-4 ring-1 ring-slate-200">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="min-w-0 flex-1 truncate font-medium">{j.name}</h2>
-                {j.running ? <span className="text-xs text-indigo-700">Đang chạy…</span> : <StatusBadge status={j.lastStatus} />}
+                {j.running ? <span className="text-xs text-indigo-700">{t('Đang chạy…')}</span> : <StatusBadge status={j.lastStatus} />}
               </div>
               <div className="text-sm text-slate-500">
-                {KIND_LABEL[j.kind]}
-                {(j.kind === 'watch' || j.kind === 'post') && ` · ${serviceName(j.serviceId)} · ${j.url}${j.topic ? ` · chủ đề "${j.topic}"` : ''}`}
-                {j.kind === 'event' && ` · ${j.source ? SOURCE_LABEL[j.source] : 'mọi nền tảng'}${j.keyword ? ` · chứa "${j.keyword}"` : ''}`}
-                {j.schedule && ` · lịch "${j.schedule.display}"`}
+                {t(KIND_LABEL[j.kind])}
+                {(j.kind === 'watch' || j.kind === 'post') && ` · ${serviceName(j.serviceId)} · ${j.url}${j.topic ? ` · ${t('chủ đề "{topic}"', { topic: j.topic })}` : ''}`}
+                {j.kind === 'event' && ` · ${j.source ? SOURCE_LABEL[j.source] : t('mọi nền tảng')}${j.keyword ? ` · ${t('chứa "{keyword}"', { keyword: j.keyword })}` : ''}`}
+                {j.schedule && ` · ${t('lịch "{schedule}"', { schedule: j.schedule.display })}`}
               </div>
               <div className="text-xs text-slate-500">
-                {j.schedule && <>Lần tới: {j.enabled ? time(j.nextRunAt) : j.nextRunAt === null ? 'đã kết thúc' : 'đang tạm dừng'} · </>}
-                {j.expiresAt && <>Dừng lúc: {time(j.expiresAt)} · </>}
-                Lần gần nhất: {time(j.lastRunAt)}
+                {j.schedule && <>{t('Lần tới:')} {j.enabled ? time(j.nextRunAt) : j.nextRunAt === null ? t('đã kết thúc') : t('đang tạm dừng')} · </>}
+                {j.expiresAt && <>{t('Dừng lúc:')} {time(j.expiresAt)} · </>}
+                {t('Lần gần nhất:')} {time(j.lastRunAt)}
               </div>
               <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                Báo kết quả về
+                {t('Báo kết quả về')}
                 <DeliverySelect value={j.deliver.channel} onChange={(channel) => act(() => window.api.jobs.update(j.id, { deliver: { ...j.deliver, channel } }))} />
                 {j.deliver.conversationId && (
                   <button className="text-indigo-600 hover:underline" onClick={() => onOpenConversation(j.deliver.conversationId!)}>
-                    {j.deliver.channel === 'telegram' ? 'Mở phiên dự phòng' : 'Mở phiên chat'}
+                    {j.deliver.channel === 'telegram' ? t('Mở phiên dự phòng') : t('Mở phiên chat')}
                   </button>
                 )}
               </div>
               {j.lastStatus === 'error' && j.lastError && <p className="text-sm text-red-600">{j.lastError}</p>}
               <div className="flex flex-wrap gap-2">
                 <Button variant="secondary" disabled={j.running} onClick={() => act(() => window.api.jobs.run(j.id))}>
-                  Chạy ngay
+                  {t('Chạy ngay')}
                 </Button>
                 <Button variant="secondary" onClick={() => act(() => window.api.jobs.update(j.id, { enabled: !j.enabled }))}>
-                  {j.enabled ? 'Tạm dừng' : 'Tiếp tục'}
+                  {j.enabled ? t('Tạm dừng') : t('Tiếp tục')}
                 </Button>
                 <Button variant="secondary" aria-expanded={open === j.id} onClick={() => setOpen(open === j.id ? null : j.id)}>
-                  Báo cáo{j.proposal ? ' · có đề xuất' : ''}
+                  {t('Báo cáo')}{j.proposal ? ` · ${t('có đề xuất')}` : ''}
                 </Button>
-                <Button variant="danger" onClick={() => confirm(`Xoá "${j.name}" và lịch sử của nó?`) && act(() => window.api.jobs.remove(j.id))}>
-                  Xoá
+                <Button variant="danger" onClick={() => confirm(t('Xoá "{name}" và lịch sử của nó?', { name: j.name })) && act(() => window.api.jobs.remove(j.id))}>
+                  {t('Xoá')}
                 </Button>
               </div>
               {open === j.id && (

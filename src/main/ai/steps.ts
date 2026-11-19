@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type { AgentStep } from './assistant'
 
 /** How a tool call reads to the user, in the chat UI and in Telegram. No Node imports: the renderer uses it too. */
@@ -29,5 +30,5 @@ export const describeStep = (s: AgentStep): string => {
   const detail = [a.ref && `[${a.ref}]`, a.text && `"${String(a.text).slice(0, 40)}"`, a.key, a.direction, a.url, a.query]
     .filter(Boolean)
     .join(' ')
-  return `${STEP_LABEL[s.tool] ?? s.tool}${detail ? ' ' + detail : ''}`
+  return `${STEP_LABEL[s.tool] ? t(STEP_LABEL[s.tool]) : s.tool}${detail ? ' ' + detail : ''}`
 }

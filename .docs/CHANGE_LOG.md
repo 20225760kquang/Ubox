@@ -1,3 +1,7 @@
+## 2026-11-19 · `feat/i18n-en`
+
+- Giao diện tiếng Anh (mặc định) và tiếng Việt, chọn trong Cài đặt và đổi ngay; menu, khay, thông báo, bot Telegram cũng đổi theo; báo cáo của agent viết theo ngôn ngữ đã chọn.
+
 ## 2026-11-19 · `fix/chat-nav`
 
 - Mục Chat trong khu Trợ lý mở cuộc trò chuyện mới; bỏ nút "+ Cuộc trò chuyện mới".

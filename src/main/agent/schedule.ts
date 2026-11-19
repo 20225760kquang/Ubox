@@ -1,3 +1,5 @@
+import { t } from '../i18n'
+
 /**
  * Schedules for agent jobs. Ported from Hermes Agent (MIT, Nous Research) `cron/jobs.py`:
  * the same formats, the same "a bare duration repeats, `in 30m` fires once" rule, and the same
@@ -16,9 +18,9 @@ const UNIT_MINUTES: Record<string, number> = { m: 1, h: 60, d: 1440 }
 
 export function parseDuration(s: string): number {
   const m = /^(\d*)\s*(m|min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days)$/.exec(s.trim().toLowerCase())
-  if (!m) throw new Error(`Thời lượng không hợp lệ: "${s}". Dùng dạng 30m, 2h, 1d.`)
+  if (!m) throw new Error(t('Thời lượng không hợp lệ: "{value}". Dùng dạng 30m, 2h, 1d.', { value: s }))
   const minutes = (m[1] ? Number(m[1]) : 1) * UNIT_MINUTES[m[2][0]]
-  if (minutes < 1) throw new Error('Thời lượng phải từ 1 phút trở lên')
+  if (minutes < 1) throw new Error(t('Thời lượng phải từ 1 phút trở lên'))
   return minutes
 }
 
@@ -86,19 +88,19 @@ function parseField(spec: string, min: number, max: number, names?: string[], na
   const num = (s: string): number => {
     const named = names?.indexOf(s.toLowerCase()) ?? -1
     const n = named >= 0 ? named + nameBase : Number(s)
-    if (!Number.isInteger(n) || n < min || n > max) throw new Error(`Giá trị cron "${s}" ngoài khoảng ${min}-${max}`)
+    if (!Number.isInteger(n) || n < min || n > max) throw new Error(t('Giá trị cron "{value}" ngoài khoảng {min}-{max}', { value: s, min, max }))
     return n
   }
   for (const part of spec.split(',')) {
     const [range, stepText] = part.split('/')
     const step = stepText === undefined ? 1 : Number(stepText)
-    if (!Number.isInteger(step) || step < 1) throw new Error(`Bước cron "${part}" không hợp lệ`)
+    if (!Number.isInteger(step) || step < 1) throw new Error(t('Bước cron "{value}" không hợp lệ', { value: part }))
     let lo: number
     let hi: number
     if (range === '*') [lo, hi] = [min, max]
     else if (range.includes('-')) [lo, hi] = range.split('-').map(num) as [number, number]
     else [lo, hi] = [num(range), stepText === undefined ? num(range) : max]
-    if (lo > hi) throw new Error(`Khoảng cron "${part}" bị ngược`)
+    if (lo > hi) throw new Error(t('Khoảng cron "{value}" bị ngược', { value: part }))
     for (let v = lo; v <= hi; v += step) values.add(v)
   }
   return { values, star: spec.startsWith('*') }
@@ -114,7 +116,7 @@ interface Cron {
 
 function parseCron(expr: string): Cron {
   const f = expr.trim().split(/\s+/)
-  if (f.length !== 5) throw new Error('Biểu thức cron cần đúng 5 trường: phút giờ ngày tháng thứ')
+  if (f.length !== 5) throw new Error(t('Biểu thức cron cần đúng 5 trường: phút giờ ngày tháng thứ'))
   const dow = parseField(f[4], 0, 7, DOW_NAMES)
   if (dow.values.delete(7)) dow.values.add(0) // 7 is Sunday too
   return {
@@ -164,13 +166,13 @@ export function parseSchedule(input: string, now = Date.now()): Schedule {
   const parts = original.split(/\s+/)
   if (parts.length === 5 && parts.every((p) => /^[A-Za-z\d*\-,/]+$/.test(p))) {
     const c = parseCron(original)
-    if (cronNext(c, now) === null) throw new Error('Biểu thức cron không bao giờ khớp')
+    if (cronNext(c, now) === null) throw new Error(t('Biểu thức cron không bao giờ khớp'))
     return { kind: 'cron', expr: original, display: original }
   }
   if (/^\d{4}-\d{2}-\d{2}/.test(original)) {
     const runAt = new Date(original).getTime() // no zone = local time, the clock the user reads
-    if (Number.isNaN(runAt)) throw new Error(`Thời điểm "${original}" không hợp lệ`)
-    if (runAt < now - MIN_GRACE_MS) throw new Error('Thời điểm đã qua')
+    if (Number.isNaN(runAt)) throw new Error(t('Thời điểm "{value}" không hợp lệ', { value: original }))
+    if (runAt < now - MIN_GRACE_MS) throw new Error(t('Thời điểm đã qua'))
     return { kind: 'once', runAt, display: original }
   }
   if (lower.startsWith('in ')) return { kind: 'once', runAt: now + parseDuration(lower.slice(3)) * MINUTE, display: original }
@@ -178,8 +180,7 @@ export function parseSchedule(input: string, now = Date.now()): Schedule {
     return { kind: 'interval', minutes: parseDuration(lower), display: original }
   } catch {
     throw new Error(
-      `Lịch "${original}" không hợp lệ. Dùng: "every 2h" hoặc "30m" (lặp lại), "in 30m" (một lần), ` +
-        `"every monday 9am" / "weekdays at 9am", cron "0 9 * * *", hoặc thời điểm "2026-12-01T09:00".`
+      t('Lịch "{value}" không hợp lệ. Dùng: "every 2h" hoặc "30m" (lặp lại), "in 30m" (một lần), "every monday 9am" / "weekdays at 9am", cron "0 9 * * *", hoặc thời điểm "2026-12-01T09:00".', { value: original })
     )
   }
 }
@@ -227,11 +228,11 @@ const clock = (ms: number): string =>
  * crash mid-run never re-fires the same occurrence; every missed occurrence collapses into this single run.
  */
 export function planDue(s: Schedule, dueAt: number, now: number): DuePlan {
-  if (s.kind === 'once') return { next: null, note: now - dueAt > MIN_GRACE_MS ? `Chạy muộn, lẽ ra lúc ${clock(dueAt)}` : null }
+  if (s.kind === 'once') return { next: null, note: now - dueAt > MIN_GRACE_MS ? t('Chạy muộn, lẽ ra lúc {time}', { time: clock(dueAt) }) : null }
   const late = now - dueAt
   const missed = late > graceMs(s, dueAt) ? countRuns(s, dueAt, now) : 0
   return {
     next: nextRun(s, now),
-    note: missed ? `Chạy bù: Ubox không chạy từ ${clock(dueAt)}, gộp ${missed + 1} lần đến hạn thành 1 lần` : null
+    note: missed ? t('Chạy bù: Ubox không chạy từ {time}, gộp {n} lần đến hạn thành 1 lần', { time: clock(dueAt), n: missed + 1 }) : null
   }
 }

@@ -1,3 +1,4 @@
+import { t } from '../../../main/i18n'
 import { useEffect, useRef, useState } from 'react'
 import type { FoundInPageEvent, WebviewTag } from 'electron'
 import { inputClass } from '../ui'
@@ -33,9 +34,9 @@ export default function FindBar({ view, onClose }: { view: WebviewTag; onClose: 
       <input
         ref={input}
         autoFocus
-        aria-label="Tìm trong trang"
+        aria-label={t('Tìm trong trang')}
         className={inputClass}
-        placeholder="Tìm trong trang…"
+        placeholder={t('Tìm trong trang…')}
         value={text}
         onChange={(e) => search(e.target.value)}
         onKeyDown={(e) => {
@@ -44,7 +45,7 @@ export default function FindBar({ view, onClose }: { view: WebviewTag; onClose: 
         }}
       />
       <span className="shrink-0 text-xs text-slate-500">{result ? `${result.at}/${result.total}` : ''}</span>
-      <button aria-label="Đóng tìm kiếm" className="px-1 text-slate-500" onClick={onClose}>
+      <button aria-label={t('Đóng tìm kiếm')} className="px-1 text-slate-500" onClick={onClose}>
         ✕
       </button>
     </div>

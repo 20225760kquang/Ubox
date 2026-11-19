@@ -1,3 +1,4 @@
+import { locale, t } from '../../../main/i18n'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Item, Priority, Source } from '../../../main/connectors/types'
 import { Button, inputClass, PriorityBadge, PRIORITY_LABEL, SOURCE_LABEL, SourceDot, timeAgo } from '../ui'
@@ -57,13 +58,13 @@ export default function Inbox({
         <div className="space-y-2 border-b border-slate-200 p-3">
           <input
             className={inputClass}
-            placeholder="Tìm kiếm (không cần dấu)…"
+            placeholder={t('Tìm kiếm (không cần dấu)…')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
           <div className="flex gap-2 text-sm">
             <select className={inputClass} value={source} onChange={(e) => setSource(e.target.value as Source | '')}>
-              <option value="">Mọi nguồn</option>
+              <option value="">{t('Mọi nguồn')}</option>
               {SOURCES.map((s) => (
                 <option key={s} value={s}>
                   {SOURCE_LABEL[s]}
@@ -71,23 +72,23 @@ export default function Inbox({
               ))}
             </select>
             <select className={inputClass} value={priority} onChange={(e) => setPriority(e.target.value as Priority | '')}>
-              <option value="">Mọi mức</option>
+              <option value="">{t('Mọi mức')}</option>
               {PRIORITIES.map((p) => (
                 <option key={p} value={p}>
-                  {PRIORITY_LABEL[p]}
+                  {t(PRIORITY_LABEL[p])}
                 </option>
               ))}
             </select>
           </div>
           <label className="flex items-center gap-2 text-sm text-slate-600">
             <input type="checkbox" checked={unreadOnly} onChange={(e) => setUnreadOnly(e.target.checked)} />
-            Chỉ chưa đọc
+            {t('Chỉ chưa đọc')}
           </label>
         </div>
         <ul className="flex-1 overflow-y-auto">
           {items.length === 0 && (
             <li className="p-6 text-center text-sm text-slate-400">
-              Chưa có gì. Kết nối Telegram ở mục Tài khoản hoặc thêm dịch vụ ở thanh bên.
+              {t('Chưa có gì. Kết nối Telegram ở mục Tài khoản hoặc thêm dịch vụ ở thanh bên.')}
             </li>
           )}
           {items.map((it) => (
@@ -120,7 +121,7 @@ export default function Inbox({
       {selected ? (
         <ThreadPane key={selected.id} item={selected} onOpenItem={onOpenItem} onChanged={load} />
       ) : (
-        <div className="flex flex-1 items-center justify-center text-sm text-slate-400">Chọn một mục để xem</div>
+        <div className="flex flex-1 items-center justify-center text-sm text-slate-400">{t('Chọn một mục để xem')}</div>
       )}
     </div>
   )
@@ -191,7 +192,7 @@ function ThreadPane({
         </div>
         {item.source !== 'telegram' && (
           <Button variant="secondary" onClick={() => onOpenItem(item)}>
-            Mở {SOURCE_LABEL[item.source]}
+            {t('Mở {name}', { name: SOURCE_LABEL[item.source] })}
           </Button>
         )}
       </header>
@@ -214,7 +215,7 @@ function ThreadPane({
               {!m.fromMe && <div className="mb-0.5 text-xs font-medium text-slate-500">{m.sender}</div>}
               {m.text}
               <div className={`mt-1 text-[11px] ${m.fromMe ? 'text-indigo-200' : 'text-slate-400'}`}>
-                {new Date(m.ts).toLocaleString('vi-VN')}
+                {new Date(m.ts).toLocaleString(locale())}
               </div>
             </div>
           </div>
@@ -226,17 +227,17 @@ function ThreadPane({
           <div className="flex gap-2">
             <input
               className={inputClass}
-              placeholder="Gợi ý cho AI (tuỳ chọn), ví dụ: từ chối khéo, hẹn thứ 6"
+              placeholder={t('Gợi ý cho AI (tuỳ chọn), ví dụ: từ chối khéo, hẹn thứ 6')}
               value={instruction}
               onChange={(e) => setInstruction(e.target.value)}
             />
             <Button variant="secondary" disabled={busy !== null} onClick={makeDraft}>
-              {busy === 'draft' ? 'Đang soạn…' : 'AI soạn nháp'}
+              {busy === 'draft' ? t('Đang soạn…') : t('AI soạn nháp')}
             </Button>
           </div>
           <textarea
             className={`${inputClass} h-24 resize-none`}
-            placeholder="Nhập tin nhắn hoặc để AI soạn nháp, sửa lại rồi bấm gửi"
+            placeholder={t('Nhập tin nhắn hoặc để AI soạn nháp, sửa lại rồi bấm gửi')}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
           />
@@ -244,11 +245,11 @@ function ThreadPane({
           <div className="flex justify-end gap-2">
             {item.source === 'telegram' ? (
               <Button disabled={!draft.trim() || busy !== null} onClick={sendDraft}>
-                {busy === 'send' ? 'Đang gửi…' : 'Duyệt & gửi'}
+                {busy === 'send' ? t('Đang gửi…') : t('Duyệt & gửi')}
               </Button>
             ) : (
               <Button disabled={!draft.trim()} onClick={copyAndOpen}>
-                Sao chép & mở {SOURCE_LABEL[item.source]}
+                {t('Sao chép & mở {name}', { name: SOURCE_LABEL[item.source] })}
               </Button>
             )}
           </div>
@@ -256,8 +257,8 @@ function ThreadPane({
       )}
       {!isMessage && (
         <footer className="flex items-center justify-between border-t border-slate-200 bg-white p-4 text-sm text-slate-500">
-          Thông báo được ghi nhận từ trang {SOURCE_LABEL[item.source]}. Thao tác trả lời thực hiện trực tiếp trên trang.
-          <Button onClick={() => onOpenItem(item)}>Mở {SOURCE_LABEL[item.source]}</Button>
+          {t('Thông báo được ghi nhận từ trang {name}. Thao tác trả lời thực hiện trực tiếp trên trang.', { name: SOURCE_LABEL[item.source] })}
+          <Button onClick={() => onOpenItem(item)}>{t('Mở {name}', { name: SOURCE_LABEL[item.source] })}</Button>
         </footer>
       )}
     </section>

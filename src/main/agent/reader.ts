@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { createHash } from 'node:crypto'
 import type { Webviews } from '../connectors/social'
 
@@ -109,11 +110,11 @@ async function inHiddenWindow<T>(webviews: Webviews, serviceId: string, url: str
       await win.loadURL(url).catch(() => {}) // redirects reject with ERR_ABORTED but still land somewhere
       await sleep(SETTLE_MS)
       if (LOGIN_WALL.test(win.webContents.getURL()))
-        throw new Error('Trang yêu cầu đăng nhập hoặc xác minh. Hãy mở dịch vụ trong Ubox và đăng nhập lại.')
+        throw new Error(t('Trang yêu cầu đăng nhập hoặc xác minh. Hãy mở dịch vụ trong Ubox và đăng nhập lại.'))
       return (await win.webContents.executeJavaScriptInIsolatedWorld(WORLD, [{ code }])) as T
     })()
     const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error('Đọc trang quá thời gian')), LOAD_TIMEOUT_MS)
+      timer = setTimeout(() => reject(new Error(t('Đọc trang quá thời gian'))), LOAD_TIMEOUT_MS)
     })
     return await Promise.race([work, timeout])
   } finally {

@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type { AgentStep } from '../ai/assistant'
 import type { PendingAction } from '../ai/pending'
 import { describeStep } from '../ai/steps'
@@ -79,10 +80,10 @@ export interface BotDeps {
   onStatus: (s: BotStatus) => void
 }
 
-const HELP = `Đây là Trợ lý Ubox trên Telegram. Nhắn như khi chat trong app: hỏi về tin nhắn, thông báo, nhờ theo dõi group hay bài viết, nhờ thao tác trên các dịch vụ đã đăng nhập (máy chạy Ubox phải đang bật).
+const help = (): string => t(`Đây là Trợ lý Ubox trên Telegram. Nhắn như khi chat trong app: hỏi về tin nhắn, thông báo, nhờ theo dõi group hay bài viết, nhờ thao tác trên các dịch vụ đã đăng nhập (máy chạy Ubox phải đang bật).
 /new – bắt đầu cuộc trò chuyện mới
 /stop – dừng câu trả lời đang chạy
-/help – xem hướng dẫn này`
+/help – xem hướng dẫn này`)
 
 const sleep = (ms: number, signal?: AbortSignal): Promise<void> =>
   new Promise((r) => {
@@ -110,7 +111,7 @@ export class TelegramBot {
       })
     } catch (err) {
       if (signal?.aborted) throw err
-      throw new BotApiError(0, 'Không kết nối được tới Telegram (mạng hoặc proxy)')
+      throw new BotApiError(0, t('Không kết nối được tới Telegram (mạng hoặc proxy)'))
     }
     const body = (await res.json().catch(() => ({}))) as { ok?: boolean; result?: T; description?: string; error_code?: number; parameters?: { retry_after?: number } }
     if (!body.ok) throw new BotApiError(body.error_code ?? res.status, body.description ?? `HTTP ${res.status}`, body.parameters?.retry_after)
@@ -123,7 +124,7 @@ export class TelegramBot {
       const me = await this.call<{ username: string }>('getMe')
       this.d.onStatus({ state: 'connected', username: me.username })
     } catch (err) {
-      this.d.onStatus({ state: 'error', error: err instanceof BotApiError && err.code === 401 ? 'Bot token không hợp lệ' : String((err as Error).message) })
+      this.d.onStatus({ state: 'error', error: err instanceof BotApiError && err.code === 401 ? t('Bot token không hợp lệ') : String((err as Error).message) })
       return
     }
     void this.poll()
@@ -154,10 +155,10 @@ export class TelegramBot {
       } catch (err) {
         if (signal.aborted) return
         const e = err as BotApiError
-        if (e.code === 401) return this.d.onStatus({ state: 'error', error: 'Bot token không hợp lệ' })
+        if (e.code === 401) return this.d.onStatus({ state: 'error', error: t('Bot token không hợp lệ') })
         this.d.onStatus({
           state: 'error',
-          error: e.code === 409 ? 'Bot đang được một chương trình khác đọc tin (getUpdates trùng); tắt chương trình đó' : e.message
+          error: e.code === 409 ? t('Bot đang được một chương trình khác đọc tin (getUpdates trùng); tắt chương trình đó') : e.message
         })
         await sleep(backoff, signal)
         backoff = Math.min(backoff * 2, 60_000)
@@ -177,22 +178,26 @@ export class TelegramBot {
     if (!this.allowed(m.from)) {
       // Only an answer to /start, so a stranger learns nothing but how the owner allows them
       if (text.startsWith('/start'))
-        await this.send(m.chat.id, `Bạn chưa được phép dùng bot này.\nUser ID của bạn: <code>${m.from?.id}</code>\nNếu đây là bot của bạn, thêm ID này trong Ubox → Cài đặt → Kênh Telegram.`, true)
+        await this.send(
+          m.chat.id,
+          t('Bạn chưa được phép dùng bot này.\nUser ID của bạn: {id}\nNếu đây là bot của bạn, thêm ID này trong Ubox → Trợ lý → Kênh.', { id: `<code>${m.from?.id}</code>` }),
+          true
+        )
       return
     }
     const command = text.match(/^\/(\w+)/)?.[1]
-    if (command === 'start' || command === 'help') return void (await this.send(m.chat.id, escapeHtml(HELP), true))
+    if (command === 'start' || command === 'help') return void (await this.send(m.chat.id, escapeHtml(help()), true))
     if (command === 'new') {
       this.d.bindConversation(m.chat.id, null)
-      return void (await this.send(m.chat.id, 'Đã bắt đầu cuộc trò chuyện mới.', true))
+      return void (await this.send(m.chat.id, t('Đã bắt đầu cuộc trò chuyện mới.'), true))
     }
     if (command === 'stop') {
       const c = this.running.get(m.chat.id)
       c?.abort()
-      if (!c) await this.send(m.chat.id, 'Không có câu trả lời nào đang chạy.', true)
+      if (!c) await this.send(m.chat.id, t('Không có câu trả lời nào đang chạy.'), true)
       return
     }
-    if (this.running.has(m.chat.id)) return void (await this.send(m.chat.id, 'Đang trả lời tin trước; gửi /stop để dừng.', true))
+    if (this.running.has(m.chat.id)) return void (await this.send(m.chat.id, t('Đang trả lời tin trước; gửi /stop để dừng.'), true))
     const images = m.photo?.length ? await this.photo(m.photo) : []
     if (!text && !images.length) return
     await this.turn(m.chat.id, text, images)
@@ -225,10 +230,10 @@ export class TelegramBot {
         onText: (delta, fresh) => live.text(delta, fresh)
       })
       this.d.bindConversation(chatId, conversationId)
-      await live.finish(reply || '(Không có nội dung trả lời)')
+      await live.finish(reply || t('(Không có nội dung trả lời)'))
     } catch (err) {
-      if (stop.signal.aborted) await live.finish(live.partial(), '⏹ Bạn đã dừng câu trả lời.')
-      else await live.finish('', `⚠️ Lỗi: ${err instanceof Error ? err.message : String(err)}`)
+      if (stop.signal.aborted) await live.finish(live.partial(), t('⏹ Bạn đã dừng câu trả lời.'))
+      else await live.finish('', `⚠️ ${t('Lỗi')}: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       this.running.delete(chatId)
     }
@@ -270,8 +275,8 @@ export class TelegramBot {
 
   /** Shows a proposed send with Duyệt & gửi / Huỷ buttons. */
   async offer(a: PendingAction): Promise<void> {
-    const text = `📤 Đề xuất gửi tới <b>${escapeHtml(a.threadTitle)}</b> (${escapeHtml(a.source)}):\n\n${escapeHtml(a.text).slice(0, 3000)}`
-    const keyboard = { inline_keyboard: [[{ text: 'Duyệt & gửi', callback_data: `ap:${a.id}` }, { text: 'Huỷ', callback_data: `rj:${a.id}` }]] }
+    const text = `📤 ${t('Đề xuất gửi tới {name}', { name: `<b>${escapeHtml(a.threadTitle)}</b>` })} (${escapeHtml(a.source)}):\n\n${escapeHtml(a.text).slice(0, 3000)}`
+    const keyboard = { inline_keyboard: [[{ text: t('Duyệt & gửi'), callback_data: `ap:${a.id}` }, { text: t('Huỷ'), callback_data: `rj:${a.id}` }]] }
     // shortcut: with several allowed users only the last one's message is updated once decided; fine for one owner
     for (const chatId of this.d.allowed) {
       const messageId = await this.send(chatId, text, true, { reply_markup: keyboard }).catch(() => undefined)
@@ -298,7 +303,7 @@ export class TelegramBot {
   private async handleCallback(q: NonNullable<TgUpdate['callback_query']>): Promise<void> {
     const m = q.data?.match(/^(ap|rj):(.+)$/)
     if (!this.allowed(q.from) || !m) {
-      await this.call('answerCallbackQuery', { callback_query_id: q.id, text: 'Không có quyền.' }).catch(() => {})
+      await this.call('answerCallbackQuery', { callback_query_id: q.id, text: t('Không có quyền.') }).catch(() => {})
       return
     }
     // Taken out first: deciding fires the app's "pending changed", which would report it as handled in the app
@@ -308,7 +313,7 @@ export class TelegramBot {
     try {
       outcome = await this.d.decide(m[2], m[1] === 'ap')
     } catch (err) {
-      outcome = `Lỗi: ${err instanceof Error ? err.message : String(err)}`
+      outcome = `${t('Lỗi')}: ${err instanceof Error ? err.message : String(err)}`
     }
     await this.call('answerCallbackQuery', { callback_query_id: q.id, text: outcome.slice(0, 190) }).catch(() => {})
     if (o) await this.closeOffer(o, outcome)
@@ -334,7 +339,7 @@ class LiveReply {
     const ping = (): void => void this.bot.call('sendChatAction', { chat_id: this.chatId, action: 'typing' }).catch(() => {})
     ping()
     this.typing = setInterval(ping, TYPING_EVERY_MS)
-    this.messageId = await this.bot.send(this.chatId, '⏳ Đang suy nghĩ…', true)
+    this.messageId = await this.bot.send(this.chatId, `⏳ ${t('Đang suy nghĩ…')}`, true)
   }
 
   step(desc: string): void {
@@ -363,7 +368,7 @@ class LiveReply {
   /** Plain text while streaming: half-written Markdown is often not valid HTML yet */
   private async flush(): Promise<void> {
     if (!this.messageId) return
-    const view = (this.body ? this.body.slice(-MAX_CHUNK) + ' ▍' : `⏳ ${this.status || 'Đang suy nghĩ…'}`).slice(0, 4000)
+    const view = (this.body ? this.body.slice(-MAX_CHUNK) + ' ▍' : `⏳ ${this.status || t('Đang suy nghĩ…')}`).slice(0, 4000)
     if (view === this.shown) return
     this.shown = view
     this.lastEdit = Date.now()

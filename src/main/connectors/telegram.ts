@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { TelegramClient, Api, HttpProxyTransport, SocksTransport, type Transport } from 'teleproto'
 import { StringSession } from 'teleproto/sessions'
 import { NewMessage, type NewMessageEvent } from 'teleproto/events'
@@ -59,7 +60,7 @@ export function makeTransport(proxy: string): Transport | undefined {
     return new HttpProxyTransport({ host: u.hostname, port: port || 80, tls: u.protocol === 'https:', ...auth })
   if (u.protocol === 'socks5:' || u.protocol === 'socks:')
     return new SocksTransport({ host: u.hostname, port: port || 1080, version: 5, ...auth })
-  throw new Error(`Proxy Telegram không hợp lệ: ${proxy}`)
+  throw new Error(t('Proxy Telegram không hợp lệ: {proxy}', { proxy }))
 }
 
 interface Deferred<T> {
@@ -113,7 +114,7 @@ export class TelegramConnector implements Connector {
       await client.connect()
       if (!(await client.checkAuthorization())) {
         await this.settings.setSecret('telegramSession', '')
-        this.setState({ state: 'disconnected', error: 'Phiên đăng nhập đã hết hạn' })
+        this.setState({ state: 'disconnected', error: t('Phiên đăng nhập đã hết hạn') })
         return
       }
       await this.afterLogin(client)
@@ -138,7 +139,7 @@ export class TelegramConnector implements Connector {
         },
         password: async (hint) => {
           this.pendingPassword = deferred()
-          this.setState({ state: 'awaiting_password', error: hint ? `Gợi ý mật khẩu: ${hint}` : undefined })
+          this.setState({ state: 'awaiting_password', error: hint ? t('Gợi ý mật khẩu: {hint}', { hint }) : undefined })
           return this.pendingPassword.promise
         },
         onError: async (err) => {
@@ -182,7 +183,7 @@ export class TelegramConnector implements Connector {
 
   async send(threadId: string, text: string): Promise<void> {
     const peer = this.peers.get(threadId)
-    if (!this.client || !peer) throw new Error('Không tìm thấy cuộc trò chuyện Telegram này')
+    if (!this.client || !peer) throw new Error(t('Không tìm thấy cuộc trò chuyện Telegram này'))
     await this.client.sendMessage(peer, { message: text })
   }
 
@@ -190,7 +191,7 @@ export class TelegramConnector implements Connector {
     const s = this.settings.get()
     const apiId = Number(s.telegramApiId)
     const apiHash = this.settings.getSecret('telegramApiHash')
-    if (!apiId || !apiHash) throw new Error('Chưa cấu hình api_id/api_hash Telegram (lấy tại my.telegram.org)')
+    if (!apiId || !apiHash) throw new Error(t('Chưa cấu hình api_id/api_hash Telegram (lấy tại my.telegram.org)'))
     const transport = makeTransport(s.telegramProxy)
     return new TelegramClient(new StringSession(session), apiId, apiHash, {
       connectionRetries: 5,

@@ -1,3 +1,4 @@
+import { t } from '../../../main/i18n'
 import { useEffect, useId, useRef, useState } from 'react'
 import { inputClass } from '../ui'
 
@@ -41,7 +42,7 @@ export function ModelSelect({ value, models, onChange }: { value: string; models
         aria-activedescendant={open && shown[active] ? `${listId}-${active}` : undefined}
         className={inputClass}
         value={value}
-        placeholder="Tìm hoặc gõ tên model"
+        placeholder={t('Tìm hoặc gõ tên model')}
         onFocus={() => {
           // Opening shows the whole list with the current model highlighted; typing narrows it
           setQuery('')
@@ -89,8 +90,8 @@ export function ModelSelect({ value, models, onChange }: { value: string; models
           </ul>
           <div className="border-t border-slate-100 px-3 py-1.5 text-xs text-slate-400">
             {models.length
-              ? `${shown.length}/${models.length} model${shown.length ? '' : ' · Enter để dùng tên đã gõ'}`
-              : 'Chưa tải được danh sách model · vẫn có thể gõ tên model'}
+              ? `${shown.length}/${models.length} model${shown.length ? '' : ` · ${t('Enter để dùng tên đã gõ')}`}`
+              : t('Chưa tải được danh sách model · vẫn có thể gõ tên model')}
           </div>
         </div>
       )}

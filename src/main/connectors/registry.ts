@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { EventEmitter } from 'node:events'
 import type { Db } from '../db'
 import type { Connector, ConnectorStatus, NewItem, Source, Item } from './types'
@@ -45,8 +46,8 @@ export class Registry extends EventEmitter<RegistryEvents> {
 
   async send(source: Source, threadId: string, text: string): Promise<void> {
     const c = this.connectors.get(source)
-    if (!c?.send) throw new Error(`Không thể gửi tự động qua ${source}; hãy mở ứng dụng và gửi thủ công.`)
-    if (c.status().state !== 'connected') throw new Error(`${source} chưa kết nối.`)
+    if (!c?.send) throw new Error(t('Không thể gửi tự động qua {source}; hãy mở ứng dụng và gửi thủ công.', { source }))
+    if (c.status().state !== 'connected') throw new Error(t('{source} chưa kết nối.', { source }))
     await c.send(threadId, text)
   }
 

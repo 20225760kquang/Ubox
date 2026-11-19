@@ -1,3 +1,4 @@
+import { locale, outputLanguage, t } from '../i18n'
 import { randomUUID } from 'node:crypto'
 import type { Db, Delivery, Job, JobKind, JobStatus, PostState } from '../db'
 import { SOURCES, type Item, type Source } from '../connectors/types'
@@ -25,9 +26,9 @@ const KINDS: JobKind[] = ['prompt', 'watch', 'post', 'event']
 /** Background runs can read the inbox and propose replies; sending still needs the user's click. No browser, no job tools. */
 export const BACKGROUND_TOOLS = ['list_unread', 'search_items', 'get_thread', 'search_memory', 'draft_reply', 'send_message']
 
-/** Adapted from Hermes Agent's `_CRON_HINT` (cron/scheduler_prompt.py, MIT). */
-export const BACKGROUND_INSTRUCTIONS = `Bạn là trợ lý của ứng dụng Ubox, đang chạy NỀN theo lịch hoặc sự kiện; không có người đang theo dõi cuộc trò chuyện này.
-- Câu trả lời cuối cùng của bạn sẽ được gửi tới người dùng dưới dạng thông báo và báo cáo: chỉ cần viết báo cáo ngắn gọn bằng tiếng Việt, văn bản thuần (không dùng ** hay #).
+/** Adapted from Hermes Agent's `_CRON_HINT`; reports are written in the app's language. */
+export const backgroundInstructions = (): string => `Bạn là trợ lý của ứng dụng Ubox, đang chạy NỀN theo lịch hoặc sự kiện; không có người đang theo dõi cuộc trò chuyện này.
+- Câu trả lời cuối cùng của bạn sẽ được gửi tới người dùng dưới dạng thông báo và báo cáo: chỉ cần viết báo cáo ngắn gọn bằng ${outputLanguage()}, văn bản thuần (không dùng ** hay #).
 - Nếu thật sự không có gì mới hoặc đáng báo, trả lời đúng ${SILENT} và không thêm gì khác. ${SILENT} là mã điều khiển, không dịch.
 - Tra cứu bằng tool hộp thư; đừng đoán nội dung.
 - send_message chỉ tạo đề xuất gửi, người dùng phải bấm Duyệt. Chỉ đề xuất khi nhiệm vụ yêu cầu trả lời; nêu rõ trong báo cáo là đang chờ duyệt.
@@ -55,7 +56,7 @@ export interface JobInput {
 export interface SchedulerDeps {
   db: Db
   now?: () => number
-  /** Runs the background agent (BACKGROUND_TOOLS, BACKGROUND_INSTRUCTIONS) on one self-contained prompt */
+  /** Runs the background agent (BACKGROUND_TOOLS, backgroundInstructions()) on one self-contained prompt */
   runAgent: (prompt: string) => Promise<string>
   /** One LLM call without tools */
   summarize: (system: string, user: string) => Promise<string>
@@ -155,9 +156,9 @@ export class Scheduler {
   }
 
   runNow(id: string): Promise<void> {
-    if (!this.d.db.getJob(id)) throw new Error('Không tìm thấy job')
-    if (this.running.has(id)) throw new Error('Job đang chạy')
-    return this.dispatch(id, 'Chạy thủ công')
+    if (!this.d.db.getJob(id)) throw new Error(t('Không tìm thấy job'))
+    if (this.running.has(id)) throw new Error(t('Job đang chạy'))
+    return this.dispatch(id, t('Chạy thủ công'))
   }
 
   /** New inbox items wake the event jobs they match, batched for EVENT_DEBOUNCE_MS. */
@@ -220,13 +221,13 @@ export class Scheduler {
         enabled: latest.enabled && !(latest.schedule && latest.nextRunAt === null)
       })
       // Like Hermes' failure incidents: say it once when a job starts failing, not on every retry
-      if (status === 'error' && job.lastStatus !== 'error') this.d.notify(latest, `Lỗi: ${error}`, true)
+      if (status === 'error' && job.lastStatus !== 'error') this.d.notify(latest, `${t('Lỗi')}: ${error}`, true)
       if (status === 'ok') this.d.notify(latest, output, false)
     }
   }
 
   private agentPrompt(job: Job, note: string | null, items?: Item[]): string {
-    const parts = [`Thời điểm chạy: ${new Date(this.now()).toLocaleString('vi-VN')}.`]
+    const parts = [`Thời điểm chạy: ${new Date(this.now()).toLocaleString(locale())}.`]
     if (note) parts.push(`Ghi chú: ${note}.`)
     parts.push(`Nhiệm vụ "${job.name}":\n${job.prompt}`)
     if (job.playbook) parts.push(`Tiêu chí đã học từ phản hồi của người dùng (áp dụng khi làm nhiệm vụ):\n${job.playbook}`)
@@ -237,13 +238,15 @@ export class Scheduler {
           .map((it) => itemLine(it))
           .join('\n')}`
       )
+    // Repeated here, next to the task: a task written in another language otherwise pulls the report into it
+    parts.push(`Viết báo cáo bằng ${outputLanguage()}, kể cả khi nhiệm vụ viết bằng ngôn ngữ khác.`)
     return parts.join('\n\n')
   }
 
   /** Read with the service's login, keep only posts not reported before, let the LLM filter them. null = nothing new. */
   private async runWatch(job: Job): Promise<string | null> {
     const posts = await this.d.read(job.serviceId!, job.url!)
-    if (!posts.length) throw new Error('Không đọc được nội dung nào trên trang')
+    if (!posts.length) throw new Error(t('Không đọc được nội dung nào trên trang'))
     const keyed = posts.map((text) => ({ text, key: itemKey(text) }))
     const unseen = this.d.db.unseenKeys(job.id, keyed.map((p) => p.key))
     const fresh = keyed.filter((p) => unseen.has(p.key)).slice(0, MAX_FRESH_POSTS)
@@ -262,7 +265,7 @@ export class Scheduler {
   /** Stores the user's verdict on a report; enough new verdicts start a review on their own. */
   feedback(runId: number, verdict: 1 | -1 | null, note = ''): void {
     const jobId = this.d.db.setRunFeedback(runId, verdict, note.trim().slice(0, 500), this.now())
-    if (!jobId) throw new Error('Không tìm thấy báo cáo')
+    if (!jobId) throw new Error(t('Không tìm thấy báo cáo'))
     this.d.changed()
     if (this.d.db.pendingFeedback(jobId).length >= REVIEW_AFTER && !this.reviewing.has(jobId)) void this.review(jobId).catch(() => {})
   }
@@ -273,9 +276,9 @@ export class Scheduler {
    */
   async review(jobId: string): Promise<{ proposed: boolean; reason: string }> {
     const job = this.d.db.getJob(jobId)
-    if (!job) throw new Error('Không tìm thấy job')
+    if (!job) throw new Error(t('Không tìm thấy job'))
     const pending = this.d.db.pendingFeedback(jobId)
-    if (!pending.length) throw new Error('Chưa có phản hồi mới để học')
+    if (!pending.length) throw new Error(t('Chưa có phản hồi mới để học'))
     this.reviewing.add(jobId)
     try {
       const task =
@@ -290,7 +293,7 @@ export class Scheduler {
       const latest = this.d.db.getJob(jobId)
       if (latest && playbook !== null && playbook !== latest.playbook) {
         this.d.db.saveJob({ ...latest, proposal: playbook, proposalReason: reason })
-        this.d.notify(latest, `Có đề xuất cải thiện từ phản hồi của bạn: ${reason}`, false)
+        this.d.notify(latest, t('Có đề xuất cải thiện từ phản hồi của bạn: {reason}', { reason }), false)
       }
       this.d.changed()
       return { proposed: playbook !== null, reason }
@@ -302,7 +305,7 @@ export class Scheduler {
   /** Applies or drops the pending proposal. */
   decideProposal(jobId: string, approve: boolean): Job {
     const job = this.d.db.getJob(jobId)
-    if (!job?.proposal) throw new Error('Không có đề xuất nào đang chờ')
+    if (!job?.proposal) throw new Error(t('Không có đề xuất nào đang chờ'))
     const next = { ...job, playbook: approve ? job.proposal : job.playbook, proposal: null, proposalReason: null }
     this.d.db.saveJob(next)
     this.d.changed()
@@ -320,7 +323,7 @@ export class Scheduler {
   private async runPost(job: Job): Promise<string | null> {
     const page = await this.d.readPost(job.serviceId!, job.url!)
     if (!page.comments.length && page.reactions === null && page.commentCount === null)
-      throw new Error('Không nhận ra bài viết hay bình luận trên trang; kiểm tra lại địa chỉ bài hoặc đăng nhập.')
+      throw new Error(t('Không nhận ra bài viết hay bình luận trên trang; kiểm tra lại địa chỉ bài hoặc đăng nhập.'))
     const keyed = page.comments.map((text) => ({ text, key: itemKey(text) }))
     const unseen = this.d.db.unseenKeys(job.id, keyed.map((c) => c.key))
     const fresh = keyed.filter((c) => unseen.has(c.key))
@@ -337,7 +340,7 @@ export class Scheduler {
 
     if (!prev) {
       save({ reactions: page.reactions, comments, baseline: { reactions: page.reactions, comments, at: now } })
-      return `Bắt đầu theo dõi: ${fmt(page.reactions)} cảm xúc, ${fmt(comments)} bình luận. Ubox sẽ báo khi có bình luận mới hoặc cảm xúc tăng rõ.`
+      return t('Bắt đầu theo dõi: {reactions} cảm xúc, {comments} bình luận. Ubox sẽ báo khi có bình luận mới hoặc cảm xúc tăng rõ.', { reactions: fmt(page.reactions), comments: fmt(comments) })
     }
     const dReactions = page.reactions !== null && prev.reactions !== null ? page.reactions - prev.reactions : 0
     const clear = Math.abs(dReactions) >= Math.max(5, Math.round((prev.reactions ?? 0) * 0.1))
@@ -345,7 +348,7 @@ export class Scheduler {
     if (!fresh.length && !clear && !last) return null
 
     const lines: string[] = []
-    if (dReactions || fresh.length) lines.push(`${signed(dReactions)} cảm xúc (tổng ${fmt(page.reactions)}), ${signed(comments - prev.comments)} bình luận (tổng ${fmt(comments)}).`)
+    if (dReactions || fresh.length) lines.push(t('{dr} cảm xúc (tổng {r}), {dc} bình luận (tổng {c}).', { dr: signed(dReactions), r: fmt(page.reactions), dc: signed(comments - prev.comments), c: fmt(comments) }))
     if (fresh.length)
       lines.push(
         (
@@ -359,8 +362,11 @@ export class Scheduler {
       const b = prev.baseline
       const since = Math.max(1, Math.round((now - b.at) / 60_000))
       lines.push(
-        `Kết thúc theo dõi sau ${since >= 120 ? `${Math.round(since / 60)} giờ` : `${since} phút`}: ` +
-          `${signed((page.reactions ?? 0) - (b.reactions ?? 0))} cảm xúc, ${signed(comments - b.comments)} bình luận so với lúc bắt đầu.`
+        t('Kết thúc theo dõi sau {duration}: {dr} cảm xúc, {dc} bình luận so với lúc bắt đầu.', {
+          duration: since >= 120 ? t('{n} giờ', { n: Math.round(since / 60) }) : t('{n} phút', { n: since }),
+          dr: signed((page.reactions ?? 0) - (b.reactions ?? 0)),
+          dc: signed(comments - b.comments)
+        })
       )
     }
     save({ reactions: page.reactions ?? prev.reactions, comments, baseline: prev.baseline })
@@ -376,7 +382,7 @@ export class Scheduler {
 
   update(id: string, patch: Partial<JobInput>): Job {
     const cur = this.d.db.getJob(id)
-    if (!cur) throw new Error('Không tìm thấy job')
+    if (!cur) throw new Error(t('Không tìm thấy job'))
     const job = this.validate({ ...toInput(cur), ...patch }, cur)
     this.d.db.saveJob(job)
     this.d.changed()
@@ -394,7 +400,7 @@ export class Scheduler {
   /** Checks a job coming from the chat tool or the UI before it is stored. */
   private validate(input: JobInput, cur: Job | null): Job {
     const now = this.now()
-    if (!KINDS.includes(input.kind)) throw new Error('Loại job phải là prompt, watch, post hoặc event')
+    if (!KINDS.includes(input.kind)) throw new Error(t('Loại job phải là prompt, watch, post hoặc event'))
     const reads = input.kind === 'watch' || input.kind === 'post'
     if (input.kind === 'post' && !cur && !input.schedule) input = { ...input, schedule: POST_DEFAULT_SCHEDULE }
     const prompt = (input.prompt ?? '').trim()
@@ -402,25 +408,25 @@ export class Scheduler {
     let schedule = cur?.schedule ?? null
     if (input.kind === 'event') schedule = null
     else if (input.schedule !== undefined && input.schedule !== cur?.schedule?.display) schedule = parseSchedule(input.schedule, now)
-    if (input.kind !== 'event' && !schedule) throw new Error('Cần lịch chạy, ví dụ "every 2h" hoặc "weekdays at 9am"')
-    if (!reads && !prompt) throw new Error('Cần mô tả nhiệm vụ cho agent')
+    if (input.kind !== 'event' && !schedule) throw new Error(t('Cần lịch chạy, ví dụ "every 2h" hoặc "weekdays at 9am"'))
+    if (!reads && !prompt) throw new Error(t('Cần mô tả nhiệm vụ cho agent'))
 
     let serviceId: string | null = null
     let url: string | null = null
     if (reads) {
       const svc = input.serviceId ? this.d.db.getService(input.serviceId) : undefined
-      if (!svc) throw new Error('Job theo dõi cần chọn dịch vụ đã đăng nhập')
+      if (!svc) throw new Error(t('Job theo dõi cần chọn dịch vụ đã đăng nhập'))
       url = (input.url ?? '').trim() || (input.kind === 'post' ? '' : serviceUrl(svc))
-      if (!url) throw new Error('Cần địa chỉ của bài viết cần theo dõi')
+      if (!url) throw new Error(t('Cần địa chỉ của bài viết cần theo dõi'))
       if (!isHttpsUrl(url) || !sameSite(url, serviceUrl(svc)))
-        throw new Error(`Địa chỉ theo dõi phải là https:// thuộc tên miền của "${svc.name}"`)
+        throw new Error(t('Địa chỉ theo dõi phải là https:// thuộc tên miền của "{name}"', { name: svc.name }))
       serviceId = svc.id
     }
     const source = input.kind === 'event' && input.source ? input.source : null
-    if (source && !SOURCES.includes(source)) throw new Error('Nền tảng không hợp lệ')
+    if (source && !SOURCES.includes(source)) throw new Error(t('Nền tảng không hợp lệ'))
 
     const playbook = (input.playbook ?? cur?.playbook ?? '').trim()
-    if (playbook.length > MAX_PLAYBOOK_CHARS) throw new Error(`Playbook tối đa ${MAX_PLAYBOOK_CHARS} ký tự`)
+    if (playbook.length > MAX_PLAYBOOK_CHARS) throw new Error(t('Playbook tối đa {n} ký tự', { n: MAX_PLAYBOOK_CHARS }))
     const duration = input.duration?.trim() || (input.kind === 'post' && !cur ? POST_DEFAULT_DURATION : '')
     const expiresAt = duration ? now + parseDuration(duration) * 60_000 : (cur?.expiresAt ?? null)
     const enabled = input.enabled ?? true

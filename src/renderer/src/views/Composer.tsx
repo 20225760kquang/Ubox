@@ -1,3 +1,4 @@
+import { t } from '../../../main/i18n'
 import { useEffect, useRef, useState } from 'react'
 import type { AppSettings } from '../../../main/settings'
 
@@ -111,10 +112,10 @@ export function Composer({
     if (!files.length) return
     e.preventDefault()
     const room = MAX_IMAGES - images.length
-    if (files.length > room) onError(`Tối đa ${MAX_IMAGES} ảnh mỗi tin`)
+    if (files.length > room) onError(t('Tối đa {n} ảnh mỗi tin', { n: MAX_IMAGES }))
     const ok = files.slice(0, Math.max(room, 0)).filter((f): f is File => {
       if (f && f.size <= MAX_IMAGE_BYTES) return true
-      onError('Mỗi ảnh tối đa 5 MB')
+      onError(t('Mỗi ảnh tối đa 5 MB'))
       return false
     })
     const urls = await Promise.all(ok.map(readAsDataUrl))
@@ -134,10 +135,10 @@ export function Composer({
           <div className="flex flex-wrap gap-2 px-3 pt-3">
             {images.map((src, i) => (
               <div key={i} className="group relative">
-                <img src={src} alt={`Ảnh ${i + 1}`} className="h-14 w-14 rounded-md object-cover ring-1 ring-slate-200" />
+                <img src={src} alt={t('Ảnh {n}', { n: i + 1 })} className="h-14 w-14 rounded-md object-cover ring-1 ring-slate-200" />
                 <button
                   type="button"
-                  aria-label={`Bỏ ảnh ${i + 1}`}
+                  aria-label={t('Bỏ ảnh {n}', { n: i + 1 })}
                   className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-slate-700 text-xs leading-5 text-white"
                   onClick={() => setImages((prev) => prev.filter((_, j) => j !== i))}
                 >
@@ -150,9 +151,9 @@ export function Composer({
         <textarea
           ref={textarea}
           rows={1}
-          aria-label="Tin nhắn cho trợ lý"
+          aria-label={t('Tin nhắn cho trợ lý')}
           className="block w-full resize-none overflow-y-hidden bg-transparent px-4 pt-3 pb-1 text-sm leading-5 outline-none"
-          placeholder="Hỏi trợ lý…"
+          placeholder={t('Hỏi trợ lý…')}
           value={input}
           onChange={(e) => {
             setInput(e.target.value)
@@ -168,17 +169,17 @@ export function Composer({
           }}
         />
         <div className="flex items-center gap-1 px-2 pb-2">
-          <span className="flex-1 px-2 text-xs text-slate-400">Enter để gửi · Shift+Enter xuống dòng · Ctrl+V dán ảnh</span>
+          <span className="flex-1 px-2 text-xs text-slate-400">{t('Enter để gửi · Shift+Enter xuống dòng · Ctrl+V dán ảnh')}</span>
           {s && (
             <>
               {/* Shown, not editable here: the provider's list is long, so the model is chosen in Settings */}
-              <span className="max-w-48 truncate px-2 text-xs text-slate-500" title={`Model: ${s.llmModel} · đổi trong Cài đặt`}>
+              <span className="max-w-48 truncate px-2 text-xs text-slate-500" title={t('Model: {model} · đổi trong trang Model của trợ lý', { model: s.llmModel })}>
                 {s.llmModel.split('/').pop()}
               </span>
-              <Popover label={`Suy luận: ${EFFORTS.find((x) => x.value === s.llmEffort)?.label ?? 'Mặc định'}`} title="Mức suy luận (reasoning effort)">
+              <Popover label={t('Suy luận: {level}', { level: t(EFFORTS.find((x) => x.value === s.llmEffort)?.label ?? 'Mặc định') })} title={t('Mức suy luận (reasoning effort)')}>
                 {(close) => (
                   <>
-                    <div className="px-2 py-1 text-xs text-slate-400">Mức suy luận</div>
+                    <div className="px-2 py-1 text-xs text-slate-400">{t('Mức suy luận')}</div>
                     {EFFORTS.map((x) => (
                       <button
                         key={x.value}
@@ -189,7 +190,7 @@ export function Composer({
                           close()
                         }}
                       >
-                        {x.label}
+                        {t(x.label)}
                       </button>
                     ))}
                   </>
@@ -199,16 +200,16 @@ export function Composer({
           )}
           {busy ? (
             <button type="button" className="rounded-lg px-3 py-1.5 text-sm font-medium text-red-600 ring-1 ring-red-200 hover:bg-red-50" onClick={onStop}>
-              Dừng
+              {t('Dừng')}
             </button>
           ) : (
             <button
               type="submit"
-              aria-label="Gửi"
+              aria-label={t('Gửi')}
               disabled={!input.trim() && !images.length}
               className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Gửi
+              {t('Gửi')}
             </button>
           )}
         </div>

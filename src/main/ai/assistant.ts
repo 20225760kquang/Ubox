@@ -1,3 +1,4 @@
+import { locale, outputLanguage, t } from '../i18n'
 import {
   Agent,
   MaxTurnsExceededError,
@@ -31,11 +32,11 @@ const IMAGE_DATA_URL = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+=*
 /** Images arrive from the renderer: only a few, small, real base64 image data URLs go further. */
 export function validateImages(images: unknown): string[] {
   if (images === undefined || images === null) return []
-  if (!Array.isArray(images)) throw new Error('Ảnh đính kèm không hợp lệ')
-  if (images.length > MAX_IMAGES) throw new Error(`Tối đa ${MAX_IMAGES} ảnh mỗi tin`)
+  if (!Array.isArray(images)) throw new Error(t('Ảnh đính kèm không hợp lệ'))
+  if (images.length > MAX_IMAGES) throw new Error(t('Tối đa {n} ảnh mỗi tin', { n: MAX_IMAGES }))
   for (const im of images) {
-    if (typeof im !== 'string' || !IMAGE_DATA_URL.test(im)) throw new Error('Chỉ nhận ảnh PNG, JPEG, WebP hoặc GIF')
-    if (((im.length - im.indexOf(',') - 1) * 3) / 4 > MAX_IMAGE_BYTES) throw new Error('Mỗi ảnh tối đa 5 MB')
+    if (typeof im !== 'string' || !IMAGE_DATA_URL.test(im)) throw new Error(t('Chỉ nhận ảnh PNG, JPEG, WebP hoặc GIF'))
+    if (((im.length - im.indexOf(',') - 1) * 3) / 4 > MAX_IMAGE_BYTES) throw new Error(t('Mỗi ảnh tối đa 5 MB'))
   }
   return images as string[]
 }
@@ -45,13 +46,13 @@ export function validateImages(images: unknown): string[] {
  * long conversation does not resend every picture on each turn.
  */
 function toInput(history: ChatTurn[]): ReturnType<typeof user | typeof assistant>[] {
-  const lastUser = history.map((t) => t.role).lastIndexOf('user')
-  return history.map((t, i) => {
-    if (t.role === 'assistant') return assistant(t.content)
-    const images = t.images ?? []
-    if (!images.length) return user(t.content)
-    if (i !== lastUser) return user(`${t.content}\n[đã đính kèm ${images.length} ảnh]`.trim())
-    return user([{ type: 'input_text', text: t.content || 'Ảnh đính kèm.' }, ...images.map((image) => ({ type: 'input_image' as const, image }))])
+  const lastUser = history.map((turn) => turn.role).lastIndexOf('user')
+  return history.map((turn, i) => {
+    if (turn.role === 'assistant') return assistant(turn.content)
+    const images = turn.images ?? []
+    if (!images.length) return user(turn.content)
+    if (i !== lastUser) return user(`${turn.content}\n[đã đính kèm ${images.length} ảnh]`.trim())
+    return user([{ type: 'input_text', text: turn.content || 'Ảnh đính kèm.' }, ...images.map((image) => ({ type: 'input_image' as const, image }))])
   })
 }
 
@@ -77,7 +78,7 @@ export interface RunOptions {
 }
 
 const instructions = (): string => `Bạn là trợ lý của ứng dụng Ubox, nơi người dùng gom các dịch vụ ${RECIPES.map((r) => r.name).join(', ')}.
-Thời điểm hiện tại: ${new Date().toLocaleString('vi-VN')}.
+Thời điểm hiện tại: ${new Date().toLocaleString(locale())}.
 
 Hộp thư:
 - Dùng tool hộp thư (list_unread, search_items, get_thread…) để tra cứu tin đã ghi nhận; đừng đoán nội dung.
@@ -103,7 +104,7 @@ Thao tác trình duyệt (khi cần làm việc trực tiếp trên một dịch
 - Gặp màn hình đăng nhập, captcha hoặc thiếu thông tin thì dừng và hỏi người dùng.
 - Chỉ làm đúng việc được yêu cầu.
 
-Trả lời ngắn gọn bằng tiếng Việt, nêu rõ đã làm gì và kết quả.`
+Trả lời ngắn gọn bằng đúng ngôn ngữ người dùng đang viết (không rõ thì dùng ${outputLanguage()}), nêu rõ đã làm gì và kết quả.`
 
 /** The existing zod-validated tools, exposed to the SDK. Validation and errors stay in `runTool`. */
 export function sdkTools(ctx: ToolContext, onStep?: (step: AgentStep) => void, only?: string[]): ReturnType<typeof tool>[] {
@@ -160,7 +161,7 @@ export async function runAssistant(history: ChatTurn[], ctx: ToolContext, opts: 
     if (result.error) throw result.error
     return String(result.finalOutput ?? '')
   } catch (err) {
-    if (err instanceof MaxTurnsExceededError) return 'Đã dừng sau quá nhiều bước. Hãy chia nhỏ yêu cầu.'
+    if (err instanceof MaxTurnsExceededError) return t('Đã dừng sau quá nhiều bước. Hãy chia nhỏ yêu cầu.')
     throw err
   }
 }
@@ -174,7 +175,7 @@ export async function chat(
   images: string[] = []
 ): Promise<{ conversationId: string; reply: string }> {
   const { db } = ctx
-  const id = conversationId ?? db.createConversation(text.replace(/\s+/g, ' ').slice(0, 60) || 'Ảnh').id
+  const id = conversationId ?? db.createConversation(text.replace(/\s+/g, ' ').slice(0, 60) || t('Ảnh')).id
   db.addChatMessage(id, 'user', text, Date.now(), { images })
   const history = db
     .getChat(id, 20)

@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import type { Source } from './connectors/types'
 
 /** A platform the user can add as a webview service. No Node imports: the renderer uses this too. */
@@ -80,10 +81,10 @@ export const MAX_ICON_CHARS = 300_000
 export function checkOptions(o: Partial<ServiceOptions>): void {
   // No SVG: it can carry scripts
   if (o.icon && (o.icon.length > MAX_ICON_CHARS || !/^data:image\/(png|jpeg|webp|gif);base64,[\w+/=]+$/.test(o.icon)))
-    throw new Error('Icon phải là ảnh PNG, JPEG, WebP hoặc GIF dưới 200 KB')
+    throw new Error(t('Icon phải là ảnh PNG, JPEG, WebP hoặc GIF dưới 200 KB'))
   if (o.proxy && !/^(https?|socks[45]):\/\/[^\s/@:]+:\d{1,5}$/.test(o.proxy))
-    throw new Error('Proxy phải có dạng http://host:port hoặc socks5://host:port')
-  if (o.userAgent && (o.userAgent.length > 512 || /[\x00-\x1f\x7f]/.test(o.userAgent))) throw new Error('User agent không hợp lệ')
+    throw new Error(t('Proxy phải có dạng http://host:port hoặc socks5://host:port'))
+  if (o.userAgent && (o.userAgent.length > 512 || /[\x00-\x1f\x7f]/.test(o.userAgent))) throw new Error(t('User agent không hợp lệ'))
 }
 
 /** New order after dragging `id` onto `target`: it takes the target's place. */

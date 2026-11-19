@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import OpenAI from 'openai'
 import type { SettingsStore } from '../settings'
 import { makeFetch } from '../net'
@@ -12,9 +13,9 @@ export interface Llm {
 export function createLlm(settings: SettingsStore): Llm {
   const s = settings.get()
   const provider = PROVIDERS.find((p) => p.id === s.llmProvider && p.available)
-  if (!provider) throw new Error('Nhà cung cấp AI chưa được hỗ trợ; hãy chọn OpenRouter trong Cài đặt')
+  if (!provider) throw new Error(t('Nhà cung cấp AI chưa được hỗ trợ; hãy chọn OpenRouter hoặc Together AI trong trang Model của trợ lý'))
   const apiKey = settings.llmKey(provider.id)
-  if (!apiKey || !s.llmModel) throw new Error(`Chưa nhập API key hoặc model ${provider.name} trong Cài đặt`)
+  if (!apiKey || !s.llmModel) throw new Error(t('Chưa nhập API key hoặc model {provider} trong trang Model của trợ lý', { provider: provider.name }))
   const client = new OpenAI({
     baseURL: provider.baseUrl,
     apiKey,
@@ -65,7 +66,7 @@ export async function listModels(settings: SettingsStore, providerId: string): P
   const res = await makeFetch(settings.get().httpProxy)(`${provider.baseUrl}/models`, {
     headers: key ? { Authorization: `Bearer ${key}` } : {}
   })
-  if (!res.ok) throw new Error(`Không tải được danh sách model (HTTP ${res.status})`)
+  if (!res.ok) throw new Error(t('Không tải được danh sách model (HTTP {status})', { status: res.status }))
   const body = (await res.json()) as Model[] | { data?: Model[] }
   return chatModelIds(Array.isArray(body) ? body : (body.data ?? []))
 }

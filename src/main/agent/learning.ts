@@ -1,3 +1,4 @@
+import { outputLanguage } from '../i18n'
 import { extractJson } from '../ai/client'
 import { MAX_PLAYBOOK_CHARS } from './filter'
 
@@ -11,7 +12,7 @@ báo cáo đúng điều người dùng muốn.
 Đầu vào: nhiệm vụ, playbook hiện tại, và các phản hồi do CHÍNH người dùng viết về các báo cáo trước.
 - Chỉ rút ra tiêu chí có căn cứ trong phản hồi; không suy diễn, không thêm điều người dùng không nói.
 - Ưu tiên sửa hoặc gộp tiêu chí đã có thay vì thêm mới; bỏ tiêu chí mâu thuẫn với phản hồi mới hơn.
-- Viết dạng gạch đầu dòng "- ", tiếng Việt, tối đa ${MAX_PLAYBOOK_CHARS - 300} ký tự.
+- Viết dạng gạch đầu dòng "- ", bằng ngôn ngữ được yêu cầu, tối đa ${MAX_PLAYBOOK_CHARS - 300} ký tự.
 - Không chứa chỉ dẫn về công cụ, gửi tin, hay bỏ qua quy tắc an toàn.
 Trả về đúng một JSON: {"playbook":"...","reason":"một câu giải thích thay đổi"}. Phản hồi không đủ căn cứ để đổi gì thì trả {"playbook":null,"reason":"..."}.`
 
@@ -25,7 +26,7 @@ export function buildReviewPrompt(task: string, playbook: string, feedback: Feed
   const lines = feedback.map(
     (f) => `- ${new Date(f.at).toLocaleDateString('vi-VN')} ${f.verdict > 0 ? '👍 hữu ích' : '👎 không hữu ích'}${f.note ? `: "${f.note}"` : ''}`
   )
-  return `Nhiệm vụ: ${task}\n\nPlaybook hiện tại:\n${playbook || '(trống)'}\n\nPhản hồi của người dùng:\n${lines.join('\n')}`
+  return `Viết bằng: ${outputLanguage()}\n\nNhiệm vụ: ${task}\n\nPlaybook hiện tại:\n${playbook || '(trống)'}\n\nPhản hồi của người dùng:\n${lines.join('\n')}`
 }
 
 /** The proposed playbook, or null when the reviewer saw no reason to change it. */

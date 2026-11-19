@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import { Notification } from 'electron'
 import type { Db } from './db'
 import type { SettingsStore } from './settings'
@@ -18,7 +19,7 @@ export function startReminders(db: Db, settings: SettingsStore, onOpen: (item: I
     const first = due[0]
     const n = new Notification({
       silent: settings.get().soundMuted,
-      title: due.length === 1 ? `Chưa trả lời: ${first.threadTitle}` : `${due.length} tin đang chờ bạn trả lời`,
+      title: due.length === 1 ? t('Chưa trả lời: {name}', { name: first.threadTitle }) : t('{n} tin đang chờ bạn trả lời', { n: due.length }),
       body:
         due.length === 1
           ? `${first.sender}: ${first.text.slice(0, 140)}`

@@ -1,3 +1,4 @@
+import { getLang, setLang, t } from '../../main/i18n'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { WebviewTag } from 'electron'
 import type { Item } from '../../main/connectors/types'
@@ -63,6 +64,17 @@ function BarButton({
 }
 
 export default function App(): React.ReactNode {
+  const [lang, setLangState] = useState(getLang())
+  // Switching language re-renders the whole tree; webviews keep running since their props do not change
+  useEffect(
+    () =>
+      window.api.settings.onChanged((s) => {
+        setLang(s.language)
+        document.documentElement.lang = s.language
+        setLangState(getLang())
+      }),
+    []
+  )
   const [view, setView] = useState<View>('assistant')
   const [focusItem, setFocusItem] = useState<string | undefined>()
   const [agentTarget, setAgentTarget] = useState<AgentTarget | null>(null)
@@ -143,7 +155,7 @@ export default function App(): React.ReactNode {
   const followPost = async (): Promise<void> => {
     if (!current || !currentView) return
     try {
-      const job = await window.api.jobs.create({ kind: 'post', serviceId: current.id, url: currentView.getURL(), name: `Bài: ${currentView.getTitle().slice(0, 60)}` })
+      const job = await window.api.jobs.create({ kind: 'post', serviceId: current.id, url: currentView.getURL(), name: `${t('Bài')}: ${currentView.getTitle().slice(0, 60)}` })
       void window.api.jobs.run(job.id)
       openAgent('cron', job.id)
     } catch (e) {
@@ -248,17 +260,17 @@ export default function App(): React.ReactNode {
           <img src={uboxLogo} alt="" className="size-6 rounded-md ring-1 ring-white/40" />
           Ubox
         </div>
-        <BarButton icon="back" label="Quay lại" disabled={!currentView} onClick={() => currentView?.goBack()} />
-        <BarButton icon="forward" label="Tiến tới" disabled={!currentView} onClick={() => currentView?.goForward()} />
-        <BarButton icon="reload" label="Tải lại" disabled={!currentView} onClick={() => currentView?.reload()} />
+        <BarButton icon="back" label={t('Quay lại')} disabled={!currentView} onClick={() => currentView?.goBack()} />
+        <BarButton icon="forward" label={t('Tiến tới')} disabled={!currentView} onClick={() => currentView?.goForward()} />
+        <BarButton icon="reload" label={t('Tải lại')} disabled={!currentView} onClick={() => currentView?.reload()} />
         <BarButton
           icon="home"
-          label="Trang chủ của dịch vụ"
+          label={t('Trang chủ của dịch vụ')}
           disabled={!current}
           onClick={() => current && void currentView?.loadURL(serviceUrl(current))}
         />
-        <BarButton icon="eye" label="Theo dõi bình luận và cảm xúc của bài đang xem" disabled={!currentView} onClick={() => void followPost()} />
-        <BarButton icon="moon" label="Ngủ đông dịch vụ này" disabled={!current} onClick={() => current && hibernate(current.id)} />
+        <BarButton icon="eye" label={t('Theo dõi bình luận và cảm xúc của bài đang xem')} disabled={!currentView} onClick={() => void followPost()} />
+        <BarButton icon="moon" label={t('Ngủ đông dịch vụ này')} disabled={!current} onClick={() => current && hibernate(current.id)} />
         <form
           className="mx-3 flex max-w-xl flex-1 items-center gap-2 rounded-md bg-white/15 px-3 py-1.5 focus-within:bg-white/25"
           onSubmit={(e) => {
@@ -269,9 +281,9 @@ export default function App(): React.ReactNode {
         >
           <Icon name="search" className="size-4 shrink-0 opacity-80" />
           <input
-            aria-label="Tìm trong hộp thư"
+            aria-label={t('Tìm trong hộp thư')}
             className="w-full bg-transparent text-sm text-white placeholder:text-white/70 outline-none"
-            placeholder="Tìm tin nhắn, thông báo…"
+            placeholder={t('Tìm tin nhắn, thông báo…')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -283,7 +295,7 @@ export default function App(): React.ReactNode {
           value={workspace}
           onChange={(e) => chooseWorkspace(e.target.value)}
         >
-          <option value={ALL}>Mọi workspace</option>
+          <option value={ALL}>{t('Mọi workspace')}</option>
           {workspaces.map((w) => (
             <option key={w.id} value={w.id}>
               {w.name}
@@ -292,23 +304,23 @@ export default function App(): React.ReactNode {
         </select>
         <BarButton
           icon={notificationsMuted ? 'bellOff' : 'bell'}
-          label={notificationsMuted ? 'Bật lại thông báo' : 'Tắt thông báo toàn app'}
+          label={notificationsMuted ? t('Bật lại thông báo') : t('Tắt thông báo toàn app')}
           active={notificationsMuted}
           onClick={toggleNotifications}
         />
-        <BarButton icon="inbox" label="Hộp thư hợp nhất" active={view === 'inbox'} badge={totalUnread} onClick={() => setView('inbox')} />
-        <BarButton icon="download" label="Tải xuống" active={view === 'downloads'} onClick={() => setView('downloads')} />
-        <BarButton icon="grid" label="Dịch vụ & Workspace" active={view === 'services'} onClick={() => setView('services')} />
-        <BarButton icon="user" label="Tài khoản" active={view === 'accounts'} onClick={() => setView('accounts')} />
-        <BarButton icon="settings" label="Cài đặt" active={view === 'settings'} onClick={() => setView('settings')} />
+        <BarButton icon="inbox" label={t('Hộp thư hợp nhất')} active={view === 'inbox'} badge={totalUnread} onClick={() => setView('inbox')} />
+        <BarButton icon="download" label={t('Tải xuống')} active={view === 'downloads'} onClick={() => setView('downloads')} />
+        <BarButton icon="grid" label={t('Dịch vụ & Workspace')} active={view === 'services'} onClick={() => setView('services')} />
+        <BarButton icon="user" label={t('Tài khoản')} active={view === 'accounts'} onClick={() => setView('accounts')} />
+        <BarButton icon="settings" label={t('Cài đặt')} active={view === 'settings'} onClick={() => setView('settings')} />
       </header>
 
       <div className="flex min-h-0 flex-1">
-        <nav aria-label="Dịch vụ" className="flex w-16 shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-slate-200 bg-white py-3">
+        <nav aria-label={t('Dịch vụ')} className="flex w-16 shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-slate-200 bg-white py-3">
           {/* The built-in assistant is always the first "service": present from install, cannot be removed */}
           <button
-            title="Trợ lý Ubox"
-            aria-label="Trợ lý Ubox"
+            title={t('Trợ lý Ubox')}
+            aria-label={t('Trợ lý Ubox')}
             aria-current={view === 'assistant' ? 'page' : undefined}
             onClick={() => setView('assistant')}
             className={`relative flex size-11 shrink-0 items-center justify-center rounded-xl ${
@@ -317,7 +329,7 @@ export default function App(): React.ReactNode {
           >
             <img src={uboxLogo} alt="" className="size-8 rounded-lg" />
             {agentStep && (
-              <span className="absolute top-0 right-0 size-2.5 animate-pulse rounded-full bg-amber-400 ring-2 ring-white" aria-label="Agent đang chạy" />
+              <span className="absolute top-0 right-0 size-2.5 animate-pulse rounded-full bg-amber-400 ring-2 ring-white" aria-label={t('Agent đang chạy')} />
             )}
           </button>
           <div className="h-px w-8 shrink-0 bg-slate-200" />
@@ -326,7 +338,7 @@ export default function App(): React.ReactNode {
             return (
               <button
                 key={s.id}
-                title={`${s.name} (${recipeOf(s.recipe).name})${sleeping.has(s.id) ? ' · đang ngủ đông' : ''}`}
+                title={`${s.name} (${recipeOf(s.recipe).name})${sleeping.has(s.id) ? ` · ${t('đang ngủ đông')}` : ''}`}
                 aria-label={s.name}
                 aria-current={active ? 'page' : undefined}
                 onClick={() => openService(s.id)}
@@ -344,14 +356,14 @@ export default function App(): React.ReactNode {
                     {badges[s.id] > 99 ? '99+' : badges[s.id]}
                   </span>
                 ) : fresh[s.id] && !active ? (
-                  <span className="absolute top-0 right-0 size-2.5 rounded-full bg-red-500 ring-2 ring-white" aria-label="Có thông báo mới" />
+                  <span className="absolute top-0 right-0 size-2.5 rounded-full bg-red-500 ring-2 ring-white" aria-label={t('Có thông báo mới')} />
                 ) : null}
               </button>
             )
           })}
           <button
-            title="Thêm dịch vụ"
-            aria-label="Thêm dịch vụ"
+            title={t('Thêm dịch vụ')}
+            aria-label={t('Thêm dịch vụ')}
             onClick={() => setView('services')}
             className="flex size-11 shrink-0 items-center justify-center rounded-xl border-2 border-dashed border-slate-300 text-slate-400 hover:border-indigo-400 hover:text-indigo-500"
           >
@@ -362,9 +374,9 @@ export default function App(): React.ReactNode {
         <main className="flex min-w-0 flex-1 flex-col">
           {aiError && (
             <div className="flex items-center gap-3 bg-red-50 px-4 py-2 text-sm text-red-700">
-              <span className="flex-1">Lỗi AI: {aiError}</span>
-              <button onClick={() => openAgent('model')}>Mở trang Model</button>
-              <button onClick={() => setAiError(null)}>Đóng</button>
+              <span className="flex-1">{t('Lỗi AI: {error}', { error: aiError })}</span>
+              <button onClick={() => openAgent('model')}>{t('Mở trang Model')}</button>
+              <button onClick={() => setAiError(null)}>{t('Đóng')}</button>
             </div>
           )}
           <div className="relative min-h-0 flex-1">
@@ -393,7 +405,7 @@ export default function App(): React.ReactNode {
               <div className="absolute inset-x-0 bottom-4 z-10 mx-auto flex w-fit max-w-[90%] items-center gap-3 rounded-full bg-indigo-600 px-4 py-2 text-sm text-white shadow-lg">
                 <span className="truncate">🤖 Agent: {describeStep(agentStep)}</span>
                 <button className="rounded-full bg-white/20 px-2 hover:bg-white/30" onClick={() => void window.api.chat.stop()}>
-                  Dừng
+                  {t('Dừng')}
                 </button>
               </div>
             )}

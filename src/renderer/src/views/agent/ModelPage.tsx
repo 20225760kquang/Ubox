@@ -1,3 +1,4 @@
+import { t } from '../../../../main/i18n'
 import { useEffect, useState } from 'react'
 import { PROVIDERS } from '../../../../main/recipes'
 import type { AppSettings } from '../../../../main/settings'
@@ -35,9 +36,9 @@ export default function ModelPage(): React.ReactNode {
   const current = PROVIDERS.find((p) => p.id === s.llmProvider) ?? PROVIDERS[0]
 
   return (
-    <Page title="Model" intro="Mô hình AI mà trợ lý dùng ở mọi nơi: chat trên máy, Telegram, việc tự động và đặt tên cuộc trò chuyện.">
-      <Card title="Nhà cung cấp và model">
-        <Field label="Nhà cung cấp" hint="Hiện hỗ trợ OpenRouter và Together AI">
+    <Page title="Model" intro={t('Mô hình AI mà trợ lý dùng ở mọi nơi: chat trên máy, Telegram, việc tự động và đặt tên cuộc trò chuyện.')}>
+      <Card title={t('Nhà cung cấp và model')}>
+        <Field label={t('Nhà cung cấp')} hint={t('Hiện hỗ trợ OpenRouter và Together AI')}>
           <select
             className={inputClass}
             value={s.llmProvider}
@@ -51,44 +52,44 @@ export default function ModelPage(): React.ReactNode {
             {PROVIDERS.map((p) => (
               <option key={p.id} value={p.id} disabled={!p.available}>
                 {p.name}
-                {p.available ? '' : ' (sắp có)'}
+                {p.available ? '' : ` ${t('(sắp có)')}`}
               </option>
             ))}
           </select>
         </Field>
         <Field
           label="Model"
-          hint={`${models.length ? `${models.length} model chat từ API của ${current.name}` : `Mã model của ${current.name}, ví dụ ${current.defaultModel}`}${
-            current.id === 'together' && !providerHasKey ? ' · lưu API key để tải danh sách' : ''
+          hint={`${models.length ? t('{n} model chat từ API của {provider}', { n: models.length, provider: current.name }) : t('Mã model của {provider}, ví dụ {model}', { provider: current.name, model: current.defaultModel })}${
+            current.id === 'together' && !providerHasKey ? ` · ${t('lưu API key để tải danh sách')}` : ''
           }`}
         >
           <ModelSelect value={s.llmModel} models={models} onChange={(m) => set('llmModel', m)} />
         </Field>
-        <Field label="Mức suy luận mặc định" hint="Đổi nhanh được ở ô nhập của chat; chỉ áp cho chat, không áp cho việc tự động">
+        <Field label={t('Mức suy luận mặc định')} hint={t('Đổi nhanh được ở ô nhập của chat; chỉ áp cho chat, không áp cho việc tự động')}>
           <select className={inputClass} value={s.llmEffort} onChange={(e) => set('llmEffort', e.target.value as AppSettings['llmEffort'])}>
             {EFFORTS.map((x) => (
               <option key={x.value} value={x.value}>
-                {x.label}
+                {t(x.label)}
               </option>
             ))}
           </select>
         </Field>
       </Card>
-      <Card title="Kết nối">
+      <Card title={t('Kết nối')}>
         <Field
           label={`API key ${current.name}`}
-          hint={`Tạo tại ${KEY_PAGE[current.id] ?? current.baseUrl} · mỗi nhà cung cấp một key riêng, lưu mã hoá bằng keyring của hệ điều hành`}
+          hint={t('Tạo tại {page} · mỗi nhà cung cấp một key riêng, lưu mã hoá bằng keyring của hệ điều hành', { page: KEY_PAGE[current.id] ?? current.baseUrl })}
         >
           <input
             className={inputClass}
             type="password"
             autoComplete="off"
-            placeholder={providerHasKey ? '•••••• (đã lưu, nhập để thay)' : ''}
+            placeholder={providerHasKey ? t('•••••• (đã lưu, nhập để thay)') : ''}
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
           />
         </Field>
-        <Field label="Proxy HTTP" hint='Cho các lệnh gọi AI và bot Telegram · trống = dùng biến môi trường HTTPS_PROXY; "direct" = không dùng proxy'>
+        <Field label="Proxy HTTP" hint={t('Cho các lệnh gọi AI và bot Telegram · trống = dùng biến môi trường HTTPS_PROXY; "direct" = không dùng proxy')}>
           <input className={inputClass} value={s.httpProxy} onChange={(e) => set('httpProxy', e.target.value)} />
         </Field>
       </Card>

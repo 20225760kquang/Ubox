@@ -1,3 +1,4 @@
+import { locale, t } from '../../main/i18n'
 import type { ReactNode } from 'react'
 import type { Priority, Source } from '../../main/connectors/types'
 import { recipeOf, RECIPES } from '../../main/recipes'
@@ -19,10 +20,10 @@ const PRIORITY_STYLE: Record<Priority, string> = {
 }
 
 export function PriorityBadge({ priority }: { priority: Priority | null }): ReactNode {
-  if (!priority) return <span className="text-xs text-slate-400">đang phân loại…</span>
+  if (!priority) return <span className="text-xs text-slate-400">{t('đang phân loại…')}</span>
   return (
     <span className={`rounded-full px-2 py-0.5 text-xs font-medium ring-1 ${PRIORITY_STYLE[priority]}`}>
-      {PRIORITY_LABEL[priority]}
+      {t(PRIORITY_LABEL[priority])}
     </span>
   )
 }
@@ -48,10 +49,10 @@ export function ServiceIcon({ source, name, icon, size = 'size-6' }: { source: S
 
 export function timeAgo(ts: number): string {
   const s = Math.round((Date.now() - ts) / 1000)
-  if (s < 60) return 'vừa xong'
-  if (s < 3600) return `${Math.floor(s / 60)} phút`
-  if (s < 86400) return `${Math.floor(s / 3600)} giờ`
-  return new Date(ts).toLocaleDateString('vi-VN')
+  if (s < 60) return t('vừa xong')
+  if (s < 3600) return t('{n} phút', { n: Math.floor(s / 60) })
+  if (s < 86400) return t('{n} giờ', { n: Math.floor(s / 3600) })
+  return new Date(ts).toLocaleDateString(locale())
 }
 
 export function Button({

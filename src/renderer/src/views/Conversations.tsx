@@ -1,3 +1,4 @@
+import { t } from '../../../main/i18n'
 import { useEffect, useRef, useState } from 'react'
 import type { Conversation } from '../../../main/db'
 import { Button, timeAgo } from '../ui'
@@ -51,7 +52,7 @@ export function ConversationRow({
       {editing ? (
         <input
           autoFocus
-          aria-label="Tên cuộc trò chuyện"
+          aria-label={t('Tên cuộc trò chuyện')}
           defaultValue={c.title}
           maxLength={100}
           className="m-1 min-w-0 flex-1 rounded border border-indigo-500 bg-white px-1.5 py-1 text-sm outline-none"
@@ -71,7 +72,7 @@ export function ConversationRow({
         >
           <span className="min-w-0 flex-1 truncate">{c.title}</span>
           {c.channel === 'telegram' && (
-            <span title="Trò chuyện qua bot Telegram" className="shrink-0 text-xs text-slate-400">
+            <span title={t('Trò chuyện qua bot Telegram')} className="shrink-0 text-xs text-slate-400">
               Telegram
             </span>
           )}
@@ -80,7 +81,7 @@ export function ConversationRow({
       )}
       {!editing && (
         <button
-          aria-label={`Tuỳ chọn cho "${c.title}"`}
+          aria-label={t('Tuỳ chọn cho "{title}"', { title: c.title })}
           aria-expanded={menu}
           className={`px-2 text-slate-400 hover:text-slate-700 focus:opacity-100 ${menu ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'} ${wide ? 'absolute right-1' : ''}`}
           onClick={() => setMenu((m) => !m)}
@@ -97,7 +98,7 @@ export function ConversationRow({
               setEditing(true)
             }}
           >
-            Đổi tên
+            {t('Đổi tên')}
           </button>
           <button
             className="w-full rounded px-2 py-1 text-left text-red-600 hover:bg-red-50"
@@ -106,7 +107,7 @@ export function ConversationRow({
               onRemove(c.id)
             }}
           >
-            Xoá
+            {t('Xoá')}
           </button>
         </div>
       )}
@@ -132,18 +133,18 @@ export function AllConversations({ current, onNew, ...actions }: { current: stri
     <div className="flex-1 overflow-y-auto">
       <div className="mx-auto max-w-3xl px-6 py-8">
         <div className="flex items-center gap-3">
-          <h2 className="flex-1 text-xl font-semibold">Tất cả cuộc trò chuyện</h2>
-          <Button onClick={onNew}>+ Cuộc trò chuyện mới</Button>
+          <h2 className="flex-1 text-xl font-semibold">{t('Tất cả cuộc trò chuyện')}</h2>
+          <Button onClick={onNew}>{t('+ Cuộc trò chuyện mới')}</Button>
         </div>
         <input
-          aria-label="Tìm cuộc trò chuyện"
+          aria-label={t('Tìm cuộc trò chuyện')}
           className="mt-4 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
-          placeholder="Tìm theo tên…"
+          placeholder={t('Tìm theo tên…')}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
         <p className="mt-3 text-xs text-slate-400">
-          {list === null ? 'Đang tải…' : q ? `${shown.length}/${list.length} cuộc trò chuyện khớp` : `${list.length} cuộc trò chuyện`}
+          {list === null ? t('Đang tải…') : q ? t('{shown}/{total} cuộc trò chuyện khớp', { shown: shown.length, total: list.length }) : t('{n} cuộc trò chuyện', { n: list.length })}
         </p>
         <ul className="mt-2">
           {shown.map((c) => (

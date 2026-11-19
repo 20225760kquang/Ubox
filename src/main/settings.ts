@@ -3,6 +3,8 @@ import { PROVIDERS } from './recipes'
 
 export interface AppSettings {
   /** Id from PROVIDERS in recipes.ts */
+  /** Interface language; the app starts in English */
+  language: 'en' | 'vi'
   llmProvider: string
   llmModel: string
   /** Reasoning effort for chat; empty = do not send the parameter (the provider's default) */
@@ -42,6 +44,7 @@ export interface AppSettings {
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  language: 'en',
   llmProvider: 'together',
   llmModel: process.env.TOGETHER_DEFAULT_MODEL || PROVIDERS.find((p) => p.id === 'together')!.defaultModel,
   llmEffort: '',

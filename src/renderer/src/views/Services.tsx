@@ -1,3 +1,4 @@
+import { t } from '../../../main/i18n'
 import { useState } from 'react'
 import { CATEGORY_LABEL, MAX_ICON_CHARS, RECIPES, recipeOf, type Recipe, type Service, type Workspace } from '../../../main/recipes'
 import { Button, inputClass, ServiceIcon } from '../ui'
@@ -41,31 +42,31 @@ export default function Services({
 
   const chooseIcon = (s: Service, file: File | undefined): void => {
     if (!file) return
-    if (file.size * 1.4 > MAX_ICON_CHARS) return setError('Icon phải nhỏ hơn 200 KB')
+    if (file.size * 1.4 > MAX_ICON_CHARS) return setError(t('Icon phải nhỏ hơn 200 KB'))
     const reader = new FileReader()
     reader.onload = () => void run(() => window.api.services.update(s.id, { options: { icon: String(reader.result) } }))
     reader.readAsDataURL(file)
   }
 
   const remove = (s: Service): Promise<void> | undefined => {
-    if (!confirm(`Xoá "${s.name}"? Phiên đăng nhập của dịch vụ này cũng bị xoá.`)) return
+    if (!confirm(t('Xoá "{name}"? Phiên đăng nhập của dịch vụ này cũng bị xoá.', { name: s.name }))) return
     return run(() => window.api.services.remove(s.id))
   }
 
   return (
     <div className="h-full overflow-y-auto p-8">
       <div className="mx-auto max-w-3xl space-y-6">
-        <h1 className="text-xl font-semibold">Dịch vụ & Workspace</h1>
+        <h1 className="text-xl font-semibold">{t('Dịch vụ & Workspace')}</h1>
         {error && <div className="text-sm text-red-600">{error}</div>}
 
         <section className="space-y-4 rounded-lg bg-white p-5 ring-1 ring-slate-200">
-          <h2 className="font-medium">Thêm dịch vụ</h2>
+          <h2 className="font-medium">{t('Thêm dịch vụ')}</h2>
           <p className="text-sm text-slate-500">
-            Thêm cùng một nền tảng nhiều lần để dùng nhiều tài khoản; mỗi lần thêm có phiên đăng nhập riêng.
+            {t('Thêm cùng một nền tảng nhiều lần để dùng nhiều tài khoản; mỗi lần thêm có phiên đăng nhập riêng.')}
           </p>
           {CATEGORIES.map((c) => (
             <div key={c}>
-              <div className="mb-2 text-xs font-medium tracking-wide text-slate-400 uppercase">{CATEGORY_LABEL[c]}</div>
+              <div className="mb-2 text-xs font-medium tracking-wide text-slate-400 uppercase">{t(CATEGORY_LABEL[c])}</div>
               <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
                 {RECIPES.filter((r) => r.category === c).map((r) => (
                   <button
@@ -90,22 +91,22 @@ export default function Services({
               })
             }}
           >
-            <input aria-label="Tên web app" className={`${inputClass} w-40 flex-1`} placeholder="Tên (tuỳ chọn)" value={customName} onChange={(e) => setCustomName(e.target.value)} />
+            <input aria-label={t('Tên web app')} className={`${inputClass} w-40 flex-1`} placeholder={t('Tên (tuỳ chọn)')} value={customName} onChange={(e) => setCustomName(e.target.value)} />
             <input aria-label="URL web app" className={`${inputClass} w-64 flex-[2]`} placeholder="https://..." value={customUrl} onChange={(e) => setCustomUrl(e.target.value)} />
             <Button type="submit" disabled={!customUrl.trim()}>
-              Thêm web app
+              {t('Thêm web app')}
             </Button>
           </form>
         </section>
 
         <section className="space-y-3 rounded-lg bg-white p-5 ring-1 ring-slate-200">
-          <h2 className="font-medium">Dịch vụ của bạn</h2>
-          {services.length === 0 && <p className="text-sm text-slate-400">Chưa có dịch vụ nào.</p>}
+          <h2 className="font-medium">{t('Dịch vụ của bạn')}</h2>
+          {services.length === 0 && <p className="text-sm text-slate-400">{t('Chưa có dịch vụ nào.')}</p>}
           {services.map((s, i) => (
             <div key={s.id} className="flex flex-wrap items-center gap-2 border-b border-slate-100 pb-3 last:border-0">
               <ServiceIcon source={s.recipe} name={s.name} icon={s.options.icon} />
               <input
-                aria-label="Tên dịch vụ"
+                aria-label={t('Tên dịch vụ')}
                 className={`${inputClass} w-40 flex-1`}
                 defaultValue={s.name}
                 onBlur={(e) => e.target.value.trim() !== s.name && void run(() => window.api.services.update(s.id, { name: e.target.value.trim() }))}
@@ -123,7 +124,7 @@ export default function Services({
                 value={s.workspaceId ?? ''}
                 onChange={(e) => void run(() => window.api.services.update(s.id, { workspaceId: e.target.value || null }))}
               >
-                <option value="">Mọi workspace</option>
+                <option value="">{t('Mọi workspace')}</option>
                 {workspaces.map((w) => (
                   <option key={w.id} value={w.id}>
                     {w.name}
@@ -136,16 +137,16 @@ export default function Services({
                   checked={s.enabled}
                   onChange={(e) => void run(() => window.api.services.update(s.id, { enabled: e.target.checked }))}
                 />
-                Bật
+                {t('Bật')}
               </label>
-              <Button variant="secondary" aria-label="Lên" disabled={i === 0} onClick={() => void move(i, -1)}>
+              <Button variant="secondary" aria-label={t('Lên')} disabled={i === 0} onClick={() => void move(i, -1)}>
                 ↑
               </Button>
-              <Button variant="secondary" aria-label="Xuống" disabled={i === services.length - 1} onClick={() => void move(i, 1)}>
+              <Button variant="secondary" aria-label={t('Xuống')} disabled={i === services.length - 1} onClick={() => void move(i, 1)}>
                 ↓
               </Button>
               <Button variant="danger" onClick={() => void remove(s)}>
-                Xoá
+                {t('Xoá')}
               </Button>
               <div className="flex w-full flex-wrap gap-x-4 gap-y-1 text-sm">
                 {(
@@ -162,53 +163,53 @@ export default function Services({
                       checked={s.options[key]}
                       onChange={(e) => void run(() => window.api.services.update(s.id, { options: { [key]: e.target.checked } }))}
                     />
-                    {label}
+                    {t(label)}
                   </label>
                 ))}
                 <label className="flex cursor-pointer items-center gap-1 text-indigo-600">
-                  Đổi icon
+                  {t('Đổi icon')}
                   <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only" onChange={(e) => chooseIcon(s, e.target.files?.[0])} />
                 </label>
                 {s.options.icon && (
                   <button className="text-slate-500" onClick={() => void run(() => window.api.services.update(s.id, { options: { icon: '' } }))}>
-                    Bỏ icon
+                    {t('Bỏ icon')}
                   </button>
                 )}
               </div>
               <input
                 aria-label="Proxy"
                 className={`${inputClass} w-56 flex-1`}
-                placeholder="Proxy: socks5://host:port (trống = hệ thống)"
+                placeholder={t('Proxy: socks5://host:port (trống = hệ thống)')}
                 defaultValue={s.options.proxy}
                 onBlur={(e) => e.target.value.trim() !== s.options.proxy && void run(() => window.api.services.update(s.id, { options: { proxy: e.target.value.trim() } }))}
               />
               <input
                 aria-label="User agent"
                 className={`${inputClass} w-56 flex-1`}
-                placeholder="User agent (trống = mặc định)"
+                placeholder={t('User agent (trống = mặc định)')}
                 defaultValue={s.options.userAgent}
                 onBlur={(e) => e.target.value.trim() !== s.options.userAgent && void run(() => window.api.services.update(s.id, { options: { userAgent: e.target.value.trim() } }))}
               />
             </div>
           ))}
           <p className="text-xs text-slate-500">
-            URL để trống = địa chỉ mặc định của nền tảng. Ví dụ Outlook công ty/trường: https://outlook.office.com/mail/
+            {t('URL để trống = địa chỉ mặc định của nền tảng. Ví dụ Outlook công ty/trường: https://outlook.office.com/mail/')}
           </p>
         </section>
 
         <section className="space-y-3 rounded-lg bg-white p-5 ring-1 ring-slate-200">
           <h2 className="font-medium">Workspace</h2>
-          <p className="text-sm text-slate-500">Nhóm dịch vụ theo ngữ cảnh, ví dụ Công việc · Bạn bè · Game. Chọn workspace ở đầu thanh bên.</p>
+          <p className="text-sm text-slate-500">{t('Nhóm dịch vụ theo ngữ cảnh, ví dụ Công việc · Bạn bè · Game. Chọn workspace ở đầu thanh bên.')}</p>
           {workspaces.map((w) => (
             <div key={w.id} className="flex gap-2">
               <input
-                aria-label="Tên workspace"
+                aria-label={t('Tên workspace')}
                 className={inputClass}
                 defaultValue={w.name}
                 onBlur={(e) => e.target.value.trim() && e.target.value !== w.name && void run(() => window.api.workspaces.rename(w.id, e.target.value.trim()))}
               />
               <Button variant="danger" onClick={() => void run(() => window.api.workspaces.remove(w.id))}>
-                Xoá
+                {t('Xoá')}
               </Button>
             </div>
           ))}
@@ -219,9 +220,9 @@ export default function Services({
               void run(() => window.api.workspaces.add(newWorkspace)).then(() => setNewWorkspace(''))
             }}
           >
-            <input className={inputClass} placeholder="Tên workspace mới" value={newWorkspace} onChange={(e) => setNewWorkspace(e.target.value)} />
+            <input className={inputClass} placeholder={t('Tên workspace mới')} value={newWorkspace} onChange={(e) => setNewWorkspace(e.target.value)} />
             <Button type="submit" disabled={!newWorkspace.trim()}>
-              Thêm
+              {t('Thêm')}
             </Button>
           </form>
         </section>

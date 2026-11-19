@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
 import type { Db } from './db'
 
@@ -46,7 +47,7 @@ export class AppLock {
 
   /** Replaces the password and returns its new recovery code, or removes the lock when `next` is empty. */
   setPassword(next: string, current: string): string | null {
-    if (!this.verify(current)) throw new Error('Mật khẩu hiện tại không đúng')
+    if (!this.verify(current)) throw new Error(t('Mật khẩu hiện tại không đúng'))
     if (next) return this.install(next)
     this.db.deleteSetting(PASSWORD)
     this.db.deleteSetting(RECOVERY)

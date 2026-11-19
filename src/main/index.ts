@@ -1,3 +1,4 @@
+import { locale, setLang, t } from './i18n'
 import './env'
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, safeStorage, shell, Tray } from 'electron'
@@ -22,7 +23,7 @@ import { HIDDEN_ARG, setAutoStart } from './autostart'
 import { setAppMenu } from './menu'
 import { Downloads } from './downloads'
 import { AppLock } from './lock'
-import { BACKGROUND_INSTRUCTIONS, BACKGROUND_TOOLS, Scheduler, type JobInput } from './agent/scheduler'
+import { backgroundInstructions, BACKGROUND_TOOLS, Scheduler, type JobInput } from './agent/scheduler'
 import { readPage, readPost } from './agent/reader'
 import { MAX_PROFILE_CHARS } from './agent/filter'
 import { buildInterestsPrompt, cleanActivityUrl, INTERESTS_SYSTEM, parseInterests } from './agent/interests'
@@ -108,14 +109,19 @@ function showWindow(): void {
 function createTray(): void {
   tray = new Tray(nativeImage.createFromPath(trayIcon).resize({ width: 22, height: 22 }))
   tray.setToolTip('Ubox')
-  tray.setContextMenu(
+  setTrayMenu()
+  tray.on('click', showWindow)
+}
+
+/** Rebuilt when the language changes */
+function setTrayMenu(): void {
+  tray?.setContextMenu(
     Menu.buildFromTemplate([
-      { label: 'Mở Ubox', click: showWindow },
+      { label: t('Mở Ubox'), click: showWindow },
       { type: 'separator' },
-      { label: 'Thoát', click: () => app.quit() }
+      { label: t('Thoát'), click: () => app.quit() }
     ])
   )
-  tray.on('click', showWindow)
 }
 
 app.on('second-instance', showWindow)
@@ -126,6 +132,7 @@ app.on('before-quit', () => {
 app.whenReady().then(async () => {
   const db = new Db(join(app.getPath('userData'), 'unify.db'))
   const settings = new SettingsStore(db, await makeCodec())
+  setLang(settings.get().language)
   await settings.load()
   nativeTheme.themeSource = settings.get().theme
   const registry = new Registry(db)
@@ -181,7 +188,7 @@ app.whenReady().then(async () => {
     db,
     runAgent: (prompt) =>
       runAssistant([{ role: 'user', content: prompt }], { db, registry, pending, browser, llm: createLlm(settings) }, {
-        instructions: BACKGROUND_INSTRUCTIONS,
+        instructions: backgroundInstructions(),
         tools: BACKGROUND_TOOLS,
         profile: profileText(),
         signal: AbortSignal.timeout(5 * 60_000)
@@ -226,7 +233,7 @@ app.whenReady().then(async () => {
     if (!telegramBot) return
     const ids = new Set(list.map((a) => a.id))
     for (const a of list) if (!offered.has(a.id)) void telegramBot.offer(a).catch(() => {})
-    for (const id of offered) if (!ids.has(id)) void telegramBot.settled(id, 'Đã xử lý trong app')
+    for (const id of offered) if (!ids.has(id)) void telegramBot.settled(id, t('Đã xử lý trong app'))
     offered.clear()
     for (const id of ids) offered.add(id)
   })
@@ -254,13 +261,13 @@ app.whenReady().then(async () => {
   ipcMain.handle(
     'settings:update',
     async (_e, patch: Partial<AppSettings>, secrets: { llmApiKey?: string; telegramApiHash?: string; telegramBotToken?: string } = {}) => {
-      if (patch.telegramBotUsers !== undefined && String(patch.telegramBotUsers).length > 200) throw new Error('Danh sách user ID quá dài')
+      if (patch.telegramBotUsers !== undefined && String(patch.telegramBotUsers).length > 200) throw new Error(t('Danh sách user ID quá dài'))
       if (secrets.telegramBotToken && !/^\d{5,15}:[\w-]{30,}$/.test(secrets.telegramBotToken.trim()))
-        throw new Error('Bot token không đúng dạng 123456789:ABC… (lấy từ @BotFather)')
+        throw new Error(t('Bot token không đúng dạng 123456789:ABC… (lấy từ @BotFather)'))
       if (patch.userProfile !== undefined && String(patch.userProfile).length > MAX_PROFILE_CHARS)
-        throw new Error(`Hồ sơ tối đa ${MAX_PROFILE_CHARS} ký tự`)
+        throw new Error(t('Hồ sơ tối đa {n} ký tự', { n: MAX_PROFILE_CHARS }))
       if (patch.interestProfile !== undefined && String(patch.interestProfile).length > MAX_INTEREST_CHARS)
-        throw new Error(`Sở thích tối đa ${MAX_INTEREST_CHARS} ký tự`)
+        throw new Error(t('Sở thích tối đa {n} ký tự', { n: MAX_INTEREST_CHARS }))
       const next = settings.update(patch)
       if (patch.autoStart !== undefined) setAutoStart(next.autoStart)
       nativeTheme.themeSource = next.theme
@@ -270,6 +277,11 @@ app.whenReady().then(async () => {
       if (secrets.telegramApiHash !== undefined) await settings.setSecret('telegramApiHash', secrets.telegramApiHash)
       if (secrets.telegramBotToken !== undefined) await settings.setSecret('telegramBotToken', secrets.telegramBotToken.trim())
       if (secrets.telegramBotToken !== undefined || ['telegramBotEnabled', 'telegramBotUsers', 'httpProxy'].some((k) => k in patch)) startTelegramBot()
+      if (patch.language !== undefined) {
+        setLang(next.language)
+        setAppMenu((name) => send('command', name))
+        setTrayMenu()
+      }
       send('settings:changed', next)
       return next
     }
@@ -286,9 +298,9 @@ app.whenReady().then(async () => {
 
   ipcMain.handle('chat:list', (_e, limit?: number) => db.listConversations(limit === undefined ? undefined : Number(limit)))
   ipcMain.handle('chat:rename', (_e, id: string, title: string) => {
-    const t = String(title).replace(/\s+/g, ' ').trim()
-    if (!t || t.length > 100) throw new Error('Tên cuộc trò chuyện cần 1–100 ký tự')
-    db.renameConversation(String(id), t, true)
+    const name = String(title).replace(/\s+/g, ' ').trim()
+    if (!name || name.length > 100) throw new Error(t('Tên cuộc trò chuyện cần 1–100 ký tự'))
+    db.renameConversation(String(id), name, true)
   })
   ipcMain.handle('chat:get', (_e, id: string) => db.getChat(String(id)))
   ipcMain.handle('chat:delete', (_e, id: string) => db.deleteConversation(String(id)))
@@ -306,12 +318,13 @@ app.whenReady().then(async () => {
     }
     let id = job.deliver.conversationId
     if (!id || !db.conversationExists(id)) {
-      id = db.createConversation(`Báo cáo: ${job.name}`.slice(0, 60)).id
-      db.renameConversation(id, `Báo cáo: ${job.name}`.slice(0, 60), true) // a report conversation keeps its name
+      const name = `${t('Báo cáo')}: ${job.name}`.slice(0, 60)
+      id = db.createConversation(name).id
+      db.renameConversation(id, name, true) // a report conversation keeps its name
       const latest = db.getJob(job.id)
       if (latest) db.saveJob({ ...latest, deliver: { ...latest.deliver, conversationId: id } })
     }
-    db.addChatMessage(id, 'assistant', `**${title}** · ${new Date().toLocaleString('vi-VN')}\n\n${text}`)
+    db.addChatMessage(id, 'assistant', `**${title}** · ${new Date().toLocaleString(locale())}\n\n${text}`)
     send('chat:updated', { conversationId: id })
   }
 
@@ -327,7 +340,7 @@ app.whenReady().then(async () => {
     let id = conversationId
     if (!id) {
       // Created up front with a temporary title, so a generated one can replace it while the answer streams
-      const conversationId = db.createConversation(text.replace(/\s+/g, ' ').trim().slice(0, 60) || 'Ảnh', channel).id
+      const conversationId = db.createConversation(text.replace(/\s+/g, ' ').trim().slice(0, 60) || t('Ảnh'), channel).id
       id = conversationId
       send('chat:started', { conversationId, channel })
       void generateTitle(ctx.llm, ctx.llm.model, text, pictures.length).then((title) => {
@@ -341,7 +354,7 @@ app.whenReady().then(async () => {
 
   ipcMain.handle('chat:send', async (_e, conversationId: string | null, text: string, images?: unknown) => {
     const pictures = validateImages(images)
-    if (!String(text).trim() && !pictures.length) throw new Error('Tin nhắn trống')
+    if (!String(text).trim() && !pictures.length) throw new Error(t('Tin nhắn trống'))
     running = new AbortController()
     browser.touched = false
     try {
@@ -364,11 +377,11 @@ app.whenReady().then(async () => {
   /** Approve or cancel a proposed send, from the app or a Telegram button. */
   const decideAction = async (id: string, approve: boolean): Promise<string> => {
     const a = pending.take(id)
-    if (!a) throw new Error('Yêu cầu không còn tồn tại')
-    if (!approve) return 'Đã huỷ'
+    if (!a) throw new Error(t('Yêu cầu không còn tồn tại'))
+    if (!approve) return t('Đã huỷ')
     await registry.send(a.source, a.threadId, a.text)
     db.markThreadRead(a.source, a.threadId)
-    return `Đã gửi tới ${a.threadTitle}`
+    return t('Đã gửi tới {name}', { name: a.threadTitle })
   }
   const telegramChatKey = (chatId: number): string => `telegramBot:conversation:${chatId}`
   const startTelegramBot = (): void => {
@@ -381,7 +394,7 @@ app.whenReady().then(async () => {
     const setStatus = (st: BotStatus): void => {
       if (self && telegramBot !== self) return // a bot replaced after a settings change keeps quiet
       // With nobody allowed the bot still runs, so /start can tell the owner their user id
-      const warning = st.state === 'connected' && !allowed.size ? 'chưa có user ID được phép: nhắn /start cho bot để biết ID' : undefined
+      const warning = st.state === 'connected' && !allowed.size ? t('chưa có user ID được phép: nhắn /start cho bot để biết ID') : undefined
       telegramStatus = { ...telegramStatus, ...st, error: st.state === 'error' ? st.error : warning }
       send('telegramBot:status', telegramStatus)
     }
@@ -425,8 +438,8 @@ app.whenReady().then(async () => {
 
   ipcMain.handle('services:list', () => db.listServices())
   ipcMain.handle('services:add', async (_e, recipe: Source, name: string, workspaceId?: string | null, url?: string) => {
-    if (!SOURCES.includes(recipe)) throw new Error('Nền tảng không hợp lệ')
-    if (recipe === 'custom' && !isHttpsUrl(String(url))) throw new Error('URL phải là địa chỉ https:// hợp lệ')
+    if (!SOURCES.includes(recipe)) throw new Error(t('Nền tảng không hợp lệ'))
+    if (recipe === 'custom' && !isHttpsUrl(String(url))) throw new Error(t('URL phải là địa chỉ https:// hợp lệ'))
     const svc = db.addService({
       recipe,
       name: String(name).trim() || (recipe === 'custom' ? new URL(String(url)).hostname : recipeName(recipe)),
@@ -439,8 +452,8 @@ app.whenReady().then(async () => {
   ipcMain.handle(
     'services:update',
     async (_e, id: string, patch: ServicePatch) => {
-      if (patch.url && !isHttpsUrl(patch.url)) throw new Error('URL phải là địa chỉ https:// hợp lệ')
-      if ('url' in patch && !patch.url && db.getService(String(id))?.recipe === 'custom') throw new Error('Web app tuỳ chỉnh phải có URL')
+      if (patch.url && !isHttpsUrl(patch.url)) throw new Error(t('URL phải là địa chỉ https:// hợp lệ'))
+      if ('url' in patch && !patch.url && db.getService(String(id))?.recipe === 'custom') throw new Error(t('Web app tuỳ chỉnh phải có URL'))
       if (patch.options) checkOptions(patch.options)
       db.updateService(String(id), patch)
       const svc = db.getService(String(id))
@@ -518,7 +531,7 @@ app.whenReady().then(async () => {
   const learnInterests = async (): Promise<string> => {
     const since = Date.now() - 14 * 86_400_000
     const summary = db.activitySummary(since)
-    if (!summary.pages.length && !summary.reads.length && !summary.replies.length) throw new Error('Chưa có dữ liệu thói quen để học')
+    if (!summary.pages.length && !summary.reads.length && !summary.replies.length) throw new Error(t('Chưa có dữ liệu thói quen để học'))
     const llm = createLlm(settings)
     const res = await llm.client.chat.completions.create({
       model: llm.model,

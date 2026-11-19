@@ -1,3 +1,4 @@
+import { t } from '../../../main/i18n'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DidFailLoadEvent, WebviewTag } from 'electron'
 import { partitionFor, serviceUrl, type Service } from '../../../main/recipes'
@@ -40,13 +41,13 @@ export default function SocialView({
     const onTitle = (e: Event): void => cb.current.onBadge(badgeFromTitle((e as Event & { title: string }).title))
     const onFail = (e: Event): void => {
       const { isMainFrame, errorCode, errorDescription } = e as DidFailLoadEvent
-      if (isMainFrame && errorCode !== ERR_ABORTED) setFailure(`Không tải được trang: ${errorDescription} (${errorCode})`)
+      if (isMainFrame && errorCode !== ERR_ABORTED) setFailure(t('Không tải được trang: {error} ({code})', { error: errorDescription, code: errorCode }))
     }
     const onLoaded = (): void => setFailure(null)
     el.addEventListener('page-title-updated', onTitle)
     el.addEventListener('did-fail-load', onFail)
     el.addEventListener('did-navigate', onLoaded)
-    const offCrash = window.api.services.onCrashed((id, reason) => id === service.id && setFailure(`Trang của dịch vụ đã dừng đột ngột (${reason}).`))
+    const offCrash = window.api.services.onCrashed((id, reason) => id === service.id && setFailure(t('Trang của dịch vụ đã dừng đột ngột ({reason}).', { reason })))
     return () => {
       el.removeEventListener('page-title-updated', onTitle)
       el.removeEventListener('did-fail-load', onFail)
@@ -116,9 +117,9 @@ export default function SocialView({
     <div className={`absolute inset-0 flex-col ${visible ? 'flex' : 'hidden'}`}>
       {failure && (
         <div role="alert" className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-slate-50 p-8 text-center">
-          <h2 className="text-lg font-semibold">{service.name} gặp sự cố</h2>
+          <h2 className="text-lg font-semibold">{t('{name} gặp sự cố', { name: service.name })}</h2>
           <p className="max-w-md text-sm text-slate-500">{failure}</p>
-          <Button onClick={retry}>Tải lại</Button>
+          <Button onClick={retry}>{t('Tải lại')}</Button>
         </div>
       )}
       <webview

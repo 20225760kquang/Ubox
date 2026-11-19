@@ -49,6 +49,7 @@ Telegram kết nối qua giao thức MTProto. Các nền tảng còn lại và d
 | | Phím tắt chuyển dịch vụ và workspace, menu chuột phải, tìm trong trang, thu phóng | |
 | | Quản lý tải xuống, chọn thư mục lưu | |
 | | Màn hình lỗi và tải lại khi dịch vụ crash | |
+| | Giao diện tiếng Anh (mặc định) và tiếng Việt | |
 | | Chế độ tối cho giao diện và trang web | |
 | | Khoá app bằng mật khẩu | |
 | Hộp thư | Hộp thư hợp nhất, tìm kiếm, phân loại ưu tiên theo sở thích người dùng, nhắc tin chưa trả lời | |

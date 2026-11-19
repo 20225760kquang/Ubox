@@ -1,3 +1,4 @@
+import { t } from '../../../main/i18n'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChatMessage, Conversation } from '../../../main/db'
 import type { PendingAction } from '../../../main/ai/pending'
@@ -25,14 +26,15 @@ const SUGGESTIONS = [
 function Activity({ steps, live }: { steps: AgentStep[]; live: boolean }): React.ReactNode {
   const tools = steps.filter((s) => s.tool !== NOTE).length
   if (!steps.length && !live) return null
-  if (!steps.length) return <div className="mb-2 animate-pulse text-xs text-slate-400">Đang suy nghĩ…</div>
+  if (!steps.length) return <div className="mb-2 animate-pulse text-xs text-slate-400">{t('Đang suy nghĩ…')}</div>
   const last = steps[steps.length - 1]
   return (
     <details className="group/act mb-2 text-xs text-slate-500">
       <summary className="flex cursor-pointer list-none items-center gap-1.5 select-none hover:text-slate-700">
         <span className="transition-transform group-open/act:rotate-90">▸</span>
         <span className="truncate">
-          Hoạt động: {tools} bước{live ? ` · ${describeStep(last)}` : ''}
+          {t('Hoạt động: {n} bước', { n: tools })}
+          {live ? ` · ${describeStep(last)}` : ''}
         </span>
       </summary>
       <ul className="mt-1.5 space-y-0.5 border-l-2 border-slate-200 pl-3">
@@ -58,7 +60,7 @@ function CopyButton({ text }: { text: string }): React.ReactNode {
         })
       }
     >
-      {copied ? 'Đã sao chép' : 'Sao chép'}
+      {copied ? t('Đã sao chép') : t('Sao chép')}
     </button>
   )
 }
@@ -214,7 +216,7 @@ export default function Assistant({ target }: { target: AgentTarget | null }): R
 
   return (
     <div className="flex h-full">
-      <nav aria-label="Trợ lý Ubox" className="flex w-56 shrink-0 flex-col border-r border-slate-200 bg-white">
+      <nav aria-label={t('Trợ lý Ubox')} className="flex w-56 shrink-0 flex-col border-r border-slate-200 bg-white">
         <ul className="space-y-0.5 border-b border-slate-100 p-2">
           {SECTIONS.map((x) => (
             <li key={x.id}>
@@ -223,7 +225,7 @@ export default function Assistant({ target }: { target: AgentTarget | null }): R
                 className={`flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-sm ${
                   view === x.id || (x.id === 'chat' && view === 'all') ? 'bg-indigo-50 font-medium text-indigo-700' : 'text-slate-700 hover:bg-slate-100'
                 }`}
-                title={x.id === 'chat' ? 'Cuộc trò chuyện mới' : undefined}
+                title={x.id === 'chat' ? t('Cuộc trò chuyện mới') : undefined}
                 onClick={() => {
                   // Chat starts a new conversation (Claude's "New chat"); older ones are under "Gần đây".
                   // While a reply is streaming it just returns to that conversation.
@@ -233,12 +235,12 @@ export default function Assistant({ target }: { target: AgentTarget | null }): R
                 }}
               >
                 <Icon name={x.icon} className="size-4" />
-                {x.label}
+                {t(x.label)}
               </button>
             </li>
           ))}
         </ul>
-        <div className="px-4 pt-3 pb-1 text-xs font-medium text-slate-400">Gần đây</div>
+        <div className="px-4 pt-3 pb-1 text-xs font-medium text-slate-400">{t('Gần đây')}</div>
         <ul className="flex-1 overflow-y-auto px-2 pb-2">
           {conversations.slice(0, SIDEBAR_CONVERSATIONS).map((c) => (
             <ConversationRow key={c.id} c={c} active={view === 'chat' && c.id === current} {...rowActions} />
@@ -249,7 +251,7 @@ export default function Assistant({ target }: { target: AgentTarget | null }): R
                 className={`w-full rounded-md px-2 py-1.5 text-left text-sm ${view === 'all' ? 'bg-indigo-50 text-indigo-700' : 'text-slate-500 hover:bg-slate-100'}`}
                 onClick={() => setView('all')}
               >
-                Xem tất cả
+                {t('Xem tất cả')}
               </button>
             </li>
           )}
@@ -285,40 +287,39 @@ export default function Assistant({ target }: { target: AgentTarget | null }): R
           <div className="mx-auto max-w-3xl space-y-6 px-6 py-6">
           {messages.length === 0 && !busy && (
             <div className="mx-auto mt-16 max-w-md text-center">
-              <h2 className="text-lg font-semibold">Trợ lý Ubox</h2>
+              <h2 className="text-lg font-semibold">{t('Trợ lý Ubox')}</h2>
               <p className="mt-1 text-sm text-slate-500">
-                Hỏi về tin nhắn, mail, thông báo, hoặc nhờ trợ lý thao tác trực tiếp trên các dịch vụ bạn đã thêm. Bản demo
-                chưa có lớp kiểm duyệt: trợ lý làm đúng những gì bạn yêu cầu, kể cả gửi tin trên trang.
+                {t('Hỏi về tin nhắn, mail, thông báo, hoặc nhờ trợ lý thao tác trực tiếp trên các dịch vụ bạn đã thêm. Bản demo chưa có lớp kiểm duyệt: trợ lý làm đúng những gì bạn yêu cầu, kể cả gửi tin trên trang.')}
               </p>
               <div className="mt-4 flex flex-col gap-2">
                 {SUGGESTIONS.map((s) => (
-                  <Button key={s} variant="secondary" onClick={() => void ask(s)}>
-                    {s}
+                  <Button key={s} variant="secondary" onClick={() => void ask(t(s))}>
+                    {t(s)}
                   </Button>
                 ))}
               </div>
             </div>
           )}
-          {messages.map((t, i) =>
-            t.role === 'user' ? (
+          {messages.map((m, i) =>
+            m.role === 'user' ? (
               <div key={i} className="ml-auto flex w-fit max-w-[85%] flex-col items-end gap-1.5">
-                {t.images && (
+                {m.images && (
                   <div className="flex flex-wrap justify-end gap-1.5">
-                    {t.images.map((src, j) => (
-                      <img key={j} src={src} alt={`Ảnh ${j + 1}`} className="max-h-40 max-w-60 rounded-lg object-cover ring-1 ring-slate-200" />
+                    {m.images.map((src, j) => (
+                      <img key={j} src={src} alt={t('Ảnh {n}', { n: j + 1 })} className="max-h-40 max-w-60 rounded-lg object-cover ring-1 ring-slate-200" />
                     ))}
                   </div>
                 )}
-                {t.content && <div className="rounded-2xl bg-indigo-600 px-4 py-2 text-sm whitespace-pre-wrap text-white">{t.content}</div>}
+                {m.content && <div className="rounded-2xl bg-indigo-600 px-4 py-2 text-sm whitespace-pre-wrap text-white">{m.content}</div>}
               </div>
             ) : (
               <div key={i} className="group">
-                <Activity steps={t.steps ?? []} live={false} />
-                {t.content && <Markdown text={t.content} done />}
-                {t.stopped ? (
-                  <p className="mt-1.5 text-sm text-slate-400">Bạn đã dừng câu trả lời.</p>
+                <Activity steps={m.steps ?? []} live={false} />
+                {m.content && <Markdown text={m.content} done />}
+                {m.stopped ? (
+                  <p className="mt-1.5 text-sm text-slate-400">{t('Bạn đã dừng câu trả lời.')}</p>
                 ) : (
-                  <CopyButton text={t.content} />
+                  <CopyButton text={m.content} />
                 )}
               </div>
             )
@@ -334,9 +335,9 @@ export default function Assistant({ target }: { target: AgentTarget | null }): R
         {error && (
           <div className="px-6 pb-2 text-sm text-red-600">
             {error}{' '}
-            {/API key|model|nhà cung cấp/i.test(error) && (
+            {/API key|model|nhà cung cấp|provider/i.test(error) && (
               <button className="underline" onClick={() => setView('model')}>
-                Mở trang Model
+                {t('Mở trang Model')}
               </button>
             )}
           </div>
@@ -348,18 +349,18 @@ export default function Assistant({ target }: { target: AgentTarget | null }): R
 
       {actions.length > 0 && (
         <aside className="w-80 shrink-0 space-y-3 overflow-y-auto border-l border-slate-200 bg-white p-4">
-          <h3 className="text-sm font-semibold">Chờ bạn duyệt</h3>
+          <h3 className="text-sm font-semibold">{t('Chờ bạn duyệt')}</h3>
           {actions.map((a) => (
             <div key={a.id} className="rounded-lg p-3 text-sm ring-1 ring-amber-300">
               <div className="text-xs text-slate-500">
-                Gửi tới {a.threadTitle} · {SOURCE_LABEL[a.source]}
+                {t('Gửi tới {name}', { name: a.threadTitle })} · {SOURCE_LABEL[a.source]}
               </div>
               <p className="mt-1 whitespace-pre-wrap">{a.text}</p>
               <div className="mt-2 flex justify-end gap-2">
                 <Button variant="danger" onClick={() => void decide(a, false)}>
-                  Huỷ
+                  {t('Huỷ')}
                 </Button>
-                <Button onClick={() => void decide(a, true)}>Duyệt & gửi</Button>
+                <Button onClick={() => void decide(a, true)}>{t('Duyệt & gửi')}</Button>
               </div>
             </div>
           ))}

@@ -1,3 +1,4 @@
+import { t } from '../../../main/i18n'
 import { useEffect, useRef, useState } from 'react'
 import type { AppSettings } from '../../../main/settings'
 import { Button } from '../ui'
@@ -85,7 +86,7 @@ export function useSettingsForm() {
   return { s, set, settle, save, hasSecret, status }
 }
 
-export function SaveBar({ onSave, status, label = 'Lưu' }: { onSave: () => void; status: { saved: boolean; error: string }; label?: string }): React.ReactNode {
+export function SaveBar({ onSave, status, label = t('Lưu') }: { onSave: () => void; status: { saved: boolean; error: string }; label?: string }): React.ReactNode {
   return (
     <div className="flex items-center justify-end gap-3">
       {status.error && (
@@ -93,7 +94,7 @@ export function SaveBar({ onSave, status, label = 'Lưu' }: { onSave: () => void
           {status.error}
         </span>
       )}
-      {status.saved && <span className="text-sm text-green-600">Đã lưu</span>}
+      {status.saved && <span className="text-sm text-green-600">{t('Đã lưu')}</span>}
       <Button onClick={onSave}>{label}</Button>
     </div>
   )
