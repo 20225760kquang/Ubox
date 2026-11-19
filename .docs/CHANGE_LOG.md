@@ -1,3 +1,9 @@
+## 2026-11-19 · `feat/workspace-modal`
+
+- Popup Workspace kiểu Ferdium: tạo, đổi tên, gán dịch vụ có sẵn hoặc thêm mới, xoá; chuột phải vào workspace để sửa.
+- Nút "+" dịch vụ mở popup thêm dịch vụ (vào workspace đang chọn) thay vì chuyển trang.
+- Workspace chỉ hiện dịch vụ được gán cho nó.
+
 ## 2026-11-19 · `fix/topbar-nav`
 
 - Cụm lùi/tiến/tải lại/trang chủ chuyển lên cạnh logo Ubox; màn chat trống bỏ các gợi ý về tin chưa đọc.

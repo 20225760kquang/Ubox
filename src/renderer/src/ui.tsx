@@ -1,5 +1,5 @@
 import { locale, t } from '../../main/i18n'
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import type { Source } from '../../main/connectors/types'
 import { recipeOf } from '../../main/recipes'
 
@@ -131,5 +131,57 @@ export function Icon({ name, className = 'size-5' }: { name: keyof typeof ICONS;
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
       {ICONS[name]}
     </svg>
+  )
+}
+
+/** On/off row used by menus and dialogs. */
+export function Switch({ icon, label, on, onChange }: { icon?: keyof typeof ICONS; label: ReactNode; on: boolean; onChange: (on: boolean) => void }): ReactNode {
+  return (
+    <button
+      role="switch"
+      aria-checked={on}
+      onClick={() => onChange(!on)}
+      className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-sm text-slate-700 hover:bg-slate-100"
+    >
+      {icon && <Icon name={icon} className="size-4 text-slate-500" />}
+      <span className="flex min-w-0 flex-1 items-center gap-2.5 text-left">{label}</span>
+      <span className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${on ? 'bg-indigo-600' : 'bg-slate-300'}`}>
+        <span className={`absolute top-0.5 size-4 rounded-full bg-white shadow-sm transition-[left] ${on ? 'left-[18px]' : 'left-0.5'}`} />
+      </span>
+    </button>
+  )
+}
+
+/**
+ * A modal on the native <dialog>: the browser gives it the top layer (above webviews), Esc to close and a focus trap.
+ * Clicking the backdrop closes it too.
+ */
+export function Dialog({ title, onClose, children, footer }: { title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode }): ReactNode {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const d = ref.current
+    if (d && !d.open) d.showModal()
+    // A field marked data-autofocus, else the dialog itself: never its first button, which would show a focus ring
+    ;(d?.querySelector<HTMLElement>('[data-autofocus]') ?? d)?.focus()
+  }, [])
+  return (
+    <dialog
+      ref={ref}
+      tabIndex={-1}
+      onClose={onClose}
+      onClick={(e) => e.target === ref.current && ref.current.close()}
+      className="m-auto w-[34rem] max-w-[calc(100vw-2rem)] rounded-xl bg-white p-0 text-slate-900 shadow-xl outline-none backdrop:bg-slate-900/40"
+    >
+      <div className="flex max-h-[80vh] flex-col">
+        <div className="flex items-center gap-3 border-b border-slate-200 px-5 py-3">
+          <h2 className="min-w-0 flex-1 truncate font-semibold">{title}</h2>
+          <button aria-label={t('Đóng')} onClick={() => ref.current?.close()} className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+            <Icon name="close" className="size-4" />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-5">{children}</div>
+        {footer && <div className="flex items-center gap-2 border-t border-slate-200 px-5 py-3">{footer}</div>}
+      </div>
+    </dialog>
   )
 }

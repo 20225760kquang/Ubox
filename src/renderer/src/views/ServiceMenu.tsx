@@ -1,24 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { t } from '../../../main/i18n'
 import { serviceUrl, type Service } from '../../../main/recipes'
-import { Icon } from '../ui'
-
-function Switch({ icon, label, on, onChange }: { icon: 'power' | 'volume' | 'bell'; label: string; on: boolean; onChange: (on: boolean) => void }): React.ReactNode {
-  return (
-    <button
-      role="switch"
-      aria-checked={on}
-      onClick={() => onChange(!on)}
-      className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-sm text-slate-700 hover:bg-slate-100"
-    >
-      <Icon name={icon} className="size-4 text-slate-500" />
-      <span className="flex-1 text-left">{label}</span>
-      <span className={`relative h-5 w-9 rounded-full transition-colors ${on ? 'bg-indigo-600' : 'bg-slate-300'}`}>
-        <span className={`absolute top-0.5 size-4 rounded-full bg-white shadow-sm transition-[left] ${on ? 'left-[18px]' : 'left-0.5'}`} />
-      </span>
-    </button>
-  )
-}
+import { Icon, Switch } from '../ui'
 
 /**
  * Right-click menu of a service in the rail (Rambox's quick panel): wake or hibernate it, sound, notifications,

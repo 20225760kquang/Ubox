@@ -11,6 +11,8 @@ import Services from './views/Services'
 import SocialView from './views/SocialView'
 import FindBar from './views/FindBar'
 import { DownloadToasts } from './views/DownloadToasts'
+import { AddServiceDialog } from './views/AddService'
+import { WorkspaceDialog } from './views/WorkspaceDialog'
 import QuickSwitcher from './views/QuickSwitcher'
 import LockScreen from './views/LockScreen'
 import { Icon, ServiceIcon } from './ui'
@@ -101,7 +103,7 @@ export default function App(): React.ReactNode {
   const [sleeping, setSleeping] = useState<ReadonlySet<string>>(new Set())
   /** Right-click panel of a service in the rail */
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null)
-  const [naming, setNaming] = useState(false)
+  const [dialog, setDialog] = useState<{ kind: 'workspaces'; edit?: string } | { kind: 'addService' } | null>(null)
   const lastUsed = useRef(new Map<string, number>())
   const startedAt = useRef(Date.now())
   // null until the main process answers, so nothing flashes on screen before the lock appears
@@ -189,7 +191,8 @@ export default function App(): React.ReactNode {
   const workspace = PRESETS.some((p) => p.id === savedWorkspace) || workspaces.some((w) => w.id === savedWorkspace) ? savedWorkspace : ALL
   const enabled = services.filter((s) => s.enabled)
   const preset = PRESETS.find((p) => p.id === workspace)
-  const shown = enabled.filter((s) => (preset ? preset.recipes.includes(s.recipe) : !workspace || !s.workspaceId || s.workspaceId === workspace))
+  // Like Ferdium: a workspace shows only the services put in it; "All services" shows every one
+  const shown = enabled.filter((s) => (preset ? preset.recipes.includes(s.recipe) : !workspace || s.workspaceId === workspace))
   const current = view.startsWith('service:') ? services.find((s) => `service:${s.id}` === view) : undefined
   const currentView = current ? webviews.current.get(current.id) : undefined
 
@@ -286,6 +289,10 @@ export default function App(): React.ReactNode {
               aria-label={w.name}
               aria-pressed={workspace === w.id}
               onClick={() => chooseWorkspace(w.id)}
+              onContextMenu={(e) => {
+                e.preventDefault()
+                if (workspaces.some((x) => x.id === w.id)) setDialog({ kind: 'workspaces', edit: w.id })
+              }}
               className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${
                 workspace === w.id ? 'bg-indigo-50 ring-2 ring-indigo-500' : 'bg-slate-50 hover:bg-slate-100'
               }`}
@@ -293,34 +300,14 @@ export default function App(): React.ReactNode {
               {w.mark}
             </button>
           ))}
-          {naming ? (
-            <input
-              autoFocus
-              aria-label={t('Tên workspace mới')}
-              placeholder={t('Tên')}
-              maxLength={40}
-              className="w-12 shrink-0 rounded-md border border-indigo-500 bg-white px-1 py-1 text-xs outline-none"
-              onBlur={() => setNaming(false)}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') setNaming(false)
-                if (e.key === 'Enter' && e.currentTarget.value.trim()) {
-                  void window.api.workspaces.add(e.currentTarget.value.trim()).then((w) => {
-                    setNaming(false)
-                    void reloadServices().then(() => chooseWorkspace(w.id))
-                  })
-                }
-              }}
-            />
-          ) : (
-            <button
-              title={t('Tạo workspace')}
-              aria-label={t('Tạo workspace')}
-              onClick={() => setNaming(true)}
-              className="flex size-7 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-            >
-              <Icon name="plus" className="size-4" />
-            </button>
-          )}
+          <button
+            title={t('Tạo workspace')}
+            aria-label={t('Tạo workspace')}
+            onClick={() => setDialog({ kind: 'workspaces' })}
+            className="flex size-7 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+          >
+            <Icon name="plus" className="size-4" />
+          </button>
           <div className="h-px w-8 shrink-0 bg-slate-200" />
           {shown.map((s) => {
             const active = view === `service:${s.id}`
@@ -356,12 +343,33 @@ export default function App(): React.ReactNode {
           <button
             title={t('Thêm dịch vụ')}
             aria-label={t('Thêm dịch vụ')}
-            onClick={() => setView('services')}
+            onClick={() => setDialog({ kind: 'addService' })}
             className="flex size-11 shrink-0 items-center justify-center rounded-xl border-2 border-dashed border-slate-300 text-slate-400 hover:border-indigo-400 hover:text-indigo-500"
           >
             <Icon name="plus" />
           </button>
         </nav>
+        {dialog?.kind === 'workspaces' && (
+          <WorkspaceDialog
+            workspaces={workspaces}
+            services={services}
+            initial={dialog.edit}
+            onChanged={reloadServices}
+            onCreated={chooseWorkspace}
+            onClose={() => setDialog(null)}
+          />
+        )}
+        {dialog?.kind === 'addService' && (
+          <AddServiceDialog
+            services={services}
+            workspace={workspaces.find((w) => w.id === workspace) ?? null}
+            onAdded={(svc) => {
+              setDialog(null)
+              void reloadServices().then(() => openService(svc.id))
+            }}
+            onClose={() => setDialog(null)}
+          />
+        )}
         {menu && services.some((s) => s.id === menu.id) && (
           <ServiceMenu
             service={services.find((s) => s.id === menu.id)!}

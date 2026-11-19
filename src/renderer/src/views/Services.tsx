@@ -1,9 +1,8 @@
 import { t } from '../../../main/i18n'
 import { useState } from 'react'
-import { CATEGORY_LABEL, MAX_ICON_CHARS, RECIPES, recipeOf, type Recipe, type Service, type Workspace } from '../../../main/recipes'
+import { MAX_ICON_CHARS, recipeOf, type Service, type Workspace } from '../../../main/recipes'
 import { Button, inputClass, ServiceIcon } from '../ui'
-
-const CATEGORIES = (Object.keys(CATEGORY_LABEL) as Recipe['category'][]).filter((c) => c !== 'custom')
+import { AddServicePanel } from './AddService'
 
 export default function Services({
   services,
@@ -16,8 +15,6 @@ export default function Services({
 }): React.ReactNode {
   const [error, setError] = useState<string | null>(null)
   const [newWorkspace, setNewWorkspace] = useState('')
-  const [customName, setCustomName] = useState('')
-  const [customUrl, setCustomUrl] = useState('')
 
   const run = async (fn: () => Promise<unknown>): Promise<void> => {
     setError(null)
@@ -27,11 +24,6 @@ export default function Services({
     } catch (e) {
       setError(String(e))
     }
-  }
-
-  const add = (r: Recipe): Promise<void> => {
-    const n = services.filter((s) => s.recipe === r.id).length
-    return run(() => window.api.services.add(r.id, n ? `${r.name} ${n + 1}` : r.name))
   }
 
   const move = (i: number, by: -1 | 1): Promise<void> => {
@@ -61,39 +53,7 @@ export default function Services({
 
         <section className="space-y-4 rounded-lg bg-white p-5 ring-1 ring-slate-200">
           <h2 className="font-medium">{t('Thêm dịch vụ')}</h2>
-          {CATEGORIES.map((c) => (
-            <div key={c}>
-              <div className="mb-2 text-xs font-medium tracking-wide text-slate-400 uppercase">{t(CATEGORY_LABEL[c])}</div>
-              <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-                {RECIPES.filter((r) => r.category === c).map((r) => (
-                  <button
-                    key={r.id}
-                    onClick={() => void add(r)}
-                    className="flex flex-col items-center gap-1 rounded-md p-2 text-xs ring-1 ring-slate-200 hover:bg-slate-50"
-                  >
-                    <ServiceIcon source={r.id} size="size-8" />
-                    {r.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-          <form
-            className="flex flex-wrap gap-2"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void run(() => window.api.services.add('custom', customName, null, customUrl.trim())).then(() => {
-                setCustomName('')
-                setCustomUrl('')
-              })
-            }}
-          >
-            <input aria-label={t('Tên web app')} className={`${inputClass} w-40 flex-1`} placeholder={t('Tên (tuỳ chọn)')} value={customName} onChange={(e) => setCustomName(e.target.value)} />
-            <input aria-label="URL web app" className={`${inputClass} w-64 flex-[2]`} placeholder="https://..." value={customUrl} onChange={(e) => setCustomUrl(e.target.value)} />
-            <Button type="submit" disabled={!customUrl.trim()}>
-              {t('Thêm web app')}
-            </Button>
-          </form>
+          <AddServicePanel services={services} onAdded={() => void onChanged()} />
         </section>
 
         <section className="space-y-3 rounded-lg bg-white p-5 ring-1 ring-slate-200">
@@ -121,7 +81,7 @@ export default function Services({
                 value={s.workspaceId ?? ''}
                 onChange={(e) => void run(() => window.api.services.update(s.id, { workspaceId: e.target.value || null }))}
               >
-                <option value="">{t('Mọi workspace')}</option>
+                <option value="">{t('Không thuộc workspace')}</option>
                 {workspaces.map((w) => (
                   <option key={w.id} value={w.id}>
                     {w.name}
