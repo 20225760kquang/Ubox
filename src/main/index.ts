@@ -466,12 +466,16 @@ app.whenReady().then(async () => {
   })
   ipcMain.handle('services:reorder', (_e, ids: string[]) => db.reorderServices(ids.map(String)))
 
-  ipcMain.handle('downloads:list', () => downloads.all())
-  ipcMain.handle('downloads:cancel', (_e, id: string) => downloads.cancel(String(id)))
-  ipcMain.handle('downloads:clear', () => downloads.clearFinished())
+  // Only files this app downloaded: the renderer names a download, never a path
   ipcMain.handle('downloads:show', (_e, id: string) => {
     const d = downloads.find(String(id))
     if (d?.savePath) shell.showItemInFolder(d.savePath)
+  })
+  ipcMain.handle('downloads:open', async (_e, id: string) => {
+    const d = downloads.find(String(id))
+    if (d?.state !== 'completed' || !d.savePath) return
+    const err = await shell.openPath(d.savePath)
+    if (err) throw new Error(err)
   })
   ipcMain.handle('downloads:chooseDir', async () => {
     const r = await dialog.showOpenDialog(win!, { properties: ['openDirectory', 'createDirectory'] })

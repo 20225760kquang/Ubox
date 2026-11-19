@@ -47,7 +47,7 @@ Telegram kết nối qua giao thức MTProto. Các nền tảng còn lại và d
 | | Tắt thông báo và âm thanh theo dịch vụ và toàn app | |
 | | Ngủ đông dịch vụ để tiết kiệm RAM | |
 | | Phím tắt chuyển dịch vụ và workspace, menu chuột phải, tìm trong trang, thu phóng | |
-| | Quản lý tải xuống, chọn thư mục lưu | |
+| | Tải xuống vào thư mục chọn trong Cài đặt, thông báo khi tải xong kèm nút mở tệp hoặc thư mục | |
 | | Màn hình lỗi và tải lại khi dịch vụ crash | |
 | | Giao diện tiếng Anh (mặc định) và tiếng Việt | |
 | | Chế độ tối cho giao diện và trang web | |

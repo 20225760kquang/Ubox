@@ -119,10 +119,8 @@ const api = {
     onChanged: (cb: () => void) => on('jobs:changed', cb)
   },
   downloads: {
-    list: () => invoke<Download[]>('downloads:list'),
-    cancel: (id: string) => invoke<void>('downloads:cancel', id),
-    clear: () => invoke<void>('downloads:clear'),
     show: (id: string) => invoke<void>('downloads:show', id),
+    open: (id: string) => invoke<void>('downloads:open', id),
     chooseDir: () => invoke<string | null>('downloads:chooseDir'),
     onChanged: (cb: (list: Download[]) => void) => on('downloads:changed', cb)
   },

@@ -13,13 +13,13 @@ import Settings from './views/Settings'
 import Services from './views/Services'
 import SocialView from './views/SocialView'
 import FindBar from './views/FindBar'
-import Downloads from './views/Downloads'
+import { DownloadToasts } from './views/DownloadToasts'
 import QuickSwitcher from './views/QuickSwitcher'
 import LockScreen from './views/LockScreen'
 import { Icon, ServiceIcon } from './ui'
 import uboxLogo from './assets/ubox.svg'
 
-type View = 'inbox' | 'assistant' | 'accounts' | 'settings' | 'services' | 'downloads' | `service:${string}`
+type View = 'inbox' | 'assistant' | 'accounts' | 'settings' | 'services' | `service:${string}`
 
 const ALL = ''
 /**
@@ -269,13 +269,16 @@ export default function App(): React.ReactNode {
   return (
     <>
     {locked && <LockScreen onUnlocked={() => setLocked(false)} />}
+    {locked === false && <DownloadToasts />}
     {/* display:none rather than unmounting: webviews keep running and receive no keyboard input */}
     <div className={locked === false ? 'flex h-full flex-col' : 'hidden'}>
-      <header className="flex h-12 shrink-0 items-center gap-1 bg-indigo-600 px-3 text-white">
-        <div className="mr-3 flex items-center gap-2 font-semibold">
+      {/* Three columns, as in Rambox: the navigation and search sit in the true centre whatever the side widths */}
+      <header className="grid h-12 shrink-0 grid-cols-[1fr_minmax(0,40rem)_1fr] items-center gap-3 bg-indigo-600 px-3 text-white">
+        <div className="flex items-center gap-2 font-semibold">
           <img src={uboxLogo} alt="" className="size-6 rounded-md ring-1 ring-white/40" />
           Ubox
         </div>
+        <div className="flex min-w-0 items-center gap-1">
         <BarButton icon="back" label={t('Quay lại')} disabled={!currentView} onClick={() => currentView?.goBack()} />
         <BarButton icon="forward" label={t('Tiến tới')} disabled={!currentView} onClick={() => currentView?.goForward()} />
         <BarButton icon="reload" label={t('Tải lại')} disabled={!currentView} onClick={() => currentView?.reload()} />
@@ -286,7 +289,7 @@ export default function App(): React.ReactNode {
           onClick={() => current && void currentView?.loadURL(serviceUrl(current))}
         />
         <form
-          className="mx-3 flex max-w-xl flex-1 items-center gap-2 rounded-md bg-white/15 px-3 py-1.5 focus-within:bg-white/25"
+          className="ml-2 flex min-w-0 flex-1 items-center gap-2 rounded-md bg-white/15 px-3 py-1.5 focus-within:bg-white/25"
           onSubmit={(e) => {
             e.preventDefault()
             setInboxQuery(search.trim())
@@ -302,6 +305,8 @@ export default function App(): React.ReactNode {
             onChange={(e) => setSearch(e.target.value)}
           />
         </form>
+        </div>
+        <div className="flex items-center justify-end gap-1">
         <BarButton
           icon={notificationsMuted ? 'bellOff' : 'bell'}
           label={notificationsMuted ? t('Bật lại thông báo') : t('Tắt thông báo toàn app')}
@@ -309,10 +314,10 @@ export default function App(): React.ReactNode {
           onClick={toggleNotifications}
         />
         <BarButton icon="inbox" label={t('Hộp thư hợp nhất')} active={view === 'inbox'} badge={totalUnread} onClick={() => setView('inbox')} />
-        <BarButton icon="download" label={t('Tải xuống')} active={view === 'downloads'} onClick={() => setView('downloads')} />
         <BarButton icon="grid" label={t('Dịch vụ & Workspace')} active={view === 'services'} onClick={() => setView('services')} />
         <BarButton icon="user" label={t('Tài khoản')} active={view === 'accounts'} onClick={() => setView('accounts')} />
         <BarButton icon="settings" label={t('Cài đặt')} active={view === 'settings'} onClick={() => setView('settings')} />
+        </div>
       </header>
 
       <div className="flex min-h-0 flex-1">
@@ -456,7 +461,6 @@ export default function App(): React.ReactNode {
             <div className={view === 'assistant' ? 'h-full' : 'hidden'}>
               <Assistant target={agentTarget} />
             </div>
-            {view === 'downloads' && <Downloads />}
             {view === 'accounts' && <Accounts />}
             {view === 'settings' && <Settings />}
             {view === 'services' && <Services services={services} workspaces={workspaces} onChanged={reloadServices} />}

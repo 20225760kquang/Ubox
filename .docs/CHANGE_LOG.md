@@ -1,3 +1,7 @@
+## 2026-11-19 · `feat/download-toast`
+
+- Thanh trên căn giữa cụm điều hướng và ô tìm kiếm; bỏ màn Tải xuống, thay bằng thông báo "Download complete" có nút mở tệp và mở thư mục (thư mục lưu đặt trong Cài đặt).
+
 ## 2026-11-19 · `feat/rail-ux`
 
 - Chuột phải vào dịch vụ để bật/ngủ đông, tắt âm thanh, thông báo hoặc xoá; workspace hiển thị trên thanh bên (Tất cả, Google Workspace, Microsoft 365, workspace tự tạo, nút +); thanh trên bỏ nút theo dõi bài, ngủ đông và ô chọn workspace, đổi icon Cài đặt; bỏ chú thích ở các trang cấu hình.

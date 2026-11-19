@@ -121,6 +121,8 @@ const ICONS = {
       <circle cx="12" cy="12" r="3" />
     </>
   ),
+  check: <path d="M20 6 9 17l-5-5" />,
+  close: <path d="M18 6 6 18M6 6l12 12" />,
   power: <path d="M12 2v10M18.4 6.6a9 9 0 1 1-12.77.04" />,
   volume: (
     <>

@@ -437,6 +437,9 @@ export const EN: Record<string, string> = {
   "Trang hay xem": "Frequently visited page",
   "Tạo workspace": "New workspace",
   "Đang bật": "Enabled",
+  "Tải xuống hoàn tất": "Download complete",
+  "Tải xuống thất bại": "Download failed",
+  "Mở tệp": "Open file",
   "Tất cả dịch vụ": "All services",
   "Xoá dịch vụ": "Remove service"
 }
