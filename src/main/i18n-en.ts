@@ -440,6 +440,7 @@ export const EN: Record<string, string> = {
   "Tải xuống hoàn tất": "Download complete",
   "Tải xuống thất bại": "Download failed",
   "Mở tệp": "Open file",
+  "Chưa có workspace nào.": "No workspaces yet.",
   "Bỏ ảnh": "Remove",
   "Ảnh tài khoản": "Account picture",
   "Đổi": "Change",

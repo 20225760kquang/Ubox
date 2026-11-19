@@ -8,6 +8,8 @@ import { ServiceMenu } from './views/ServiceMenu'
 import type { AgentStep } from '../../main/ai/assistant'
 import Settings from './views/Settings'
 import Services from './views/Services'
+import Workspaces from './views/Workspaces'
+import { ServiceDetail } from './views/ServiceDetail'
 import SocialView from './views/SocialView'
 import FindBar from './views/FindBar'
 import { DownloadToasts } from './views/DownloadToasts'
@@ -19,7 +21,7 @@ import { Icon, ServiceIcon } from './ui'
 import googleMark from './assets/google.svg'
 import uboxLogo from './assets/ubox.svg'
 
-type View = 'assistant' | 'settings' | 'services' | `service:${string}`
+type View = 'assistant' | 'settings' | 'services' | 'workspaces' | `service:${string}`
 
 const ALL = ''
 /**
@@ -103,6 +105,8 @@ export default function App(): React.ReactNode {
   const [sleeping, setSleeping] = useState<ReadonlySet<string>>(new Set())
   /** Right-click panel of a service in the rail */
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null)
+  /** Details of one service, opened from its right-click menu */
+  const [detail, setDetail] = useState<string | null>(null)
   const [dialog, setDialog] = useState<{ kind: 'workspaces'; edit?: string } | { kind: 'addService' } | null>(null)
   const lastUsed = useRef(new Map<string, number>())
   const startedAt = useRef(Date.now())
@@ -253,7 +257,8 @@ export default function App(): React.ReactNode {
         />
         </div>
         <div className="ml-auto flex items-center gap-1">
-        <BarButton icon="grid" label={t('Dịch vụ & Workspace')} active={view === 'services'} onClick={() => setView('services')} />
+        <BarButton icon="blocks" label={t('Dịch vụ')} active={view === 'services'} onClick={() => setView('services')} />
+        <BarButton icon="layers" label="Workspace" active={view === 'workspaces'} onClick={() => setView('workspaces')} />
         <BarButton icon="settings" label={t('Cài đặt')} active={view === 'settings'} onClick={() => setView('settings')} />
         </div>
       </header>
@@ -355,6 +360,9 @@ export default function App(): React.ReactNode {
             <Icon name="plus" />
           </button>
         </nav>
+        {detail && services.some((s) => s.id === detail) && (
+          <ServiceDetail key={detail} service={services.find((s) => s.id === detail)!} workspaces={workspaces} onChanged={reloadServices} onClose={() => setDetail(null)} />
+        )}
         {dialog?.kind === 'workspaces' && (
           <WorkspaceDialog
             workspaces={workspaces}
@@ -383,8 +391,8 @@ export default function App(): React.ReactNode {
             awake={!sleeping.has(menu.id)}
             onAwake={(awake) => (awake ? wake(menu.id) : hibernate(menu.id))}
             onSettings={() => {
+              setDetail(menu.id)
               setMenu(null)
-              setView('services')
             }}
             onChanged={() => void reloadServices()}
             onClose={() => setMenu(null)}
@@ -399,6 +407,7 @@ export default function App(): React.ReactNode {
             </div>
             {view === 'settings' && <Settings />}
             {view === 'services' && <Services services={services} workspaces={workspaces} onChanged={reloadServices} />}
+            {view === 'workspaces' && <Workspaces services={services} workspaces={workspaces} onChanged={reloadServices} />}
             {/* Webviews of every enabled service stay mounted, even outside the current workspace,
                 so pages keep running and raising notifications in the background */}
             {enabled.filter((s) => !sleeping.has(s.id)).map((s) => (

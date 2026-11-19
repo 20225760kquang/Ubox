@@ -27,22 +27,7 @@ export function WorkspaceDialog({
   onClose: () => void
 }): React.ReactNode {
   const [editing, setEditing] = useState<string | null>(initial ?? null)
-  const [name, setName] = useState('')
-  const [error, setError] = useState<string | null>(null)
   const ws = workspaces.find((w) => w.id === editing)
-
-  const create = async (): Promise<void> => {
-    setError(null)
-    try {
-      const w = await window.api.workspaces.add(name.trim())
-      setName('')
-      await onChanged()
-      onCreated(w.id)
-      setEditing(w.id)
-    } catch (e) {
-      setError(errorText(e))
-    }
-  }
 
   if (ws)
     return (
@@ -51,6 +36,51 @@ export function WorkspaceDialog({
 
   return (
     <Dialog title={t('Workspace của bạn')} onClose={onClose}>
+      <WorkspaceList
+        workspaces={workspaces}
+        services={services}
+        onChanged={onChanged}
+        onOpen={setEditing}
+        onCreated={(id) => {
+          onCreated(id)
+          setEditing(id)
+        }}
+      />
+    </Dialog>
+  )
+}
+
+/** Create box and the workspaces with their service counts; shared by the dialog and the Workspaces page. */
+export function WorkspaceList({
+  workspaces,
+  services,
+  onChanged,
+  onOpen,
+  onCreated
+}: {
+  workspaces: Workspace[]
+  services: Service[]
+  onChanged: () => Promise<void>
+  onOpen: (id: string) => void
+  onCreated: (id: string) => void
+}): React.ReactNode {
+  const [name, setName] = useState('')
+  const [error, setError] = useState<string | null>(null)
+
+  const create = async (): Promise<void> => {
+    setError(null)
+    try {
+      const w = await window.api.workspaces.add(name.trim())
+      setName('')
+      await onChanged()
+      onCreated(w.id)
+    } catch (e) {
+      setError(errorText(e))
+    }
+  }
+
+  return (
+    <>
       <form
         className="flex gap-2"
         onSubmit={(e) => {
@@ -67,7 +97,7 @@ export function WorkspaceDialog({
       <ul className="mt-4 divide-y divide-slate-100">
         {workspaces.map((w) => (
           <li key={w.id}>
-            <button onClick={() => setEditing(w.id)} className="flex w-full items-center gap-3 rounded-md px-2 py-2.5 text-left text-sm hover:bg-slate-50">
+            <button onClick={() => onOpen(w.id)} className="flex w-full items-center gap-3 rounded-md px-2 py-2.5 text-left text-sm hover:bg-slate-50">
               <span className="flex size-7 items-center justify-center rounded-md bg-slate-100 text-xs font-semibold text-slate-600">
                 {w.name.trim().charAt(0).toUpperCase() || 'W'}
               </span>
@@ -77,11 +107,11 @@ export function WorkspaceDialog({
           </li>
         ))}
       </ul>
-    </Dialog>
+    </>
   )
 }
 
-function EditWorkspace({
+export function EditWorkspace({
   ws,
   workspaces,
   services,

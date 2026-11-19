@@ -1,3 +1,7 @@
+## 2026-11-19 · `feat/split-services-page`
+
+- Tách trang Dịch vụ và trang Workspace, mỗi trang một icon; danh sách dịch vụ gọn, bấm để mở popup chi tiết (cũng mở từ bánh răng ở menu chuột phải).
+
 ## 2026-11-19 · `feat/account-avatar`
 
 - Avatar tài khoản trên logo khi một nền tảng có từ 2 tài khoản: tự đọc từ trang đã đăng nhập (11 nền tảng), hoặc tự chọn trong menu chuột phải.
