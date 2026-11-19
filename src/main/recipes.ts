@@ -34,7 +34,7 @@ export const CATEGORY_LABEL: Record<Recipe['category'], string> = {
   social: 'Mạng xã hội',
   email: 'Email',
   message: 'Nhắn tin',
-  custom: 'Tuỳ chỉnh'
+  custom: 'Khác'
 }
 
 /** A user-added instance of a recipe; several instances of one recipe = several accounts. */
@@ -68,6 +68,15 @@ export interface ServiceOptions {
 export const DEFAULT_SERVICE_OPTIONS: ServiceOptions = { notifications: true, sound: true, autoHibernate: true, icon: '', spellcheck: true, proxy: '', userAgent: '' }
 
 export type ServicePatch = Partial<Pick<Service, 'name' | 'url' | 'workspaceId' | 'enabled'>> & { options?: Partial<ServiceOptions> }
+
+/** A web app the user added by URL, kept under "Others" so more accounts of it can be added later. */
+export interface CustomApp {
+  id: string
+  name: string
+  url: string
+  /** data: URL; empty = first letter of the name */
+  icon: string
+}
 
 export interface Workspace {
   id: string

@@ -1,3 +1,7 @@
+## 2026-11-19 · `feat/custom-apps`
+
+- Mục Khác (Others) trong popup thêm dịch vụ lưu các web app tự thêm kèm logo; nút Add custom app mở popup nhập tên, logo, URL; bấm lại để thêm tài khoản khác.
+
 ## 2026-11-19 · `feat/workspace-modal`
 
 - Popup Workspace kiểu Ferdium: tạo, đổi tên, gán dịch vụ có sẵn hoặc thêm mới, xoá; chuột phải vào workspace để sửa.

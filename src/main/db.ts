@@ -2,12 +2,20 @@ import Database from 'better-sqlite3'
 import { randomUUID } from 'node:crypto'
 import type { Source } from './connectors/types'
 import type { Schedule } from './agent/schedule'
-import { DEFAULT_SERVICE_OPTIONS, type Service, type ServicePatch, type Workspace } from './recipes'
+import { DEFAULT_SERVICE_OPTIONS, type CustomApp, type Service, type ServicePatch, type Workspace } from './recipes'
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS custom_apps (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  url TEXT NOT NULL,
+  icon TEXT NOT NULL DEFAULT '',
+  position INTEGER NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS workspaces (
@@ -136,6 +144,7 @@ export class Db {
     this.db = new Database(path)
     this.db.pragma('journal_mode = WAL')
     this.db.pragma('foreign_keys = ON')
+    const hadCustomApps = Boolean(this.db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'custom_apps'").get())
     this.db.exec(SCHEMA)
     const addColumn = (table: string, column: string, definition: string): void => {
       const columns = this.db.pragma(`table_info(${table})`) as { name: string }[]
@@ -160,6 +169,17 @@ export class Db {
     addColumn('jobs', 'deliver_conversation', 'TEXT')
     // The inbox was removed (2026-11-19): drop its tables and the "On new messages" jobs, which can no longer run
     this.db.exec("DELETE FROM jobs WHERE kind = 'event'; DELETE FROM activity WHERE kind = 'read'; DROP TABLE IF EXISTS items_fts; DROP TABLE IF EXISTS items;")
+    // Web apps added by URL before "Others" existed become entries there, one per address, with their icon
+    if (!hadCustomApps) {
+      const rows = this.db.prepare("SELECT name, url, options FROM services WHERE recipe = 'custom' AND url IS NOT NULL ORDER BY position").all() as { name: string; url: string; options: string }[]
+      const seen = new Set<string>()
+      for (const r of rows) {
+        if (seen.has(r.url)) continue
+        seen.add(r.url)
+        const icon = (JSON.parse(r.options || '{}') as { icon?: string }).icon ?? ''
+        this.addCustomApp({ name: r.name.replace(/\s+\d+$/, ''), url: r.url, icon })
+      }
+    }
     // Reports and chats become searchable memory (Hermes' session_search); existing rows are indexed once
     const hasFts = Boolean(this.db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'chat_fts'").get())
     this.db.exec(MEMORY_FTS)
@@ -181,6 +201,21 @@ export class Db {
 
   deleteSetting(key: string): void {
     this.db.prepare('DELETE FROM settings WHERE key = ?').run(key)
+  }
+
+  listCustomApps(): CustomApp[] {
+    return this.db.prepare('SELECT id, name, url, icon FROM custom_apps ORDER BY position').all() as CustomApp[]
+  }
+
+  addCustomApp(a: Omit<CustomApp, 'id'>): CustomApp {
+    const app: CustomApp = { id: randomUUID(), ...a }
+    this.db.prepare('INSERT INTO custom_apps (id, name, url, icon, position) VALUES (@id, @name, @url, @icon, @position)').run({ ...app, position: this.nextPosition('custom_apps') })
+    return app
+  }
+
+  /** Only the entry under "Others"; services already added from it stay. */
+  removeCustomApp(id: string): void {
+    this.db.prepare('DELETE FROM custom_apps WHERE id = ?').run(id)
   }
 
   listWorkspaces(): Workspace[] {
@@ -251,7 +286,7 @@ export class Db {
     this.db.transaction(() => ids.forEach((id, i) => stmt.run(i, id)))()
   }
 
-  private nextPosition(table: 'services' | 'workspaces'): number {
+  private nextPosition(table: 'services' | 'workspaces' | 'custom_apps'): number {
     const row = this.db.prepare(`SELECT COALESCE(MAX(position), -1) + 1 AS p FROM ${table}`).get() as { p: number }
     return row.p
   }

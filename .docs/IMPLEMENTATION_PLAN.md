@@ -140,6 +140,7 @@ tới `implement/<branch>.md` khi tạo branch; hạn chót chưa chốt.
 | 35 | Web app | Tạm bỏ bắt thông báo: gỡ Hộp thư, phân loại, nhắc tin, MTProto, duyệt gửi, WhatsApp | [`refactor/remove-inbox`](implement/refactor-remove-inbox.md) | 2026-11-19 | 2026-11-19 | 2026-11-19 | Không còn phần nào phụ thuộc Hộp thư hay MTProto; chat trong app và qua bot Telegram vẫn chạy |
 | 36 | Web app | Cụm điều hướng cạnh logo; bỏ gợi ý chat về tin chưa đọc | [`fix/topbar-nav`](implement/fix-topbar-nav.md) | 2026-11-19 | 2026-11-19 | 2026-11-19 | Cụm điều hướng cạnh logo; không còn gợi ý tính năng đã gỡ |
 | 37 | Web app | Popup Workspace (gán dịch vụ) và popup Thêm dịch vụ kiểu Ferdium | [`feat/workspace-modal`](implement/feat-workspace-modal.md) | 2026-11-19 | 2026-11-19 | 2026-11-19 | Tạo workspace và gán dịch vụ ngay trong popup; thêm dịch vụ không rời màn hình |
+| 38 | Web app | Mục Khác cho web app tự thêm (tên, logo, URL), thêm nhiều tài khoản | [`feat/custom-apps`](implement/feat-custom-apps.md) | 2026-11-19 | 2026-11-19 | 2026-11-19 | Web app tự thêm có logo riêng và thêm tài khoản tiếp theo bằng một lần bấm |
 
 Bước 12 là rủi ro lớn nhất của nhóm AI, kết quả có thể làm thay đổi thiết kế các bước sau.
 

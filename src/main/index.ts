@@ -343,18 +343,32 @@ app.whenReady().then(async () => {
 
 
   ipcMain.handle('services:list', () => db.listServices())
-  ipcMain.handle('services:add', async (_e, recipe: Source, name: string, workspaceId?: string | null, url?: string) => {
+  ipcMain.handle('services:add', async (_e, recipe: Source, name: string, workspaceId?: string | null, url?: string, icon?: string) => {
     if (!SOURCES.includes(recipe)) throw new Error(t('Nền tảng không hợp lệ'))
     if (recipe === 'custom' && !isHttpsUrl(String(url))) throw new Error(t('URL phải là địa chỉ https:// hợp lệ'))
-    const svc = db.addService({
+    if (icon) checkOptions({ icon: String(icon) })
+    let svc = db.addService({
       recipe,
       name: String(name).trim() || (recipe === 'custom' ? new URL(String(url)).hostname : recipeName(recipe)),
       workspaceId: workspaceId ?? null,
       url: recipe === 'custom' ? String(url) : null
     })
+    if (icon) {
+      db.updateService(svc.id, { options: { icon: String(icon) } })
+      svc = db.getService(svc.id)!
+    }
     await webviews.configure(svc)
     return svc
   })
+  ipcMain.handle('customApps:list', () => db.listCustomApps())
+  ipcMain.handle('customApps:add', (_e, name: string, url: string, icon: string) => {
+    const n = String(name).replace(/\s+/g, ' ').trim()
+    if (!n || n.length > 40) throw new Error(t('Tên cần 1–40 ký tự'))
+    if (!isHttpsUrl(String(url))) throw new Error(t('URL phải là địa chỉ https:// hợp lệ'))
+    if (icon) checkOptions({ icon: String(icon) })
+    return db.addCustomApp({ name: n, url: String(url), icon: icon ? String(icon) : '' })
+  })
+  ipcMain.handle('customApps:remove', (_e, id: string) => db.removeCustomApp(String(id)))
   ipcMain.handle(
     'services:update',
     async (_e, id: string, patch: ServicePatch) => {

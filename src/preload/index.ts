@@ -4,7 +4,7 @@ import type { ChatMessage, Conversation, Job, JobRun } from '../main/db'
 import type { JobInput } from '../main/agent/scheduler'
 import type { AppSettings } from '../main/settings'
 import type { AgentStep } from '../main/ai/assistant'
-import type { Service, ServicePatch, Workspace } from '../main/recipes'
+import type { CustomApp, Service, ServicePatch, Workspace } from '../main/recipes'
 import type { Download } from '../main/downloads'
 import type { BotStatus } from '../main/channels/telegram-bot'
 
@@ -52,13 +52,18 @@ const api = {
   },
   services: {
     list: () => invoke<Service[]>('services:list'),
-    add: (recipe: Source, name: string, workspaceId?: string | null, url?: string) =>
-      invoke<Service>('services:add', recipe, name, workspaceId, url),
+    add: (recipe: Source, name: string, workspaceId?: string | null, url?: string, icon?: string) =>
+      invoke<Service>('services:add', recipe, name, workspaceId, url, icon),
     update: (id: string, patch: ServicePatch) =>
       invoke<void>('services:update', id, patch),
     remove: (id: string) => invoke<void>('services:remove', id),
     reorder: (ids: string[]) => invoke<void>('services:reorder', ids),
     onCrashed: (cb: (id: string, reason: string) => void) => on('service:crashed', cb)
+  },
+  customApps: {
+    list: () => invoke<CustomApp[]>('customApps:list'),
+    add: (name: string, url: string, icon: string) => invoke<CustomApp>('customApps:add', name, url, icon),
+    remove: (id: string) => invoke<void>('customApps:remove', id)
   },
   workspaces: {
     list: () => invoke<Workspace[]>('workspaces:list'),
