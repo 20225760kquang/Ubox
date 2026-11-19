@@ -12,7 +12,7 @@ describe('SettingsStore', () => {
     const s = new SettingsStore(new Db(':memory:'), codec)
     expect(s.get()).toEqual(DEFAULT_SETTINGS)
     expect(s.update({ llmModel: 'glm-5' }).llmModel).toBe('glm-5')
-    expect(s.get().reminderMinutes).toBe(DEFAULT_SETTINGS.reminderMinutes)
+    expect(s.get().hibernateMinutes).toBe(DEFAULT_SETTINGS.hibernateMinutes)
   })
 
   it('stores secrets encrypted and reloads them', async () => {

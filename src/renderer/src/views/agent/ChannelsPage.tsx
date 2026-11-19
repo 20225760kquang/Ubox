@@ -55,8 +55,6 @@ export default function ChannelsPage(): React.ReactNode {
         </Field>
         <SaveBar status={status} onSave={() => void save({ telegramBotToken: token }).then((ok) => ok && setToken(''))} />
       </Card>
-      <Card title="WhatsApp" aside={<span className="text-xs text-slate-400">{t('Sắp có')}</span>}>
-      </Card>
     </Page>
   )
 }

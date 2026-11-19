@@ -11,14 +11,10 @@ export interface AppSettings {
   llmEffort: '' | 'low' | 'medium' | 'high'
   /** HTTP(S) proxy for LLM calls; empty = use HTTPS_PROXY env, "direct" = none */
   httpProxy: string
-  telegramApiId: string
-  /** Proxy for Telegram: "http://host:port" (CONNECT) or "socks5://host:port"; empty = direct */
-  telegramProxy: string
   /** Chat with the agent from a Telegram bot (token in secrets) */
   telegramBotEnabled: boolean
   /** Telegram user ids allowed to use the bot, comma separated */
   telegramBotUsers: string
-  reminderMinutes: number
   /** What the user wants the assistant to know about them; written only by the user */
   userProfile: string
   /** Record what the user looks at (metadata only) and learn interests from it */
@@ -37,8 +33,7 @@ export interface AppSettings {
   /** Lock after this much system idle time; 0 = never (needs a password) */
   lockIdleMinutes: number
   closeToTray: boolean
-  /** App-wide switches, on top of each service's own */
-  notificationsMuted: boolean
+  /** App-wide mute, on top of each service's own Sound switch */
   soundMuted: boolean
   autoStart: boolean
 }
@@ -49,11 +44,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   llmModel: process.env.TOGETHER_DEFAULT_MODEL || PROVIDERS.find((p) => p.id === 'together')!.defaultModel,
   llmEffort: '',
   httpProxy: '',
-  telegramApiId: '',
-  telegramProxy: '',
   telegramBotEnabled: false,
   telegramBotUsers: '',
-  reminderMinutes: 30,
   userProfile: '',
   learnFromActivity: true,
   interestProfile: '',
@@ -64,14 +56,13 @@ export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'system',
   lockIdleMinutes: 0,
   closeToTray: true,
-  notificationsMuted: false,
   soundMuted: false,
   autoStart: false
 }
 
 /** One LLM key per provider, so switching provider never sends a key to the wrong service. */
-export type SecretKey = `llmApiKey:${string}` | 'telegramApiHash' | 'telegramSession' | 'telegramBotToken'
-const SECRET_KEYS: SecretKey[] = [...PROVIDERS.map((p) => `llmApiKey:${p.id}` as const), 'telegramApiHash', 'telegramSession', 'telegramBotToken']
+export type SecretKey = `llmApiKey:${string}` | 'telegramBotToken'
+const SECRET_KEYS: SecretKey[] = [...PROVIDERS.map((p) => `llmApiKey:${p.id}` as const), 'telegramBotToken']
 
 export interface SecretCodec {
   encrypt(plain: string): Promise<string>
@@ -91,6 +82,8 @@ export class SettingsStore {
   ) {}
 
   async load(): Promise<void> {
+    // The Telegram account login (MTProto) was removed on 2026-11-19; its session would still open the account
+    for (const old of ['secret:telegramApiHash', 'secret:telegramSession']) this.db.deleteSetting(old)
     for (const key of SECRET_KEYS) {
       const stored = this.db.getSetting(`secret:${key}`)
       if (!stored) continue

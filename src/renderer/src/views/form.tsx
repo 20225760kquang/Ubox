@@ -33,8 +33,8 @@ export const Page = ({ title, children }: { title: string; children: React.React
   </div>
 )
 
-type Secrets = { llmApiKey?: string; telegramApiHash?: string; telegramBotToken?: string }
-type HasSecret = { llmApiKeys: Record<string, boolean>; telegramApiHash: boolean; telegramBotToken: boolean }
+type Secrets = { llmApiKey?: string; telegramBotToken?: string }
+type HasSecret = { llmApiKeys: Record<string, boolean>; telegramBotToken: boolean }
 
 export const errorText = (e: unknown): string => String(e).replace(/^Error: (Error invoking remote method '[^']+': )?(Error: )?/, '')
 
@@ -44,7 +44,7 @@ export const errorText = (e: unknown): string => String(e).replace(/^Error: (Err
  */
 export function useSettingsForm() {
   const [s, setS] = useState<AppSettings | null>(null)
-  const [hasSecret, setHasSecret] = useState<HasSecret>({ llmApiKeys: {}, telegramApiHash: false, telegramBotToken: false })
+  const [hasSecret, setHasSecret] = useState<HasSecret>({ llmApiKeys: {}, telegramBotToken: false })
   const [status, setStatus] = useState<{ saved: boolean; error: string }>({ saved: false, error: '' })
   const loaded = useRef<AppSettings | null>(null)
 

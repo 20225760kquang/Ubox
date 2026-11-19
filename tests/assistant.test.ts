@@ -1,10 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Db } from '../src/main/db'
-import { Registry } from '../src/main/connectors/registry'
-import { PendingStore } from '../src/main/ai/pending'
 import { chat, runAssistant, sdkTools, validateImages, type AgentStep } from '../src/main/ai/assistant'
 import type { ToolContext } from '../src/main/ai/tools'
-import { newItem } from './helpers'
 
 describe('chat', () => {
   it('persists both turns and continues the same conversation with its history', async () => {
@@ -12,8 +9,6 @@ describe('chat', () => {
     const create = vi.fn(async () => ({ choices: [{ message: { content: 'Không có tin gấp.' } }] }))
     const ctx: ToolContext = {
       db,
-      registry: new Registry(db),
-      pending: new PendingStore(),
       browser: {} as ToolContext['browser'],
       llm: { client: { chat: { completions: { create } } }, model: 'm' } as unknown as ToolContext['llm']
     }
@@ -30,7 +25,7 @@ describe('chat', () => {
 
   it('runs tool calls through the existing tools and reports each step', async () => {
     const db = new Db(':memory:')
-    db.insertItems([newItem({ text: 'Mai họp lúc 9h' })])
+    db.addChatMessage(db.createConversation('Lịch').id, 'user', 'Mai họp lúc 9h')
     const create = vi
       .fn()
       .mockResolvedValueOnce({
@@ -39,7 +34,7 @@ describe('chat', () => {
             message: {
               role: 'assistant',
               content: null,
-              tool_calls: [{ id: 'c1', type: 'function', function: { name: 'search_items', arguments: '{"query":"hop"}' } }]
+              tool_calls: [{ id: 'c1', type: 'function', function: { name: 'search_memory', arguments: '{"query":"hop"}' } }]
             }
           }
         ]
@@ -47,8 +42,6 @@ describe('chat', () => {
       .mockResolvedValueOnce({ choices: [{ message: { role: 'assistant', content: 'Có lịch họp lúc 9h.' } }] })
     const ctx: ToolContext = {
       db,
-      registry: new Registry(db),
-      pending: new PendingStore(),
       browser: {} as ToolContext['browser'],
       llm: { client: { chat: { completions: { create } } }, model: 'm' } as unknown as ToolContext['llm']
     }
@@ -57,14 +50,13 @@ describe('chat', () => {
     const reply = await runAssistant([{ role: 'user', content: 'Có họp không?' }], ctx, { onStep: (s) => steps.push(s) })
 
     expect(reply).toBe('Có lịch họp lúc 9h.')
-    expect(steps).toEqual([{ tool: 'search_items', args: { query: 'hop' } }])
+    expect(steps).toEqual([{ tool: 'search_memory', args: { query: 'hop' } }])
     const second = (create.mock.calls[1] as unknown as [{ messages: { role: string; content: unknown }[] }])[0].messages
     expect(JSON.stringify(second.at(-1))).toContain('Mai họp lúc 9h')
   })
 
   it('streams each model call, marks where it starts, and keeps the steps with the stored reply', async () => {
     const db = new Db(':memory:')
-    db.insertItems([newItem({ text: 'Mai họp lúc 9h' })])
     const chunk = (delta: Record<string, unknown>, finish: string | null = null) => ({
       id: 'r',
       object: 'chat.completion.chunk',
@@ -80,15 +72,13 @@ describe('chat', () => {
       .mockResolvedValueOnce(
         stream([
           chunk({ role: 'assistant', content: 'Để tôi xem.' }),
-          chunk({ tool_calls: [{ index: 0, id: 'c1', type: 'function', function: { name: 'search_items', arguments: '{"query":"hop"}' } }] }),
+          chunk({ tool_calls: [{ index: 0, id: 'c1', type: 'function', function: { name: 'search_memory', arguments: '{"query":"hop"}' } }] }),
           chunk({}, 'tool_calls')
         ])
       )
       .mockResolvedValueOnce(stream([chunk({ role: 'assistant', content: '## Lịch\n\n' }), chunk({ content: '- **9h** họp' }), chunk({}, 'stop')]))
     const ctx: ToolContext = {
       db,
-      registry: new Registry(db),
-      pending: new PendingStore(),
       browser: {} as ToolContext['browser'],
       llm: { client: { chat: { completions: { create } } }, model: 'm' } as unknown as ToolContext['llm']
     }
@@ -107,7 +97,7 @@ describe('chat', () => {
     expect(create.mock.calls.every((c) => (c as unknown as [{ stream: boolean }])[0].stream)).toBe(true)
     expect(db.getChat(conversationId)).toMatchObject([
       { role: 'user', content: 'Có họp không?' },
-      { role: 'assistant', content: reply, steps: [{ tool: 'search_items', args: { query: 'hop' } }] }
+      { role: 'assistant', content: reply, steps: [{ tool: 'search_memory', args: { query: 'hop' } }] }
     ])
     expect(db.getChat(conversationId)[0]).not.toHaveProperty('steps')
   })
@@ -124,8 +114,6 @@ describe('chat', () => {
     const create = vi.fn().mockResolvedValue(slow())
     const ctx: ToolContext = {
       db,
-      registry: new Registry(db),
-      pending: new PendingStore(),
       browser: {} as ToolContext['browser'],
       llm: { client: { chat: { completions: { create } } }, model: 'm' } as unknown as ToolContext['llm']
     }
@@ -149,8 +137,6 @@ describe('chat', () => {
     const create = vi.fn(async () => ({ choices: [{ message: { content: 'Trời nắng.' } }] }))
     const ctx: ToolContext = {
       db,
-      registry: new Registry(db),
-      pending: new PendingStore(),
       browser: {} as ToolContext['browser'],
       llm: { client: { chat: { completions: { create } } }, model: 'm' } as unknown as ToolContext['llm']
     }
@@ -164,8 +150,6 @@ describe('chat', () => {
     const create = vi.fn(async () => ({ choices: [{ message: { content: 'Đó là logo Facebook.' } }] }))
     const ctx: ToolContext = {
       db,
-      registry: new Registry(db),
-      pending: new PendingStore(),
       browser: {} as ToolContext['browser'],
       llm: { client: { chat: { completions: { create } } }, model: 'm' } as unknown as ToolContext['llm']
     }
@@ -200,9 +184,10 @@ describe('chat', () => {
     expect(() => validateImages([`data:image/png;base64,${'A'.repeat(7_000_000)}`])).toThrow(/5 MB/)
   })
 
-  it('exposes every inbox and browser tool to the agent', () => {
+  it('exposes the memory, job and browser tools to the agent', () => {
     const names = sdkTools({} as ToolContext).map((t) => t.name)
-    expect(names).toEqual(expect.arrayContaining(['search_items', 'send_message', 'browser_snapshot', 'browser_click', 'browser_type']))
+    expect(names).toEqual(expect.arrayContaining(['search_memory', 'manage_jobs', 'browser_snapshot', 'browser_click', 'browser_type']))
     expect(names).toHaveLength(new Set(names).size)
+    expect(names).not.toContain('send_message')
   })
 })

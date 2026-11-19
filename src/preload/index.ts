@@ -1,9 +1,8 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { Item, Source, ConnectorStatus } from '../main/connectors/types'
-import type { ChatMessage, Conversation, Job, JobRun, ListFilter } from '../main/db'
+import type { Source } from '../main/connectors/types'
+import type { ChatMessage, Conversation, Job, JobRun } from '../main/db'
 import type { JobInput } from '../main/agent/scheduler'
 import type { AppSettings } from '../main/settings'
-import type { PendingAction } from '../main/ai/pending'
 import type { AgentStep } from '../main/ai/assistant'
 import type { Service, ServicePatch, Workspace } from '../main/recipes'
 import type { Download } from '../main/downloads'
@@ -20,46 +19,22 @@ function on<A extends unknown[]>(channel: string, cb: (...args: A) => void): Uns
 const invoke = <T>(channel: string, ...args: unknown[]): Promise<T> => ipcRenderer.invoke(channel, ...args)
 
 const api = {
-  items: {
-    list: (f: ListFilter) => invoke<Item[]>('items:list', f),
-    search: (q: string) => invoke<Item[]>('items:search', q),
-    thread: (source: Source, threadId: string) => invoke<Item[]>('items:thread', source, threadId),
-    markRead: (ids: string[]) => invoke<void>('items:markRead', ids),
-    markThreadRead: (source: Source, threadId: string) => invoke<void>('items:markThreadRead', source, threadId),
-    counts: () => invoke<Record<string, number>>('items:counts'),
-    onNew: (cb: (items: Item[]) => void) => on('items:new', cb),
-    onUpdated: (cb: () => void) => on('items:updated', cb)
-  },
   settings: {
     get: () =>
-      invoke<{ settings: AppSettings; secrets: { llmApiKeys: Record<string, boolean>; telegramApiHash: boolean; telegramBotToken: boolean } }>(
+      invoke<{ settings: AppSettings; secrets: { llmApiKeys: Record<string, boolean>; telegramBotToken: boolean } }>(
         'settings:get'
       ),
-    update: (patch: Partial<AppSettings>, secrets?: { llmApiKey?: string; telegramApiHash?: string; telegramBotToken?: string }) =>
+    update: (patch: Partial<AppSettings>, secrets?: { llmApiKey?: string; telegramBotToken?: string }) =>
       invoke<AppSettings>('settings:update', patch, secrets),
     onChanged: (cb: (s: AppSettings) => void) => on('settings:changed', cb)
-  },
-  connectors: {
-    status: () => invoke<Partial<Record<Source, ConnectorStatus>>>('connectors:status'),
-    onStatus: (cb: (source: Source, status: ConnectorStatus) => void) => on('connector:status', cb)
   },
   telegramBot: {
     status: () => invoke<BotStatus>('telegramBot:status'),
     onStatus: (cb: (s: BotStatus) => void) => on('telegramBot:status', cb)
   },
   ai: {
-    draft: (itemId: string, instruction?: string) => invoke<string>('ai:draft', itemId, instruction),
     models: (providerId: string) => invoke<string[]>('ai:models', providerId),
-    classifyNow: () => invoke<void>('ai:classifyNow'),
-    onError: (cb: (message: string) => void) => on('ai:error', cb)
   },
-  actions: {
-    list: () => invoke<PendingAction[]>('actions:list'),
-    approve: (id: string) => invoke<void>('actions:approve', id),
-    reject: (id: string) => invoke<void>('actions:reject', id),
-    onChanged: (cb: (list: PendingAction[]) => void) => on('actions:changed', cb)
-  },
-  sendDirect: (source: Source, threadId: string, text: string) => invoke<void>('send:direct', source, threadId, text),
   chat: {
     list: (limit?: number) => invoke<Conversation[]>('chat:list', limit),
     rename: (id: string, title: string) => invoke<void>('chat:rename', id, title),

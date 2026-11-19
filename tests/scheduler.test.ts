@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Db } from '../src/main/db'
 import { Scheduler, type SchedulerDeps } from '../src/main/agent/scheduler'
 import type { PostSnapshot } from '../src/main/agent/reader'
-import { newItem } from './helpers'
 
 const MIN = 60_000
 const comment = (who: string, about: string): string => `${who}\nCho mình hỏi về ${about} của chương trình này với ạ, cảm ơn admin\nThích · Phản hồi · 3 phút`
@@ -106,28 +105,6 @@ describe('Scheduler ticking', () => {
     await t.s.idle()
     expect(t.db.getJob(job.id)).toMatchObject({ lastStatus: 'silent', enabled: false, nextRunAt: null })
     expect(t.deps.notify).not.toHaveBeenCalled()
-  })
-})
-
-describe('Scheduler event jobs', () => {
-  it('batches matching incoming items into one run with their ids', async () => {
-    vi.useFakeTimers()
-    const t = setup()
-    t.s.create({ kind: 'event', prompt: 'Soạn trả lời và đề xuất gửi', source: 'telegram', keyword: 'hop' })
-    t.s.onItems([
-      { ...newItem({ id: 'a', text: 'Mai họp lúc 9h nhé' }), priority: null, priorityReason: null, needsReply: false },
-      { ...newItem({ id: 'b', text: 'Ăn trưa không?' }), priority: null, priorityReason: null, needsReply: false },
-      { ...newItem({ id: 'c', text: 'Họp dời sang 10h', fromMe: true }), priority: null, priorityReason: null, needsReply: false }
-    ])
-    t.s.onItems([{ ...newItem({ id: 'd', text: 'Cuộc HỌP quan trọng' }), priority: null, priorityReason: null, needsReply: false }])
-    await vi.advanceTimersByTimeAsync(30_000)
-    await t.s.idle()
-    expect(t.deps.runAgent).toHaveBeenCalledTimes(1)
-    const prompt = vi.mocked(t.deps.runAgent).mock.calls[0][0]
-    expect(prompt).toContain('[a]')
-    expect(prompt).toContain('[d]')
-    expect(prompt).not.toContain('[b]')
-    expect(prompt).not.toContain('[c]')
   })
 })
 

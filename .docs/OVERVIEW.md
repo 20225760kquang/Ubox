@@ -11,9 +11,8 @@ Ubox là ứng dụng desktop gom các web app mạng xã hội, email và nhắ
 
 Mục tiêu của agent:
 
-- **Không bỏ lỡ:** phân loại mức ưu tiên, nhắc tin và thông báo quan trọng chưa xử lý.
 - **Tự theo dõi:** định kỳ đọc thông báo và nội dung người dùng quan tâm, rồi báo lại khi có gì mới.
-- **Làm thay khi được cho phép:** tìm thông tin, soạn và gửi email, trả lời tin nhắn.
+- **Làm thay khi được cho phép:** thao tác trực tiếp trên web app đã đăng nhập theo yêu cầu.
 - **An toàn:** hành động ghi (gửi, đăng, bình luận) do người dùng duyệt; chặn lạm dụng như crawl, spam, bôi nhọ, xâm phạm thông tin người khác.
 
 ## 2. Phạm vi
@@ -29,7 +28,7 @@ Ubox **không giới hạn số lượng dịch vụ**: người dùng có thể
 | Email | Gmail, Outlook |
 | Nhắn tin | Zalo, Messenger, Telegram, Discord, Teams, Slack |
 
-Telegram kết nối qua giao thức MTProto. Các nền tảng còn lại và dịch vụ do người dùng thêm chạy dưới dạng web app nhúng trong ứng dụng.
+Mọi nền tảng và dịch vụ do người dùng thêm đều chạy dưới dạng web app nhúng trong ứng dụng.
 
 ## 3. Chức năng
 
@@ -44,7 +43,7 @@ Telegram kết nối qua giao thức MTProto. Các nền tảng còn lại và d
 | | Bật/tắt dịch vụ, kéo thả sắp xếp, icon tuỳ chỉnh, quick switcher; chuột phải vào dịch vụ để ngủ đông, tắt âm thanh, thông báo hoặc xoá | |
 | | Kiểm tra chính tả, proxy và user agent theo từng dịch vụ | |
 | Ứng dụng | Khay hệ thống, chạy nền khi đóng cửa sổ, tự khởi động, chỉ cho một tiến trình app | |
-| | Tắt thông báo và âm thanh theo dịch vụ và toàn app | |
+| | Tắt thông báo theo dịch vụ, tắt âm thanh theo dịch vụ và toàn app | Chỉ áp dụng cho thông báo trang tự gọi; Facebook, Instagram, Threads dùng Web Push nên không có |
 | | Ngủ đông dịch vụ để tiết kiệm RAM | |
 | | Phím tắt chuyển dịch vụ và workspace, menu chuột phải, tìm trong trang, thu phóng | |
 | | Tải xuống vào thư mục chọn trong Cài đặt, thông báo khi tải xong kèm nút mở tệp hoặc thư mục | |
@@ -52,9 +51,7 @@ Telegram kết nối qua giao thức MTProto. Các nền tảng còn lại và d
 | | Giao diện tiếng Anh (mặc định) và tiếng Việt | |
 | | Chế độ tối cho giao diện và trang web | |
 | | Khoá app bằng mật khẩu | |
-| Hộp thư | Hộp thư hợp nhất, tìm kiếm, phân loại ưu tiên theo sở thích người dùng, nhắc tin chưa trả lời | |
-| Trợ lý AI | Chat tra cứu, soạn nháp, gửi Telegram sau khi người dùng duyệt | |
-| | Chat với trợ lý qua bot Telegram khi không ở máy: nhận báo cáo việc tự động, duyệt tin gửi bằng nút | Chưa thử với bot thật |
+| Trợ lý AI | Chat với trợ lý qua bot Telegram khi không ở máy (chỉ cần bot token và user ID), nhận báo cáo việc tự động | Chưa thử với bot thật |
 | | Khu Trợ lý Ubox gom Chat, Kênh, Model, Bộ nhớ, Cron; báo cáo việc tự động về phiên chat hoặc Telegram, hỏi tiếp ngay dưới báo cáo | |
 | | Trả lời hiện dần, hiển thị Markdown (bảng, danh sách, code), các bước của agent gọn trong một dòng thu gọn | |
 | | Dán ảnh để hỏi agent, ô nhập hiện model đang chat và chọn được mức suy luận; chọn model từ danh sách của nhà cung cấp trong Cài đặt | |
@@ -63,7 +60,7 @@ Telegram kết nối qua giao thức MTProto. Các nền tảng còn lại và d
 | | Chọn nhà cung cấp AI (OpenRouter, Together AI) | |
 | Agent chạy nền | Theo dõi trang (group, trang thông báo) theo lịch, chỉ báo bài mới đúng chủ đề | Đọc bằng cửa sổ ẩn, chưa thử trên group Facebook thật |
 | | Theo dõi bình luận và cảm xúc của một bài trong thời gian ngắn, nút "Theo dõi bài này" | Chưa thử trên bài Facebook thật |
-| | Nhiệm vụ theo lịch và xử lý ngay khi có tin mới; đề xuất trả lời, người dùng duyệt mới gửi | |
+| | Nhiệm vụ theo lịch (vd. nhắc việc) | |
 | | Lịch kiểu Hermes Agent: chạy bù khi app mở lại, tự dừng, giám sát và lịch sử báo cáo | |
 | Tự cải thiện | Phản hồi 👍/👎 trên báo cáo thành tiêu chí của từng việc, người dùng duyệt | Có số liệu trước/sau trên tập gán nhãn |
 | | Học sở thích từ thói quen dùng app (chỉ metadata), gợi ý theo dõi trang hay xem | Bật/tắt và xoá được |
@@ -74,8 +71,8 @@ Telegram kết nối qua giao thức MTProto. Các nền tảng còn lại và d
 | Ưu tiên | Nhóm | Chức năng |
 |---|---|---|
 | Cao | Nghiệp vụ AI | Kiểm thử theo dõi group và bài viết trên Facebook thật bằng tài khoản phụ |
+| Tạm hoãn | Thông báo | Bắt thông báo của web app nhúng để làm hộp thư hợp nhất, nút tắt thông báo toàn app, phân loại ưu tiên và nhắc tin chưa trả lời. Đã gỡ ngày 2026-11-19 vì Facebook, Instagram, Threads dùng Web Push mà Electron không hỗ trợ. Hướng làm lại: tạo mục từ số chưa đọc trên tiêu đề tab, rồi đọc trang thông báo bằng cửa sổ ẩn để lấy nội dung |
 | Trung bình | An toàn AI | Guardrail nhiều lớp: duyệt hành động trên trình duyệt, giới hạn tốc độ, kiểm duyệt nội dung, audit; tự gửi tin theo quy tắc người dùng đặt trước |
-| Trung bình | Kênh liên lạc | Chat với trợ lý qua WhatsApp, như kênh Telegram |
 | Trung bình | Nhà cung cấp AI | Thêm nhà cung cấp bất kỳ bằng URL và API key, ngoài OpenRouter và Together AI |
 | Thấp | Thông báo | Lịch không làm phiền |
 | Thấp | Giao diện | Chia đôi màn hình, nhiều tab trong một dịch vụ, command palette, chế độ tập trung |
@@ -91,19 +88,14 @@ cung cấp AI do người dùng cấu hình.
 flowchart LR
   subgraph UI[Giao diện]
     A[Trợ lý AI]
-    B[Hộp thư hợp nhất]
     C[Web app của từng dịch vụ]
   end
   subgraph Main[Tiến trình chính]
-    D[Kết nối nền tảng]
     E[(SQLite)]
-    F[Phân loại và nhắc việc]
     G[AI agent và công cụ]
   end
-  C -- thông báo --> D
-  D --> E --> F
-  F --> B
   A <--> G
+  K[Bot Telegram] <--> G
   G <--> E
   G -- điều khiển --> C
   G <--> H[Nhà cung cấp AI]
@@ -120,7 +112,7 @@ Công nghệ chính: Electron, React, Tailwind, SQLite (FTS5), OpenAI Agents SDK
 |---|---|---|
 | MVP (báo cáo đợt 1) | Tổng hợp 12 nền tảng, đa tài khoản, workspace, trợ lý AI, agent trình duyệt bản demo | Hoàn thành |
 | Hoàn thiện gom web app | Làm trước tính năng AI: thêm web app bằng URL, chạy nền, kiểm soát thông báo, ngủ đông, thao tác cơ bản, tải xuống, xử lý lỗi, giao diện, khoá app và tuỳ chọn theo dịch vụ | Đã code, còn kiểm thử nhiều tài khoản thật |
-| Tính năng AI | Agent chạy nền theo dõi group, bài viết, tin mới; tự cải thiện từ phản hồi và thói quen; chatbox trả lời hiện dần và hiển thị Markdown | Đã code, còn kiểm thử trên Facebook thật |
+| Tính năng AI | Agent chạy nền theo dõi group, bài viết; tự cải thiện từ phản hồi và thói quen; chatbox trả lời hiện dần và hiển thị Markdown | Đã code, còn kiểm thử trên Facebook thật |
 | An toàn và mở rộng AI | Guardrail và agent trình duyệt bản sản phẩm; thêm nhà cung cấp AI bằng URL và API key | Tiếp theo |
 | Mở rộng | Kết nối API cho Gmail, Outlook, Slack, Teams; các tính năng web app ưu tiên thấp | Dự kiến |
 | Đánh giá | Đo tỷ lệ chặn của guardrail bằng bộ kịch bản tấn công, lấy số liệu cho báo cáo cuối; app làm MCP server (tuỳ chọn) | Dự kiến |

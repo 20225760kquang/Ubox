@@ -2,10 +2,8 @@ import { locale, setLang, t } from './i18n'
 import './env'
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, safeStorage, shell, Tray } from 'electron'
-import { Db, type Delivery, type Job, type ListFilter } from './db'
+import { Db, type Delivery, type Job } from './db'
 import { SettingsStore, type AppSettings, type SecretCodec } from './settings'
-import { Registry } from './connectors/registry'
-import { TelegramConnector } from './connectors/telegram'
 import { Webviews } from './connectors/social'
 import { SOURCES, type Source } from './connectors/types'
 import { checkOptions, isHttpsUrl, PROVIDERS, RECIPES, type ServicePatch } from './recipes'
@@ -13,11 +11,7 @@ import { createLlm, listModels } from './ai/client'
 import { generateTitle } from './ai/title'
 import { parseAllowedUsers, TelegramBot, type BotStatus } from './channels/telegram-bot'
 import { makeFetch } from './net'
-import { classifyPending } from './ai/classify'
-import { draftReply } from './ai/draft'
 import { chat, validateImages, runAssistant, type AgentStep } from './ai/assistant'
-import { PendingStore } from './ai/pending'
-import { startReminders } from './reminders'
 import { BrowserControl } from './browser'
 import { HIDDEN_ARG, setAutoStart } from './autostart'
 import { setAppMenu } from './menu'
@@ -135,20 +129,14 @@ app.whenReady().then(async () => {
   setLang(settings.get().language)
   await settings.load()
   nativeTheme.themeSource = settings.get().theme
-  const registry = new Registry(db)
-  const pending = new PendingStore()
-  // The Telegram bot channel; declared early because job reports and pending sends reach it
+  // The Telegram bot channel; declared early because job reports reach it
   let telegramBot: TelegramBot | null = null
   let telegramStatus: BotStatus = { state: 'off' }
-  /** Pending sends already shown in Telegram */
-  const offered = new Set<string>()
-  const telegram = new TelegramConnector(registry, settings)
-  registry.register(telegram)
   const downloads = new Downloads(
     () => (settings.get().askDownloadPath ? null : settings.get().downloadDir || app.getPath('downloads')),
     (list) => send('downloads:changed', list)
   )
-  const webviews = new Webviews(registry, join(here, '../preload/webview-notify.cjs'), () => settings.get(), (item, service) =>
+  const webviews = new Webviews(join(here, '../preload/webview-notify.cjs'), () => settings.get(), (item, service) =>
     downloads.track(item, service)
   )
   webviews.onCrash = (id, reason) => send('service:crashed', id, reason)
@@ -156,25 +144,6 @@ app.whenReady().then(async () => {
   // Awaited so no page loads before its proxy is in place
   await Promise.all(db.listServices().map((svc) => webviews.configure(svc)))
   const browser = new BrowserControl(webviews, db, (id) => send('navigate', { view: `service:${id}` }))
-
-  // Classification runs a few seconds after new items arrive, one batch at a time
-  let classifyTimer: NodeJS.Timeout | undefined
-  let classifying = false
-  const classifySoon = (delay = 5000): void => {
-    clearTimeout(classifyTimer)
-    classifyTimer = setTimeout(async () => {
-      if (classifying) return classifySoon()
-      classifying = true
-      try {
-        const llm = createLlm(settings)
-        for (let i = 0; i < 5 && (await classifyPending(db, llm, 20, profileText())) > 0; i++) send('items:updated')
-      } catch (err) {
-        send('ai:error', err instanceof Error ? err.message : String(err))
-      } finally {
-        classifying = false
-      }
-    }, delay)
-  }
 
   // What the user wrote about themselves plus what Ubox learned from their behaviour
   const profileText = (): string => {
@@ -187,7 +156,7 @@ app.whenReady().then(async () => {
   const scheduler = new Scheduler({
     db,
     runAgent: (prompt) =>
-      runAssistant([{ role: 'user', content: prompt }], { db, registry, pending, browser, llm: createLlm(settings) }, {
+      runAssistant([{ role: 'user', content: prompt }], { db, browser, llm: createLlm(settings) }, {
         instructions: backgroundInstructions(),
         tools: BACKGROUND_TOOLS,
         profile: profileText(),
@@ -210,7 +179,7 @@ app.whenReady().then(async () => {
     notify: (job, text, isError) => {
       deliverReport(job, `${isError ? '⚠️' : '🤖'} ${job.name}`, text)
       const s = settings.get()
-      if (s.notificationsMuted || !Notification.isSupported()) return
+      if (!Notification.isSupported()) return
       const n = new Notification({ title: `${isError ? '⚠️' : '🤖'} ${job.name}`, body: text.slice(0, 240), silent: s.soundMuted })
       n.on('click', () => {
         showWindow()
@@ -222,45 +191,17 @@ app.whenReady().then(async () => {
     profile: profileText
   })
 
-  registry.on('items', (items) => {
-    send('items:new', items)
-    if (items.some((it) => !it.fromMe)) classifySoon()
-    scheduler.onItems(items)
-  })
-  registry.on('status', (source, status) => send('connector:status', source, status))
-  pending.on('changed', (list) => {
-    send('actions:changed', list)
-    if (!telegramBot) return
-    const ids = new Set(list.map((a) => a.id))
-    for (const a of list) if (!offered.has(a.id)) void telegramBot.offer(a).catch(() => {})
-    for (const id of offered) if (!ids.has(id)) void telegramBot.settled(id, t('Đã xử lý trong app'))
-    offered.clear()
-    for (const id of ids) offered.add(id)
-  })
-
-  ipcMain.handle('items:list', (_e, f: ListFilter) => db.listItems(f))
-  ipcMain.handle('items:search', (_e, q: string) => db.search(String(q)))
-  ipcMain.handle('items:thread', (_e, source: Source, threadId: string) => db.getThread(source, threadId, 50))
-  ipcMain.handle('items:markRead', (_e, ids: string[]) => db.markRead(ids))
-  ipcMain.handle('items:markThreadRead', (_e, source: Source, threadId: string) => {
-    db.markThreadRead(source, threadId)
-    const last = db.getThread(source, String(threadId), 1)[0]
-    if (last && settings.get().learnFromActivity)
-      db.logActivity({ ts: Date.now(), kind: 'read', serviceId: null, source, url: null, title: last.threadTitle.slice(0, 200), dwellMs: 0 })
-  })
-  ipcMain.handle('items:counts', () => db.unreadCounts())
 
   ipcMain.handle('settings:get', () => ({
     settings: settings.get(),
     secrets: {
       llmApiKeys: Object.fromEntries(PROVIDERS.map((p) => [p.id, Boolean(settings.llmKey(p.id))])),
-      telegramApiHash: settings.hasSecret('telegramApiHash'),
       telegramBotToken: settings.hasSecret('telegramBotToken')
     }
   }))
   ipcMain.handle(
     'settings:update',
-    async (_e, patch: Partial<AppSettings>, secrets: { llmApiKey?: string; telegramApiHash?: string; telegramBotToken?: string } = {}) => {
+    async (_e, patch: Partial<AppSettings>, secrets: { llmApiKey?: string; telegramBotToken?: string } = {}) => {
       if (patch.telegramBotUsers !== undefined && String(patch.telegramBotUsers).length > 200) throw new Error(t('Danh sách user ID quá dài'))
       if (secrets.telegramBotToken && !/^\d{5,15}:[\w-]{30,}$/.test(secrets.telegramBotToken.trim()))
         throw new Error(t('Bot token không đúng dạng 123456789:ABC… (lấy từ @BotFather)'))
@@ -274,7 +215,6 @@ app.whenReady().then(async () => {
       await Promise.all(db.listServices().map((svc) => webviews.configure(svc)))
       // The key belongs to the provider being saved alongside it
       if (secrets.llmApiKey !== undefined) await settings.setSecret(`llmApiKey:${next.llmProvider}`, secrets.llmApiKey)
-      if (secrets.telegramApiHash !== undefined) await settings.setSecret('telegramApiHash', secrets.telegramApiHash)
       if (secrets.telegramBotToken !== undefined) await settings.setSecret('telegramBotToken', secrets.telegramBotToken.trim())
       if (secrets.telegramBotToken !== undefined || ['telegramBotEnabled', 'telegramBotUsers', 'httpProxy'].some((k) => k in patch)) startTelegramBot()
       if (patch.language !== undefined) {
@@ -287,9 +227,6 @@ app.whenReady().then(async () => {
     }
   )
 
-  ipcMain.handle('connectors:status', () => registry.statuses())
-
-  ipcMain.handle('ai:draft', (_e, itemId: string, instruction?: string) => draftReply(db, createLlm(settings), itemId, instruction))
   ipcMain.handle('ai:models', (_e, providerId: string) => listModels(settings, String(providerId)))
 
   ipcMain.handle('chat:list', (_e, limit?: number) => db.listConversations(limit === undefined ? undefined : Number(limit)))
@@ -332,7 +269,7 @@ app.whenReady().then(async () => {
     h: { signal: AbortSignal; onStep: (s: AgentStep) => void; onText: (t: string, fresh: boolean) => void },
     channel?: string
   ): Promise<{ conversationId: string; reply: string }> => {
-    const ctx = { db, registry, pending, browser, llm: createLlm(settings), jobs: scheduler }
+    const ctx = { db, browser, llm: createLlm(settings), jobs: scheduler }
     let id = conversationId
     if (!id) {
       // Created up front with a temporary title, so a generated one can replace it while the answer streams
@@ -366,19 +303,7 @@ app.whenReady().then(async () => {
     }
   })
   ipcMain.handle('chat:stop', () => running?.abort())
-  ipcMain.handle('ai:classifyNow', () => classifySoon(0))
 
-  // Writes: only ever triggered by an explicit click in the UI
-  ipcMain.handle('actions:list', () => pending.list())
-  /** Approve or cancel a proposed send, from the app or a Telegram button. */
-  const decideAction = async (id: string, approve: boolean): Promise<string> => {
-    const a = pending.take(id)
-    if (!a) throw new Error(t('Yêu cầu không còn tồn tại'))
-    if (!approve) return t('Đã huỷ')
-    await registry.send(a.source, a.threadId, a.text)
-    db.markThreadRead(a.source, a.threadId)
-    return t('Đã gửi tới {name}', { name: a.threadTitle })
-  }
   const telegramChatKey = (chatId: number): string => `telegramBot:conversation:${chatId}`
   const startTelegramBot = (): void => {
     telegramBot?.stop()
@@ -409,28 +334,13 @@ app.whenReady().then(async () => {
         return id && db.conversationExists(id) ? id : null
       },
       bindConversation: (chatId, id) => db.setSetting(telegramChatKey(chatId), id ?? ''),
-      decide: decideAction,
       onStatus: setStatus
     })
-    // Sends already waiting when the bot starts are offered too
-    offered.clear()
-    void telegramBot.start().then(() => {
-      for (const a of pending.list()) {
-        if (offered.has(a.id) || telegramBot !== self) continue
-        offered.add(a.id)
-        void telegramBot?.offer(a).catch(() => {})
-      }
-    })
+    void telegramBot.start()
   }
   ipcMain.handle('telegramBot:status', () => telegramStatus)
   startTelegramBot()
 
-  ipcMain.handle('actions:reject', (_e, id: string) => void decideAction(String(id), false).catch(() => {}))
-  ipcMain.handle('actions:approve', async (_e, id: string) => void (await decideAction(String(id), true)))
-  ipcMain.handle('send:direct', async (_e, source: Source, threadId: string, text: string) => {
-    await registry.send(source, threadId, String(text))
-    db.markThreadRead(source, threadId)
-  })
 
   ipcMain.handle('services:list', () => db.listServices())
   ipcMain.handle('services:add', async (_e, recipe: Source, name: string, workspaceId?: string | null, url?: string) => {
@@ -531,7 +441,7 @@ app.whenReady().then(async () => {
   const learnInterests = async (): Promise<string> => {
     const since = Date.now() - 14 * 86_400_000
     const summary = db.activitySummary(since)
-    if (!summary.pages.length && !summary.reads.length && !summary.replies.length) throw new Error(t('Chưa có dữ liệu thói quen để học'))
+    if (!summary.pages.length) throw new Error(t('Chưa có dữ liệu thói quen để học'))
     const llm = createLlm(settings)
     const res = await llm.client.chat.completions.create({
       model: llm.model,
@@ -571,16 +481,9 @@ app.whenReady().then(async () => {
   win = createWindow(webviews)
   createTray()
   setAppMenu((name) => send('command', name))
-  void telegram.start()
-  classifySoon(3000)
   scheduler.start()
-  startReminders(db, settings, (item) => {
-    showWindow()
-    send('navigate', { view: 'inbox', itemId: item.id })
-  })
 
   app.on('before-quit', () => {
-    void registry.stopAll()
     telegramBot?.stop()
   })
   app.on('will-quit', () => db.close())

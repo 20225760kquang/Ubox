@@ -61,19 +61,6 @@ export default function Settings(): React.ReactNode {
         </div>
 
 
-        <section className="space-y-4 rounded-lg bg-white p-5 ring-1 ring-slate-200">
-          <h2 className="font-medium">{t('Nhắc nhở')}</h2>
-          <Field label={t('Nhắc tin cần trả lời sau (phút)')}>
-            <input
-              className={inputClass}
-              type="number"
-              min={0}
-              value={s.reminderMinutes}
-              onChange={(e) => set('reminderMinutes', Number(e.target.value))}
-            />
-          </Field>
-        </section>
-
         <section className="space-y-3 rounded-lg bg-white p-5 ring-1 ring-slate-200">
           <h2 className="font-medium">{t('Ứng dụng')}</h2>
           <Field label="Language · Ngôn ngữ">

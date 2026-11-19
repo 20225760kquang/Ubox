@@ -1,6 +1,5 @@
 import { t } from '../i18n'
 import type { AgentStep } from '../ai/assistant'
-import type { PendingAction } from '../ai/pending'
 import { describeStep } from '../ai/steps'
 import { escapeHtml, MAX_CHUNK, splitMarkdown, toTelegramHtml } from './telegram-format'
 
@@ -57,7 +56,6 @@ interface TgMessage {
 interface TgUpdate {
   update_id: number
   message?: TgMessage
-  callback_query?: { id: string; from: TgUser; data?: string; message?: { message_id: number; chat: { id: number }; text?: string } }
 }
 
 export interface TurnHandlers {
@@ -75,12 +73,10 @@ export interface BotDeps {
   /** Which conversation a Telegram chat continues; null = none yet or started over */
   conversationOf: (chatId: number) => string | null
   bindConversation: (chatId: number, conversationId: string | null) => void
-  /** Approve (true) or cancel a proposed send; returns a short result line */
-  decide: (actionId: string, approve: boolean) => Promise<string>
   onStatus: (s: BotStatus) => void
 }
 
-const help = (): string => t(`Đây là Trợ lý Ubox trên Telegram. Nhắn như khi chat trong app: hỏi về tin nhắn, thông báo, nhờ theo dõi group hay bài viết, nhờ thao tác trên các dịch vụ đã đăng nhập (máy chạy Ubox phải đang bật).
+const help = (): string => t(`Đây là Trợ lý Ubox trên Telegram. Nhắn như khi chat trong app: nhờ theo dõi group hay bài viết, nhờ thao tác trên các dịch vụ đã đăng nhập (máy chạy Ubox phải đang bật).
 /new – bắt đầu cuộc trò chuyện mới
 /stop – dừng câu trả lời đang chạy
 /help – xem hướng dẫn này`)
@@ -94,8 +90,6 @@ const sleep = (ms: number, signal?: AbortSignal): Promise<void> =>
 export class TelegramBot {
   private abort = new AbortController()
   private running = new Map<number, AbortController>()
-  /** Telegram message showing each proposed send, so it can be updated when decided anywhere */
-  private offered = new Map<string, { chatId: number; messageId: number; text: string }>()
 
   constructor(private d: BotDeps) {}
 
@@ -143,7 +137,7 @@ export class TelegramBot {
       try {
         const updates = await this.call<TgUpdate[]>(
           'getUpdates',
-          { offset, timeout: POLL_SECONDS, allowed_updates: ['message', 'callback_query'] },
+          { offset, timeout: POLL_SECONDS, allowed_updates: ['message'] },
           AbortSignal.any([signal, AbortSignal.timeout((POLL_SECONDS + 15) * 1000)])
         )
         if (backoff > 1000) this.d.onStatus({ state: 'connected' })
@@ -171,7 +165,6 @@ export class TelegramBot {
   }
 
   private async handle(u: TgUpdate): Promise<void> {
-    if (u.callback_query) return this.handleCallback(u.callback_query)
     const m = u.message
     if (!m || m.chat.type !== 'private') return // groups could expose the agent to other people
     const text = (m.text ?? m.caption ?? '').trim()
@@ -271,52 +264,6 @@ export class TelegramBot {
   async notify(title: string, body: string): Promise<void> {
     const html = `<b>${escapeHtml(title)}</b>\n${escapeHtml(body).slice(0, 3500)}`
     await Promise.allSettled([...this.d.allowed].map((id) => this.send(id, html, true)))
-  }
-
-  /** Shows a proposed send with Duyệt & gửi / Huỷ buttons. */
-  async offer(a: PendingAction): Promise<void> {
-    const text = `📤 ${t('Đề xuất gửi tới {name}', { name: `<b>${escapeHtml(a.threadTitle)}</b>` })} (${escapeHtml(a.source)}):\n\n${escapeHtml(a.text).slice(0, 3000)}`
-    const keyboard = { inline_keyboard: [[{ text: t('Duyệt & gửi'), callback_data: `ap:${a.id}` }, { text: t('Huỷ'), callback_data: `rj:${a.id}` }]] }
-    // shortcut: with several allowed users only the last one's message is updated once decided; fine for one owner
-    for (const chatId of this.d.allowed) {
-      const messageId = await this.send(chatId, text, true, { reply_markup: keyboard }).catch(() => undefined)
-      if (messageId) this.offered.set(a.id, { chatId, messageId, text })
-    }
-  }
-
-  /** A proposal handled elsewhere (in the app): drop its buttons and say so. */
-  async settled(actionId: string, outcome: string): Promise<void> {
-    const o = this.offered.get(actionId)
-    this.offered.delete(actionId)
-    if (o) await this.closeOffer(o, outcome)
-  }
-
-  private async closeOffer(o: { chatId: number; messageId: number; text: string }, outcome: string): Promise<void> {
-    // Editing without reply_markup also removes the buttons
-    await this.call('editMessageText', { chat_id: o.chatId, message_id: o.messageId, text: `${o.text}\n\n— ${escapeHtml(outcome)}`, parse_mode: 'HTML' }).catch(() => {})
-  }
-
-  isOffered(actionId: string): boolean {
-    return this.offered.has(actionId)
-  }
-
-  private async handleCallback(q: NonNullable<TgUpdate['callback_query']>): Promise<void> {
-    const m = q.data?.match(/^(ap|rj):(.+)$/)
-    if (!this.allowed(q.from) || !m) {
-      await this.call('answerCallbackQuery', { callback_query_id: q.id, text: t('Không có quyền.') }).catch(() => {})
-      return
-    }
-    // Taken out first: deciding fires the app's "pending changed", which would report it as handled in the app
-    const o = this.offered.get(m[2])
-    this.offered.delete(m[2])
-    let outcome: string
-    try {
-      outcome = await this.d.decide(m[2], m[1] === 'ap')
-    } catch (err) {
-      outcome = `${t('Lỗi')}: ${err instanceof Error ? err.message : String(err)}`
-    }
-    await this.call('answerCallbackQuery', { callback_query_id: q.id, text: outcome.slice(0, 190) }).catch(() => {})
-    if (o) await this.closeOffer(o, outcome)
   }
 }
 

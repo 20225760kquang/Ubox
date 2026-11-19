@@ -1,3 +1,9 @@
+## 2026-11-19 · `refactor/remove-inbox`
+
+- Tạm bỏ bắt thông báo web app: gỡ Hộp thư hợp nhất, nút tắt thông báo toàn app, ô tìm kiếm, phân loại ưu tiên, nhắc tin, việc "Khi có tin mới", các tool hộp thư của agent và duyệt gửi tin.
+- Gỡ kết nối Telegram MTProto và thư viện `teleproto`; Telegram chỉ còn là bot chat với agent. Bỏ thẻ WhatsApp.
+- DB cũ được dọn khi mở: bảng `items`, việc `event`, phiên MTProto đã lưu.
+
 ## 2026-11-19 · `feat/accounts-cleanup`
 
 - Bỏ màn Accounts và thẻ đăng nhập Telegram (MTProto) trong Cài đặt; workspace Google dùng logo Google.

@@ -2,6 +2,25 @@
 
 Mục mới thêm lên đầu. Tổng quan dự án xem [OVERVIEW.md](OVERVIEW.md), kế hoạch kỹ thuật xem [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
 
+## Vì sao Ubox không bắt được thông báo của Facebook, Instagram, Threads, Gmail nhúng trong app? (2026-11-19)
+
+**Cách đang làm:** Ubox, giống Ferdium và Rambox, bọc `window.Notification` và `ServiceWorkerRegistration.showNotification` trong trang. Hook này chạy đúng khi trang tự gọi `new Notification(...)`.
+
+**Vì sao không có thông báo:**
+- Facebook, Instagram, Threads gửi thông báo qua **Web Push**: máy chủ đẩy tới service worker thông qua dịch vụ push của Chrome (FCM). Electron không có dịch vụ này (`push service not available`), nên các trang chỉ cập nhật số chưa đọc trên tiêu đề tab và không bao giờ gọi `Notification`.
+- Gmail chỉ gọi `Notification` khi bật "Desktop notifications" trong cài đặt của Gmail.
+
+**Các hướng đã cân nhắc:**
+
+| Hướng | Cách làm | Nội dung | Độ tin cậy |
+|---|---|---|---|
+| A | Số chưa đọc trên tiêu đề tab tăng thì tạo mục "N thông báo mới" | Chỉ số lượng | Cao |
+| B | Mở trang thông báo của dịch vụ bằng cửa sổ ẩn (đã có cho việc theo dõi) để đọc nội dung | Người gửi, nội dung | Trung bình, cần bộ đọc riêng cho từng nền tảng |
+| C | Preload cho service worker (`registerPreloadScript`) | Ít, vì không có push nào tới | Thấp |
+| D | Giả lập đăng ký Web Push với FCM | Đầy đủ | Rất thấp, API không chính thức |
+
+**Quyết định:** người dùng chọn tạm bỏ tính năng này. Hộp thư và các phần đi kèm đã được gỡ ở `refactor/remove-inbox`. Khi làm lại, đề xuất đi theo A rồi B.
+
 ## Claude Code và Hermes Agent chạy 24/7 thế nào, Ubox cần gì để làm trợ lý chạy liên tục? (2026-11-17)
 
 Đối chiếu mã nguồn và tài liệu Hermes Agent `48c7a09` (`cron/`, `gateway/`, `website/docs`) với tài liệu chính thức của Claude Code.

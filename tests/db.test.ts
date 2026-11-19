@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { Db, MAX_ROWS, toFtsQuery } from '../src/main/db'
-import { newItem } from './helpers'
+import { Db, toFtsQuery } from '../src/main/db'
 
 let db: Db
 beforeEach(() => {
@@ -8,54 +7,9 @@ beforeEach(() => {
 })
 
 describe('Db', () => {
-  it('inserts once and reports only new items', () => {
-    const a = newItem()
-    expect(db.insertItems([a])).toHaveLength(1)
-    expect(db.insertItems([a, newItem()])).toHaveLength(1)
-    expect(db.listItems()).toHaveLength(2)
-  })
-
-  it('searches without diacritics and by prefix', () => {
-    db.insertItems([newItem({ text: 'Chiều nay họp lúc 3h nhé' }), newItem({ text: 'ăn trưa không' })])
-    expect(db.search('hop').map((i) => i.text)).toEqual(['Chiều nay họp lúc 3h nhé'])
-    expect(db.search('chie')).toHaveLength(1)
-    expect(db.search('   ')).toEqual([])
-  })
-
-  it('treats FTS syntax in user input as plain text', () => {
-    db.insertItems([newItem({ text: 'a "quoted" OR word' })])
-    expect(() => db.search('"quoted" OR NEAR(')).not.toThrow()
+  it('turns user input into a safe FTS query', () => {
     expect(toFtsQuery('a "b"')).toBe('"a"* """b"""*')
-  })
-
-  it('filters and caps list size', () => {
-    db.insertItems(Array.from({ length: MAX_ROWS + 20 }, () => newItem()))
-    db.insertItems([newItem({ source: 'facebook', kind: 'notification', threadId: 'facebook' })])
-    expect(db.listItems({ limit: 10_000 })).toHaveLength(MAX_ROWS)
-    expect(db.listItems({ source: 'facebook' })).toHaveLength(1)
-  })
-
-  it('returns a thread oldest first and marks it read', () => {
-    db.insertItems([newItem({ text: 'một' }), newItem({ text: 'hai' }), newItem({ threadId: 'other' })])
-    expect(db.getThread('telegram', 'chat1').map((i) => i.text)).toEqual(['một', 'hai'])
-    db.markThreadRead('telegram', 'chat1')
-    expect(db.listItems({ unreadOnly: true }).map((i) => i.threadId)).toEqual(['other'])
-  })
-
-  it('finds due reminders only for urgent or needs-reply unread items, once', () => {
-    const [a, b, c] = db.insertItems([newItem(), newItem(), newItem()])
-    db.setClassification(a.id, 'needs_reply', 'hỏi lịch', true)
-    db.setClassification(b.id, 'fyi', '', false)
-    db.setClassification(c.id, 'urgent', 'gấp', false)
-    const due = db.dueReminders(Date.now())
-    expect(due.map((i) => i.id).sort()).toEqual([a.id, c.id].sort())
-    db.markReminded(due.map((i) => i.id))
-    expect(db.dueReminders(Date.now())).toEqual([])
-  })
-
-  it('skips outgoing messages when classifying', () => {
-    db.insertItems([newItem({ fromMe: true }), newItem()])
-    expect(db.unclassified()).toHaveLength(1)
+    expect(toFtsQuery('   ')).toBeNull()
   })
 
   it('keeps several accounts of a platform and orders them', () => {
@@ -118,5 +72,31 @@ describe('Db', () => {
     expect(db.getService(svc.id)?.options.notifications).toBe(true)
     db.updateService(svc.id, { options: { sound: false } })
     expect(db.getService(svc.id)?.options).toMatchObject({ notifications: true, sound: false })
+  })
+})
+
+describe('Db migration', () => {
+  it('drops the old inbox tables, event jobs and inbox reads on open', async () => {
+    const { mkdtempSync, rmSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    const Database = (await import('better-sqlite3')).default
+    const dir = mkdtempSync(join(tmpdir(), 'ubox-db-'))
+    const file = join(dir, 'unify.db')
+    new Db(file).close()
+    const raw = new Database(file)
+    raw.exec(`CREATE TABLE items (id TEXT PRIMARY KEY, text TEXT);
+      INSERT INTO items VALUES ('a', 'old');
+      INSERT INTO jobs (id, name, kind, created_at) VALUES ('e', 'old event', 'event', 0), ('p', 'kept', 'prompt', 0);
+      INSERT INTO activity (ts, kind, title, dwell_ms) VALUES (0, 'read', 'inbox thread', 0), (0, 'visit', 'page', 0);`)
+    raw.close()
+    const db = new Db(file)
+    expect(db.listJobs().map((j) => j.id)).toEqual(['p'])
+    expect(db.activityCount()).toBe(1)
+    db.close()
+    const check = new Database(file)
+    expect(check.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'items%'").all()).toEqual([])
+    check.close()
+    rmSync(dir, { recursive: true, force: true })
   })
 })

@@ -3,11 +3,6 @@ import type { AgentStep } from './assistant'
 
 /** How a tool call reads to the user, in the chat UI and in Telegram. No Node imports: the renderer uses it too. */
 const STEP_LABEL: Record<string, string> = {
-  list_unread: '📥 Xem tin chưa đọc',
-  search_items: '🔎 Tìm trong hộp thư',
-  get_thread: '💬 Đọc cuộc trò chuyện',
-  draft_reply: '✍️ Soạn nháp',
-  send_message: '📤 Tạo yêu cầu gửi',
   manage_jobs: '⏰ Quản lý việc tự động',
   search_memory: '🧠 Tìm trong trí nhớ',
   browser_list_services: '🗂 Xem danh sách dịch vụ',

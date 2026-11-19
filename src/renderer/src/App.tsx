@@ -1,9 +1,7 @@
 import { getLang, setLang, t } from '../../main/i18n'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { WebviewTag } from 'electron'
-import type { Item } from '../../main/connectors/types'
 import { moveTo, recipeOf, serviceUrl, type Service, type Workspace } from '../../main/recipes'
-import Inbox from './views/Inbox'
 import Assistant, { type AgentTarget } from './views/Assistant'
 import { describeStep } from '../../main/ai/steps'
 import { ServiceMenu } from './views/ServiceMenu'
@@ -19,7 +17,7 @@ import { Icon, ServiceIcon } from './ui'
 import googleMark from './assets/google.svg'
 import uboxLogo from './assets/ubox.svg'
 
-type View = 'inbox' | 'assistant' | 'settings' | 'services' | `service:${string}`
+type View = 'assistant' | 'settings' | 'services' | `service:${string}`
 
 const ALL = ''
 /**
@@ -53,14 +51,12 @@ function BarButton({
   label,
   onClick,
   active,
-  badge,
   disabled
 }: {
   icon: Parameters<typeof Icon>[0]['name']
   label: string
   onClick: () => void
   active?: boolean
-  badge?: number
   disabled?: boolean
 }): React.ReactNode {
   return (
@@ -69,14 +65,9 @@ function BarButton({
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className={`relative rounded-md p-1.5 disabled:opacity-40 ${active ? 'bg-white/25' : 'hover:bg-white/15'}`}
+      className={`rounded-md p-1.5 disabled:opacity-40 ${active ? 'bg-white/25' : 'hover:bg-white/15'}`}
     >
       <Icon name={icon} />
-      {badge ? (
-        <span className="absolute -top-1 -right-1 min-w-4 rounded-full bg-red-500 px-1 text-[10px] leading-4 text-white">
-          {badge > 99 ? '99+' : badge}
-        </span>
-      ) : null}
     </button>
   )
 }
@@ -94,26 +85,18 @@ export default function App(): React.ReactNode {
     []
   )
   const [view, setView] = useState<View>('assistant')
-  const [focusItem, setFocusItem] = useState<string | undefined>()
   const [agentTarget, setAgentTarget] = useState<AgentTarget | null>(null)
   /** Opens a section of the assistant's area (Cron, Model…) */
   const openAgent = (section: AgentTarget['section'], jobId?: string): void => {
     setAgentTarget({ section, jobId })
     setView('assistant')
   }
-  const [search, setSearch] = useState('')
-  const [inboxQuery, setInboxQuery] = useState('')
   const [services, setServices] = useState<Service[]>([])
   const [workspaces, setWorkspaces] = useState<Workspace[]>([])
   const [savedWorkspace, setWorkspace] = useState(loadWorkspace)
   const [badges, setBadges] = useState<Record<string, number>>({})
-  // Services that raised a notification since the user last opened them (for sites without a title count)
-  const [fresh, setFresh] = useState<Record<string, boolean>>({})
-  const [counts, setCounts] = useState<Record<string, number>>({})
-  const [aiError, setAiError] = useState<string | null>(null)
   // Last browser step of a running agent turn, shown over the webview it is driving
   const [agentStep, setAgentStep] = useState<AgentStep | null>(null)
-  const [notificationsMuted, setNotificationsMuted] = useState(false)
   // Hibernated services have no webview at all, which is what frees their memory; the session stays on disk
   const [sleeping, setSleeping] = useState<ReadonlySet<string>>(new Set())
   /** Right-click panel of a service in the rail */
@@ -137,7 +120,6 @@ export default function App(): React.ReactNode {
   useEffect(() => {
     void reloadServices()
     void window.api.lock.status().then((s) => setLocked(s.locked))
-    void window.api.settings.get().then((r) => setNotificationsMuted(r.settings.notificationsMuted))
   }, [reloadServices])
 
   // Covers every way of arriving at a service, including the agent navigating there
@@ -178,27 +160,13 @@ export default function App(): React.ReactNode {
     return () => clearInterval(timer)
   }, [services, view])
 
-  const toggleNotifications = (): void => {
-    setNotificationsMuted(!notificationsMuted)
-    void window.api.settings.update({ notificationsMuted: !notificationsMuted })
-  }
-
   useEffect(() => {
-    const refreshCounts = (): void => void window.api.items.counts().then(setCounts)
-    refreshCounts()
     const offs = [
-      window.api.items.onNew((items: Item[]) => {
-        refreshCounts()
-        setFresh((f) => ({ ...f, ...Object.fromEntries(items.filter((i) => i.kind === 'notification').map((i) => [i.accountId, true])) }))
-      }),
-      window.api.items.onUpdated(refreshCounts),
-      window.api.ai.onError(setAiError),
       window.api.lock.onChanged(setLocked),
       window.api.onNavigate((t) => {
         // Cron now lives in the assistant's area
         if (t.view === 'automation') return openAgent('cron', t.itemId)
         setView(t.view as View)
-        setFocusItem(t.itemId)
         if (t.view === 'assistant') setAgentStep(null)
       }),
       window.api.chat.onStep((s) => s.tool.startsWith('browser_') && setAgentStep(s))
@@ -215,23 +183,13 @@ export default function App(): React.ReactNode {
     }
   }
 
-  const openService = (id: string): void => {
-    setView(`service:${id}`)
-    setFresh((f) => ({ ...f, [id]: false }))
-  }
-
-  const openItem = (item: Item): void => {
-    const svc = services.find((s) => s.id === item.accountId) ?? services.find((s) => s.recipe === item.source)
-    if (svc) openService(svc.id)
-    else setView('services')
-  }
+  const openService = (id: string): void => setView(`service:${id}`)
 
   // A workspace deleted in the meantime falls back to showing everything
   const workspace = PRESETS.some((p) => p.id === savedWorkspace) || workspaces.some((w) => w.id === savedWorkspace) ? savedWorkspace : ALL
   const enabled = services.filter((s) => s.enabled)
   const preset = PRESETS.find((p) => p.id === workspace)
   const shown = enabled.filter((s) => (preset ? preset.recipes.includes(s.recipe) : !workspace || !s.workspaceId || s.workspaceId === workspace))
-  const totalUnread = Object.values(counts).reduce((a, b) => a + b, 0)
   const current = view.startsWith('service:') ? services.find((s) => `service:${s.id}` === view) : undefined
   const currentView = current ? webviews.current.get(current.id) : undefined
 
@@ -272,13 +230,13 @@ export default function App(): React.ReactNode {
     {locked === false && <DownloadToasts />}
     {/* display:none rather than unmounting: webviews keep running and receive no keyboard input */}
     <div className={locked === false ? 'flex h-full flex-col' : 'hidden'}>
-      {/* Three columns, as in Rambox: the navigation and search sit in the true centre whatever the side widths */}
+      {/* Three columns, as in Rambox: the navigation sits in the true centre whatever the side widths */}
       <header className="grid h-12 shrink-0 grid-cols-[1fr_minmax(0,40rem)_1fr] items-center gap-3 bg-indigo-600 px-3 text-white">
         <div className="flex items-center gap-2 font-semibold">
           <img src={uboxLogo} alt="" className="size-6 rounded-md ring-1 ring-white/40" />
           Ubox
         </div>
-        <div className="flex min-w-0 items-center gap-1">
+        <div className="flex min-w-0 items-center justify-center gap-1">
         <BarButton icon="back" label={t('Quay lại')} disabled={!currentView} onClick={() => currentView?.goBack()} />
         <BarButton icon="forward" label={t('Tiến tới')} disabled={!currentView} onClick={() => currentView?.goForward()} />
         <BarButton icon="reload" label={t('Tải lại')} disabled={!currentView} onClick={() => currentView?.reload()} />
@@ -288,32 +246,8 @@ export default function App(): React.ReactNode {
           disabled={!current}
           onClick={() => current && void currentView?.loadURL(serviceUrl(current))}
         />
-        <form
-          className="ml-2 flex min-w-0 flex-1 items-center gap-2 rounded-md bg-white/15 px-3 py-1.5 focus-within:bg-white/25"
-          onSubmit={(e) => {
-            e.preventDefault()
-            setInboxQuery(search.trim())
-            setView('inbox')
-          }}
-        >
-          <Icon name="search" className="size-4 shrink-0 opacity-80" />
-          <input
-            aria-label={t('Tìm trong hộp thư')}
-            className="w-full bg-transparent text-sm text-white placeholder:text-white/70 outline-none"
-            placeholder={t('Tìm tin nhắn, thông báo…')}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </form>
         </div>
         <div className="flex items-center justify-end gap-1">
-        <BarButton
-          icon={notificationsMuted ? 'bellOff' : 'bell'}
-          label={notificationsMuted ? t('Bật lại thông báo') : t('Tắt thông báo toàn app')}
-          active={notificationsMuted}
-          onClick={toggleNotifications}
-        />
-        <BarButton icon="inbox" label={t('Hộp thư hợp nhất')} active={view === 'inbox'} badge={totalUnread} onClick={() => setView('inbox')} />
         <BarButton icon="grid" label={t('Dịch vụ & Workspace')} active={view === 'services'} onClick={() => setView('services')} />
         <BarButton icon="settings" label={t('Cài đặt')} active={view === 'settings'} onClick={() => setView('settings')} />
         </div>
@@ -416,8 +350,6 @@ export default function App(): React.ReactNode {
                   <span className="absolute -top-1 -right-1 min-w-4 rounded-full bg-red-500 px-1 text-[10px] leading-4 text-white">
                     {badges[s.id] > 99 ? '99+' : badges[s.id]}
                   </span>
-                ) : fresh[s.id] && !active ? (
-                  <span className="absolute top-0 right-0 size-2.5 rounded-full bg-red-500 ring-2 ring-white" aria-label={t('Có thông báo mới')} />
                 ) : null}
               </button>
             )
@@ -447,15 +379,7 @@ export default function App(): React.ReactNode {
         )}
 
         <main className="flex min-w-0 flex-1 flex-col">
-          {aiError && (
-            <div className="flex items-center gap-3 bg-red-50 px-4 py-2 text-sm text-red-700">
-              <span className="flex-1">{t('Lỗi AI: {error}', { error: aiError })}</span>
-              <button onClick={() => openAgent('model')}>{t('Mở trang Model')}</button>
-              <button onClick={() => setAiError(null)}>{t('Đóng')}</button>
-            </div>
-          )}
           <div className="relative min-h-0 flex-1">
-            {view === 'inbox' && <Inbox key={inboxQuery} initialQuery={inboxQuery} focusItemId={focusItem} onOpenItem={openItem} />}
             {/* Stays mounted so a running agent turn survives the agent switching to a service's webview */}
             <div className={view === 'assistant' ? 'h-full' : 'hidden'}>
               <Assistant target={agentTarget} />

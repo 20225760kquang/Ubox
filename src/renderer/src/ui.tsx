@@ -1,37 +1,8 @@
 import { locale, t } from '../../main/i18n'
 import type { ReactNode } from 'react'
-import type { Priority, Source } from '../../main/connectors/types'
-import { recipeOf, RECIPES } from '../../main/recipes'
+import type { Source } from '../../main/connectors/types'
+import { recipeOf } from '../../main/recipes'
 
-export const SOURCE_LABEL = Object.fromEntries(RECIPES.map((r) => [r.id, r.name])) as Record<Source, string>
-
-export const PRIORITY_LABEL: Record<Priority, string> = {
-  urgent: 'Gấp',
-  needs_reply: 'Cần trả lời',
-  fyi: 'Để biết',
-  noise: 'Không quan trọng'
-}
-
-const PRIORITY_STYLE: Record<Priority, string> = {
-  urgent: 'bg-red-100 text-red-700 ring-red-200',
-  needs_reply: 'bg-amber-100 text-amber-800 ring-amber-200',
-  fyi: 'bg-slate-100 text-slate-600 ring-slate-200',
-  noise: 'bg-slate-50 text-slate-400 ring-slate-100'
-}
-
-export function PriorityBadge({ priority }: { priority: Priority | null }): ReactNode {
-  if (!priority) return <span className="text-xs text-slate-400">{t('đang phân loại…')}</span>
-  return (
-    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ring-1 ${PRIORITY_STYLE[priority]}`}>
-      {t(PRIORITY_LABEL[priority])}
-    </span>
-  )
-}
-
-export function SourceDot({ source }: { source: Source }): ReactNode {
-  const r = recipeOf(source)
-  return <span className="inline-block size-2.5 shrink-0 rounded-full" style={{ background: r.color }} title={r.name} />
-}
 
 const LOGOS = import.meta.glob<string>('./assets/logos/*.png', { eager: true, import: 'default' })
 
@@ -88,18 +59,6 @@ const ICONS = {
     </>
   ),
   home: <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />,
-  search: (
-    <>
-      <circle cx="11" cy="11" r="7" />
-      <path d="m20 20-3.5-3.5" />
-    </>
-  ),
-  inbox: (
-    <>
-      <path d="M22 12h-6l-2 3h-4l-2-3H2" />
-      <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
-    </>
-  ),
   grid: (
     <>
       <rect x="3" y="3" width="7" height="7" rx="1" />
@@ -132,7 +91,6 @@ const ICONS = {
   ),
   trash: <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />,
   plus: <path d="M12 5v14M5 12h14" />,
-  download: <path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16" />,
   eye: (
     <>
       <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
@@ -164,12 +122,6 @@ const ICONS = {
     <>
       <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
       <path d="M10.3 21a2 2 0 0 0 3.4 0" />
-    </>
-  ),
-  bellOff: (
-    <>
-      <path d="M6 8c0 7-3 9-3 9h14M18 8a6 6 0 0 0-9.3-5" />
-      <path d="M10.3 21a2 2 0 0 0 3.4 0M2 2l20 20" />
     </>
   )
 }

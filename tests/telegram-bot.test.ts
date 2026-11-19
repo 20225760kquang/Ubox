@@ -58,7 +58,7 @@ function makeBot(tg: ReturnType<typeof fakeTelegram>, over: Partial<BotDeps> = {
     allowed: new Set([OWNER]),
     fetch: tg.fetch,
     chat: vi.fn(async (_id, _text, _images, h) => {
-      h.onStep({ tool: 'list_unread', args: {} })
+      h.onStep({ tool: 'search_memory', args: {} })
       h.onText('', true)
       h.onText('## Kết quả\n', false)
       h.onText('- **2** tin cần trả lời', false)
@@ -66,7 +66,6 @@ function makeBot(tg: ReturnType<typeof fakeTelegram>, over: Partial<BotDeps> = {
     }),
     conversationOf: (chatId) => bound.get(chatId) ?? null,
     bindConversation: (chatId, id) => void bound.set(chatId, id),
-    decide: vi.fn(async (_id, approve) => (approve ? 'Đã gửi tới Lan' : 'Đã huỷ')),
     onStatus: (s) => void statuses.push(s),
     ...over
   }
@@ -129,22 +128,6 @@ describe('TelegramBot', () => {
     await until(() => tg.sent().some((c) => String(c.body.text).includes('Bạn đã dừng câu trả lời')))
     expect(signal!.aborted).toBe(true)
     expect(String(tg.sent().at(-1)!.body.text)).toContain('Đang viết dở')
-  })
-
-  it('offers a proposed send with buttons and lets only the owner decide', async () => {
-    const tg = fakeTelegram()
-    const { deps } = makeBot(tg)
-    await bot!.start()
-    await bot!.offer({ id: 'a1', type: 'send_message', source: 'telegram', threadId: 't', threadTitle: 'Lan', text: 'Mai 9h nhé', createdAt: 0 })
-    const offer = tg.sent().at(-1)!.body
-    expect(offer.reply_markup).toEqual({ inline_keyboard: [[{ text: 'Duyệt & gửi', callback_data: 'ap:a1' }, { text: 'Huỷ', callback_data: 'rj:a1' }]] })
-    tg.push({ callback_query: { id: 'q0', from: { id: STRANGER }, data: 'ap:a1' } })
-    tg.push({ callback_query: { id: 'q1', from: { id: OWNER }, data: 'ap:a1' } })
-    await until(() => tg.calls.filter((c) => c.method === 'answerCallbackQuery').length === 2)
-    await until(() => tg.sent().some((c) => String(c.body.text).includes('— Đã gửi tới Lan')))
-    expect(deps.decide).toHaveBeenCalledTimes(1)
-    expect(deps.decide).toHaveBeenCalledWith('a1', true)
-    expect(bot!.isOffered('a1')).toBe(false)
   })
 
   it('reports a bad token without polling', async () => {

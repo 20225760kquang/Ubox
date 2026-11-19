@@ -1,12 +1,8 @@
 /**
- * Preload for social-network <webview> guests. Notifications the page raises through the
- * Web Notifications API are reported to the main process, which also decides if they are shown.
+ * Preload for service <webview> guests. The main process decides whether a notification the page raises through
+ * the Web Notifications API is shown, and whether it makes a sound (the service's Notifications/Sound switches).
  */
 import { contextBridge, ipcRenderer } from 'electron'
-
-function report(title: string, body: string): void {
-  ipcRenderer.send('social:notification', { title, body, ts: Date.now() })
-}
 
 interface Policy {
   show: boolean
@@ -16,21 +12,13 @@ interface Policy {
 const policy = (): Policy => ipcRenderer.sendSync('social:notify-policy') as Policy
 
 contextBridge.executeInMainWorld({
-  func: (send: (title: string, body: string) => void, getPolicy: () => Policy) => {
-    const safeSend = (title: unknown, options?: NotificationOptions): void => {
-      try {
-        send(String(title ?? ''), String(options?.body ?? ''))
-      } catch {
-        // never break the page because of our hook
-      }
-    }
+  func: (getPolicy: () => Policy) => {
 
     const Original = window.Notification
     if (Original) {
       const Wrapped = function (this: unknown, title: string, options?: NotificationOptions) {
-        safeSend(title, options)
         const p = getPolicy()
-        // Muted: the page still gets an object it can call, the inbox still records it, the OS shows nothing
+        // Muted: the page still gets an object it can call, the OS shows nothing
         if (!p.show) return Object.assign(new EventTarget(), { close() {} })
         return new Original(title, p.silent ? { ...options, silent: true } : options)
       } as unknown as typeof Notification
@@ -49,12 +37,11 @@ contextBridge.executeInMainWorld({
     if (reg?.showNotification) {
       const show = reg.showNotification
       reg.showNotification = function (this: ServiceWorkerRegistration, title: string, options?: NotificationOptions) {
-        safeSend(title, options)
         const p = getPolicy()
         if (!p.show) return Promise.resolve()
         return show.call(this, title, p.silent ? { ...options, silent: true } : options)
       }
     }
   },
-  args: [report, policy]
+  args: [policy]
 })

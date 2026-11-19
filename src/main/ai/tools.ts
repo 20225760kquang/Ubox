@@ -1,19 +1,12 @@
 import { z } from 'zod'
 import type OpenAI from 'openai'
 import type { Db, Delivery } from '../db'
-import type { Registry } from '../connectors/registry'
-import { SOURCES, type Item } from '../connectors/types'
-import type { PendingStore } from './pending'
 import type { Llm } from './client'
 import type { BrowserControl } from '../browser'
 import type { Scheduler } from '../agent/scheduler'
-import { draftReply } from './draft'
-import { itemLine } from './format'
 
 export interface ToolContext {
   db: Db
-  registry: Registry
-  pending: PendingStore
   llm: Llm
   browser: BrowserControl
   /** Only in the user's chat: background runs never manage jobs */
@@ -21,8 +14,6 @@ export interface ToolContext {
   /** Where this chat happens; new jobs report back here (Hermes' "origin") */
   origin?: Delivery
 }
-
-const PRIORITY = ['urgent', 'needs_reply', 'fyi', 'noise'] as const
 
 interface ToolDef<S extends z.ZodType> {
   description: string
@@ -32,35 +23,13 @@ interface ToolDef<S extends z.ZodType> {
 
 const tool = <S extends z.ZodType>(d: ToolDef<S>): ToolDef<S> => d
 
-const lines = (items: Item[]): string =>
-  items.length ? items.map((it) => itemLine(it)).join('\n') : 'Không có kết quả.'
-
 const service = z.string().describe('id của dịch vụ (từ browser_list_services) hoặc tên dịch vụ')
 const ref = z.number().int().min(1).describe('số ref trong snapshot gần nhất')
 
 /**
- * Inbox tools only see the local inbox and are capped at 100 rows per call (see MAX_ROWS).
- * `send_message` creates a pending action for the user to approve.
  * Browser tools drive the user's logged-in webviews; demo only, no guardrails yet (see MVP_PLAN).
  */
 export const TOOLS = {
-  list_unread: tool({
-    description: 'Liệt kê các mục chưa đọc mới nhất, có thể lọc theo nguồn hoặc mức ưu tiên.',
-    schema: z.object({
-      source: z.enum(SOURCES).optional(),
-      priority: z.enum(PRIORITY).optional(),
-      limit: z.number().int().min(1).max(100).optional()
-    }),
-    run: (a, { db }) => lines(db.listItems({ ...a, unreadOnly: true, limit: a.limit ?? 30 }))
-  }),
-
-  search_items: tool({
-    description:
-      'Tìm tin nhắn/thông báo theo từ khoá (khớp từ, không phân biệt dấu). Dùng từ đơn người dùng hay gõ, ví dụ "họp", "hợp đồng".',
-    schema: z.object({ query: z.string().min(1), limit: z.number().int().min(1).max(100).optional() }),
-    run: (a, { db }) => lines(db.search(a.query, a.limit ?? 20))
-  }),
-
   search_memory: tool({
     description:
       'Tìm trong trí nhớ dài hạn: các báo cáo của việc tự động và các cuộc trò chuyện trước với người dùng (khớp từ, không phân biệt dấu).',
@@ -74,62 +43,27 @@ export const TOOLS = {
     }
   }),
 
-  get_thread: tool({
-    description: 'Đọc các tin gần nhất của cuộc trò chuyện chứa một mục (theo id mục).',
-    schema: z.object({ item_id: z.string(), limit: z.number().int().min(1).max(50).optional() }),
-    run: (a, { db }) => {
-      const it = db.getItem(a.item_id)
-      if (!it) return 'Không tìm thấy mục.'
-      return `Cuộc trò chuyện "${it.threadTitle}" (${it.source}, thread_id=${it.threadId}):\n${lines(
-        db.getThread(it.source, it.threadId, a.limit ?? 20)
-      )}`
-    }
-  }),
-
-  draft_reply: tool({
-    description: 'Soạn nháp câu trả lời cho cuộc trò chuyện chứa mục này. Chỉ trả về bản nháp, không gửi.',
-    schema: z.object({ item_id: z.string(), instruction: z.string().optional() }),
-    run: async (a, { db, llm }) => draftReply(db, llm, a.item_id, a.instruction)
-  }),
-
-  send_message: tool({
-    description:
-      'Đề xuất gửi tin nhắn vào cuộc trò chuyện chứa mục này. Tin KHÔNG được gửi ngay: người dùng phải bấm Duyệt. Chỉ hỗ trợ Telegram.',
-    schema: z.object({ item_id: z.string(), text: z.string().min(1) }),
-    run: (a, { db, registry, pending }) => {
-      const it = db.getItem(a.item_id)
-      if (!it) return 'Không tìm thấy mục.'
-      if (!registry.canSend(it.source))
-        return `Không thể gửi tự động qua ${it.source}. Nếu người dùng yêu cầu gửi, dùng các tool browser_* trên dịch vụ đó; nếu không, đưa bản nháp cho người dùng.`
-      const action = pending.add({ source: it.source, threadId: it.threadId, threadTitle: it.threadTitle, text: a.text })
-      return `Đã tạo yêu cầu gửi (id ${action.id}) tới "${it.threadTitle}". Đang chờ người dùng duyệt; chưa gửi.`
-    }
-  }),
-
   // Modelled on Hermes Agent's single `cronjob_manage` tool with action-style operations
   manage_jobs: tool({
     description:
       'Quản lý việc tự động chạy nền của Ubox. action: create | list | update | pause | resume | run | remove. ' +
       'kind: "watch" = định kỳ đọc một trang (group, bài viết, trang thông báo) của dịch vụ đã đăng nhập và báo bài MỚI theo topic; ' +
       '"post" = theo dõi bình luận và cảm xúc của MỘT bài viết (url của bài), mặc định 15 phút/lần trong 6 giờ; ' +
-      '"prompt" = định kỳ giao một nhiệm vụ cho agent (vd. tóm tắt tin chưa đọc lúc 8h); ' +
-      '"event" = chạy prompt mỗi khi có tin/thông báo mới khớp source/keyword (vd. soạn trả lời và đề xuất gửi). ' +
-      'schedule (watch, post, prompt): "every 2h", "30m" (lặp), "in 30m" (một lần), "every monday 9am", "weekdays at 9am", cron "0 9 * * *". ' +
+      '"prompt" = định kỳ giao một nhiệm vụ cho agent (vd. nhắc việc lúc 8h sáng). ' +
+      'schedule: "every 2h", "30m" (lặp), "in 30m" (một lần), "every monday 9am", "weekdays at 9am", cron "0 9 * * *". ' +
       'duration: tự dừng sau khoảng này, vd. "3h", "2d". ' +
       'Viết prompt tự đủ ngữ cảnh vì mỗi lần chạy là phiên mới. Chỉ tạo job khi người dùng yêu cầu.',
     schema: z.object({
       action: z.enum(['create', 'list', 'update', 'pause', 'resume', 'run', 'remove']),
       job: z.string().optional().describe('id hoặc tên job (update/pause/resume/run/remove)'),
-      kind: z.enum(['prompt', 'watch', 'post', 'event']).optional(),
+      kind: z.enum(['prompt', 'watch', 'post']).optional(),
       name: z.string().optional(),
       schedule: z.string().optional(),
       prompt: z.string().optional(),
       service: z.string().optional().describe('watch/post: id hoặc tên dịch vụ (browser_list_services)'),
       url: z.string().optional().describe('watch/post: địa chỉ https:// cần theo dõi trong dịch vụ đó (post: địa chỉ của bài)'),
       duration: z.string().optional(),
-      topic: z.string().optional().describe('watch: chủ đề cần lọc'),
-      source: z.enum(SOURCES).optional().describe('event: chỉ tin từ nền tảng này'),
-      keyword: z.string().optional().describe('event: chỉ tin chứa từ này')
+      topic: z.string().optional().describe('watch: chủ đề cần lọc')
     }),
     run: async (a, ctx) => {
       const { jobs, db } = ctx
@@ -139,10 +73,10 @@ export const TOOLS = {
       const serviceId = a.service
         ? (db.listServices().find((s) => s.id === a.service || s.name.toLowerCase() === a.service!.trim().toLowerCase())?.id ?? a.service)
         : undefined
-      const fields = { name: a.name, schedule: a.schedule, prompt: a.prompt, serviceId, url: a.url, topic: a.topic, source: a.source, keyword: a.keyword, duration: a.duration }
+      const fields = { name: a.name, schedule: a.schedule, prompt: a.prompt, serviceId, url: a.url, topic: a.topic, duration: a.duration }
       const defined = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined))
       if (a.action === 'create') {
-        if (!a.kind) return 'Cần kind: watch, prompt hoặc event.'
+        if (!a.kind) return 'Cần kind: watch, post hoặc prompt.'
         const job = jobs.create({ kind: a.kind, ...defined, deliver: ctx.origin })
         // A post's first read records the baseline now
         if (job.kind === 'post') void jobs.runNow(job.id).catch(() => {})

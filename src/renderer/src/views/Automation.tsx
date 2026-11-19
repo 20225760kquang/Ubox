@@ -3,23 +3,20 @@ import { useCallback, useEffect, useState } from 'react'
 import type { Delivery, Job, JobKind, JobRun, JobStatus } from '../../../main/db'
 import type { JobInput } from '../../../main/agent/scheduler'
 import { MAX_PLAYBOOK_CHARS, type Service } from '../../../main/recipes'
-import { SOURCES, type Source } from '../../../main/connectors/types'
-import { Button, inputClass, SOURCE_LABEL } from '../ui'
+import { Button, inputClass } from '../ui'
 
 type JobView = Job & { running: boolean; feedbackPending: number }
 
 const KIND_LABEL: Record<JobKind, string> = {
   watch: 'Theo dõi trang',
   post: 'Theo dõi bài viết',
-  prompt: 'Nhiệm vụ theo lịch',
-  event: 'Khi có tin mới'
+  prompt: 'Nhiệm vụ theo lịch'
 }
 
 const KIND_HINT: Record<JobKind, string> = {
   watch: 'Định kỳ đọc một group, bài viết hoặc trang thông báo bằng tài khoản đã đăng nhập, chỉ báo bài mới đúng chủ đề.',
   post: 'Theo dõi bình luận và cảm xúc của một bài: lần đầu ghi mốc, sau đó chỉ báo bình luận mới hoặc cảm xúc tăng rõ, hết hạn thì tổng kết.',
-  prompt: 'Định kỳ giao việc cho agent, ví dụ tóm tắt tin chưa đọc mỗi sáng.',
-  event: 'Agent xử lý ngay khi có tin hoặc thông báo khớp điều kiện; tin trả lời chỉ được gửi sau khi bạn duyệt.'
+  prompt: 'Định kỳ giao việc cho agent, ví dụ nhắc việc mỗi sáng.'
 }
 
 const STATUS: Record<JobStatus, [string, string]> = {
@@ -58,7 +55,7 @@ function DeliverySelect({ value, onChange }: { value: Delivery['channel']; onCha
   )
 }
 
-const EMPTY: JobInput = { kind: 'watch', name: '', schedule: 'every 3h', prompt: '', serviceId: '', url: '', topic: '', source: null, keyword: '', duration: '' }
+const EMPTY: JobInput = { kind: 'watch', name: '', schedule: 'every 3h', prompt: '', serviceId: '', url: '', topic: '', duration: '' }
 const POST_DEFAULTS = { schedule: 'every 15m', duration: '6h' }
 
 function CreateForm({ services, onCreated }: { services: Service[]; onCreated: () => void }): React.ReactNode {
@@ -120,42 +117,27 @@ function CreateForm({ services, onCreated }: { services: Service[]; onCreated: (
           {f.kind === 'watch' && <input aria-label={t('Chủ đề')} className={inputClass} placeholder={t('Chủ đề cần lọc, vd. học bổng (trống = mọi bài mới)')} value={f.topic} onChange={(e) => set('topic', e.target.value)} />}
         </>
       )}
-      {f.kind === 'event' && (
-        <div className="flex flex-wrap gap-2">
-          <select aria-label={t('Nền tảng')} className={`${inputClass} w-48`} value={f.source ?? ''} onChange={(e) => set('source', (e.target.value || null) as Source | null)}>
-            <option value="">{t('Mọi nền tảng')}</option>
-            {SOURCES.map((s) => (
-              <option key={s} value={s}>
-                {SOURCE_LABEL[s]}
-              </option>
-            ))}
-          </select>
-          <input aria-label={t('Từ khoá')} className={`${inputClass} flex-1`} placeholder={t('Chỉ tin chứa từ khoá (tuỳ chọn)')} value={f.keyword} onChange={(e) => set('keyword', e.target.value)} />
-        </div>
-      )}
-      {(f.kind === 'prompt' || f.kind === 'event') && (
+      {f.kind === 'prompt' && (
         <textarea
           aria-label={t('Nhiệm vụ')}
           className={`${inputClass} min-h-20`}
-          placeholder={f.kind === 'event' ? t('Vd. Nếu ai hỏi lịch họp, soạn câu trả lời lịch sự và đề xuất gửi.') : t('Vd. Tóm tắt các tin cần trả lời, sắp theo mức gấp.')}
+          placeholder={t('Vd. Nhắc tôi nộp báo cáo tuần.')}
           value={f.prompt}
           onChange={(e) => set('prompt', e.target.value)}
         />
       )}
-      {f.kind !== 'event' && (
-        <div>
-          <div className="flex gap-2">
-            <input aria-label={t('Lịch chạy')} className={inputClass} value={f.schedule} onChange={(e) => set('schedule', e.target.value)} />
-            <input
-              aria-label={t('Tự dừng sau')}
-              className={`${inputClass} w-44`}
-              placeholder={t('Tự dừng sau (vd. 6h, 3d)')}
-              value={f.duration ?? ''}
-              onChange={(e) => set('duration', e.target.value)}
-            />
-          </div>
+      <div>
+        <div className="flex gap-2">
+          <input aria-label={t('Lịch chạy')} className={inputClass} value={f.schedule} onChange={(e) => set('schedule', e.target.value)} />
+          <input
+            aria-label={t('Tự dừng sau')}
+            className={`${inputClass} w-44`}
+            placeholder={t('Tự dừng sau (vd. 6h, 3d)')}
+            value={f.duration ?? ''}
+            onChange={(e) => set('duration', e.target.value)}
+          />
         </div>
-      )}
+      </div>
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
       <div className="flex items-center justify-end gap-2">
         <span className="text-sm whitespace-nowrap text-slate-500">{t('Báo kết quả về')}</span>
@@ -382,7 +364,6 @@ export default function Automation({ focusJobId, onOpenConversation }: { focusJo
               <div className="text-sm text-slate-500">
                 {t(KIND_LABEL[j.kind])}
                 {(j.kind === 'watch' || j.kind === 'post') && ` · ${serviceName(j.serviceId)} · ${j.url}${j.topic ? ` · ${t('chủ đề "{topic}"', { topic: j.topic })}` : ''}`}
-                {j.kind === 'event' && ` · ${j.source ? SOURCE_LABEL[j.source] : t('mọi nền tảng')}${j.keyword ? ` · ${t('chứa "{keyword}"', { keyword: j.keyword })}` : ''}`}
                 {j.schedule && ` · ${t('lịch "{schedule}"', { schedule: j.schedule.display })}`}
               </div>
               <div className="text-xs text-slate-500">

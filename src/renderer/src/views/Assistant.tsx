@@ -1,10 +1,9 @@
 import { t } from '../../../main/i18n'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChatMessage, Conversation } from '../../../main/db'
-import type { PendingAction } from '../../../main/ai/pending'
 import type { AgentStep } from '../../../main/ai/assistant'
 import { describeStep, NOTE } from '../../../main/ai/steps'
-import { Button, Icon, SOURCE_LABEL } from '../ui'
+import { Button, Icon } from '../ui'
 import Automation from './Automation'
 import ChannelsPage from './agent/ChannelsPage'
 import MemoryPage from './agent/MemoryPage'
@@ -102,7 +101,6 @@ export default function Assistant({ target }: { target: AgentTarget | null }): R
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
   busyRef.current = busy
-  const [actions, setActions] = useState<PendingAction[]>([])
   const [error, setError] = useState<string | null>(null)
   const [steps, setSteps] = useState<AgentStep[]>([])
   const [draft, setDraft] = useState('')
@@ -116,9 +114,7 @@ export default function Assistant({ target }: { target: AgentTarget | null }): R
 
   useEffect(() => {
     reloadList()
-    void window.api.actions.list().then(setActions)
     const offs = [
-      window.api.actions.onChanged(setActions),
       window.api.chat.onStep((s) => setSteps((prev) => [...prev, s])),
       window.api.chat.onStarted(({ conversationId, channel }) => {
         // A conversation started from Telegram only shows up in the list; it never takes over this window
@@ -203,15 +199,6 @@ export default function Assistant({ target }: { target: AgentTarget | null }): R
     await window.api.chat.remove(id)
     if (id === current) await open(null)
     reloadList()
-  }
-
-  const decide = async (a: PendingAction, approve: boolean): Promise<void> => {
-    setError(null)
-    try {
-      await (approve ? window.api.actions.approve(a.id) : window.api.actions.reject(a.id))
-    } catch (e) {
-      setError(String(e))
-    }
   }
 
   return (
@@ -347,25 +334,6 @@ export default function Assistant({ target }: { target: AgentTarget | null }): R
         )}
       </section>
 
-      {actions.length > 0 && (
-        <aside className="w-80 shrink-0 space-y-3 overflow-y-auto border-l border-slate-200 bg-white p-4">
-          <h3 className="text-sm font-semibold">{t('Chờ bạn duyệt')}</h3>
-          {actions.map((a) => (
-            <div key={a.id} className="rounded-lg p-3 text-sm ring-1 ring-amber-300">
-              <div className="text-xs text-slate-500">
-                {t('Gửi tới {name}', { name: a.threadTitle })} · {SOURCE_LABEL[a.source]}
-              </div>
-              <p className="mt-1 whitespace-pre-wrap">{a.text}</p>
-              <div className="mt-2 flex justify-end gap-2">
-                <Button variant="danger" onClick={() => void decide(a, false)}>
-                  {t('Huỷ')}
-                </Button>
-                <Button onClick={() => void decide(a, true)}>{t('Duyệt & gửi')}</Button>
-              </div>
-            </div>
-          ))}
-        </aside>
-      )}
     </div>
   )
 }

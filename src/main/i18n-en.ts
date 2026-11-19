@@ -74,7 +74,7 @@ export const EN: Record<string, string> = {
   "Huỷ": "Cancel",
   "Không có quyền.": "Not allowed.",
   "Đang suy nghĩ…": "Thinking…",
-  "Đây là Trợ lý Ubox trên Telegram. Nhắn như khi chat trong app: hỏi về tin nhắn, thông báo, nhờ theo dõi group hay bài viết, nhờ thao tác trên các dịch vụ đã đăng nhập (máy chạy Ubox phải đang bật).\n/new – bắt đầu cuộc trò chuyện mới\n/stop – dừng câu trả lời đang chạy\n/help – xem hướng dẫn này": "This is the Ubox assistant on Telegram. Message it as you would in the app: ask about your messages and notifications, have it follow a group or a post, or act on your signed-in services (the computer running Ubox must be on).\n/new – start a new conversation\n/stop – stop the reply in progress\n/help – show this help",
+  "Đây là Trợ lý Ubox trên Telegram. Nhắn như khi chat trong app: nhờ theo dõi group hay bài viết, nhờ thao tác trên các dịch vụ đã đăng nhập (máy chạy Ubox phải đang bật).\n/new – bắt đầu cuộc trò chuyện mới\n/stop – dừng câu trả lời đang chạy\n/help – xem hướng dẫn này": "This is the Ubox assistant on Telegram. Message it as you would in the app: have it follow a group or a post, or act on your signed-in services (the computer running Ubox must be on).\n/new – start a new conversation\n/stop – stop the reply in progress\n/help – show this help",
   "Không thể gửi tự động qua {source}; hãy mở ứng dụng và gửi thủ công.": "Cannot send automatically via {source}; open the app and send it yourself.",
   "{source} chưa kết nối.": "{source} is not connected.",
   "Proxy Telegram không hợp lệ: {proxy}": "Invalid Telegram proxy: {proxy}",
@@ -440,6 +440,9 @@ export const EN: Record<string, string> = {
   "Tải xuống hoàn tất": "Download complete",
   "Tải xuống thất bại": "Download failed",
   "Mở tệp": "Open file",
+  "Loại job phải là prompt, watch hoặc post": "Job kind must be prompt, watch or post",
+  "Định kỳ giao việc cho agent, ví dụ nhắc việc mỗi sáng.": "Give the agent a task on a schedule, e.g. a reminder every morning.",
+  "Vd. Nhắc tôi nộp báo cáo tuần.": "E.g. Remind me to hand in the weekly report.",
   "Chưa có tin hay thông báo nào.": "No messages or notifications yet.",
   "Tất cả dịch vụ": "All services",
   "Xoá dịch vụ": "Remove service"

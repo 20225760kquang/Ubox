@@ -1,36 +1,7 @@
-import { createHash } from 'node:crypto'
 import { app, BrowserWindow, ipcMain, session, type DownloadItem, type IpcMainEvent, type Session, type WebContents } from 'electron'
-import type { Registry } from './registry'
-import { makeItemId, type NewItem } from './types'
 import { partitionFor, type Service } from '../recipes'
 import type { AppSettings } from '../settings'
 import { attachContextMenu } from '../menu'
-
-export interface SocialNotification {
-  title: string
-  body: string
-  ts: number
-}
-
-/** One thread per service instance, so two Gmail accounts stay apart in the inbox. */
-export function notificationToItem(svc: Pick<Service, 'id' | 'recipe' | 'name'>, n: SocialNotification): NewItem {
-  // Same text within the same minute is one notification (pages often fire duplicates)
-  const minute = Math.floor(n.ts / 60_000)
-  const hash = createHash('sha1').update(`${n.title}\n${n.body}\n${minute}`).digest('hex').slice(0, 16)
-  return {
-    id: makeItemId(svc.recipe, svc.id, hash),
-    source: svc.recipe,
-    accountId: svc.id,
-    kind: 'notification',
-    threadId: svc.id,
-    threadTitle: svc.name,
-    sender: n.title.slice(0, 200) || svc.name,
-    fromMe: false,
-    text: n.body.slice(0, 2000),
-    ts: n.ts,
-    unread: true
-  }
-}
 
 /** A Chrome user agent without the Electron/app tokens, so sites serve their normal web app. */
 function browserUserAgent(): string {
@@ -42,7 +13,7 @@ function browserUserAgent(): string {
 
 /**
  * Web services run in <webview>s with one persistent session per service instance.
- * Nothing is fetched in the background; we only record notifications the page itself raises.
+ * Notifications the page raises are shown or silenced per the service's switches; nothing is recorded.
  */
 export class Webviews {
   private bySession = new Map<Session, Service>()
@@ -55,9 +26,8 @@ export class Webviews {
   onCrash: (serviceId: string, reason: string) => void = () => {}
 
   constructor(
-    private registry: Registry,
     private preloadPath: string,
-    private appSettings: () => Pick<AppSettings, 'notificationsMuted' | 'soundMuted'>,
+    private appSettings: () => Pick<AppSettings, 'soundMuted'>,
     private onDownload: (item: DownloadItem, service: string) => void
   ) {
     // Synchronous: the page's Notification constructor has to decide before it returns
@@ -65,19 +35,11 @@ export class Webviews {
       const svc = this.bySession.get(e.sender.session)
       e.returnValue = svc ? this.policy(svc) : { show: false, silent: true }
     })
-    ipcMain.on('social:notification', (e: IpcMainEvent, payload: unknown) => {
-      // The sending page's session tells us which service it is; the payload cannot claim another one
-      const svc = this.bySession.get(e.sender.session)
-      if (!svc || !isNotification(payload)) return
-      // The MTProto connector already records Telegram messages; the web client would duplicate them
-      if (svc.recipe === 'telegram' && registry.get('telegram')?.status().state === 'connected') return
-      registry.ingest([notificationToItem(svc, payload)])
-    })
   }
 
   private policy(svc: Service): { show: boolean; silent: boolean } {
     const app = this.appSettings()
-    return { show: svc.options.notifications && !app.notificationsMuted, silent: !svc.options.sound || app.soundMuted }
+    return { show: svc.options.notifications, silent: !svc.options.sound || app.soundMuted }
   }
 
   /** Prepares (or refreshes the cached name of) a service's session. Safe to call repeatedly. */
@@ -183,10 +145,4 @@ export class Webviews {
       guest.setWindowOpenHandler(({ url }) => (/^https?:/.test(url) ? { action: 'allow' } : { action: 'deny' }))
     })
   }
-}
-
-function isNotification(p: unknown): p is SocialNotification {
-  if (!p || typeof p !== 'object') return false
-  const o = p as Record<string, unknown>
-  return typeof o.title === 'string' && typeof o.body === 'string' && typeof o.ts === 'number'
 }

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Db } from '../src/main/db'
 import { buildInterestsPrompt, cleanActivityUrl, parseInterests } from '../src/main/agent/interests'
-import { newItem } from './helpers'
 
 const DAY = 86_400_000
 const T0 = new Date('2026-11-17T10:00:00').getTime()
@@ -42,18 +41,14 @@ describe('activity storage', () => {
     visit(0, 'https://www.facebook.com/', 'Facebook', 3)
     visit(1, 'https://www.facebook.com/', 'Facebook', 3)
     visit(2, 'https://www.facebook.com/', 'Facebook', 3)
-    db.logActivity({ ts: T0 + 2 * DAY, kind: 'read', serviceId: null, source: 'telegram', url: null, title: 'Nhóm đồ án', dwellMs: 0 })
-    db.insertItems([newItem({ id: 'me1', fromMe: true, ts: T0 + DAY, threadTitle: 'Nhóm đồ án' })])
     return { db, svc }
   }
 
-  it('summarises pages, opened and answered conversations as metadata', () => {
+  it('summarises the pages seen as metadata', () => {
     const { db } = seed()
     const s = db.activitySummary(T0 - DAY)
     expect(s.pages[0]).toMatchObject({ title: 'Game', minutes: 30, days: 1 })
     expect(s.pages.find((p) => p.title === 'Săn học bổng')).toMatchObject({ visits: 3, minutes: 22, days: 3, service: 'FB CLB' })
-    expect(s.reads).toEqual([{ source: 'telegram', title: 'Nhóm đồ án', times: 1 }])
-    expect(s.replies).toEqual([{ source: 'telegram', title: 'Nhóm đồ án', times: 1 }])
     const prompt = buildInterestsPrompt(s, '- cũ')
     expect(prompt).toContain('"Săn học bổng" · https://www.facebook.com/groups/hocbong/ · 3 lần, 22 phút, 3 ngày')
     expect(prompt).toContain('Hồ sơ hiện tại:\n- cũ')
@@ -64,7 +59,7 @@ describe('activity storage', () => {
     expect(db.frequentPages(T0 - DAY).map((p) => p.url)).toEqual(['https://www.facebook.com/groups/hocbong/'])
     db.saveJob({
       id: 'j', name: 'x', kind: 'watch', schedule: null, prompt: '', serviceId: svc, url: 'https://www.facebook.com/groups/hocbong/', topic: '',
-      source: null, keyword: '', enabled: true, nextRunAt: null, lastRunAt: null, lastStatus: null, lastError: null, createdAt: T0,
+      enabled: true, nextRunAt: null, lastRunAt: null, lastStatus: null, lastError: null, createdAt: T0,
       playbook: '', proposal: null, proposalReason: null, expiresAt: null, state: null, deliver: { channel: 'chat', conversationId: null }
     })
     expect(db.frequentPages(T0 - DAY)).toEqual([])
@@ -72,8 +67,8 @@ describe('activity storage', () => {
 
   it('forgets activity older than 30 days and can be cleared', () => {
     const { db } = seed()
-    expect(db.activityCount()).toBe(8)
-    db.logActivity({ ts: T0 + 40 * DAY, kind: 'read', serviceId: null, source: 'telegram', url: null, title: 'mới', dwellMs: 0 })
+    expect(db.activityCount()).toBe(7)
+    db.logActivity({ ts: T0 + 40 * DAY, kind: 'visit', serviceId: null, source: 'facebook', url: null, title: 'mới', dwellMs: 0 })
     expect(db.activityCount()).toBe(1)
     db.clearActivity()
     expect(db.activityCount()).toBe(0)
