@@ -138,6 +138,7 @@ tới `implement/<branch>.md` khi tạo branch; hạn chót chưa chốt.
 | 33 | Web app | Căn giữa thanh trên; thông báo tải xong thay cho màn Tải xuống | [`feat/download-toast`](implement/feat-download-toast.md) | 2026-11-19 | 2026-11-19 | 2026-11-19 | Thanh trên cân đối; tải xong có thông báo mở được tệp hoặc thư mục |
 | 34 | Web app | Bỏ màn Accounts và đăng nhập Telegram MTProto; logo Google cho workspace | [`feat/accounts-cleanup`](implement/feat-accounts-cleanup.md) | 2026-11-19 | 2026-11-19 | 2026-11-19 | Không còn màn nhập thông tin đăng nhập; workspace Google có logo đúng |
 | 35 | Web app | Tạm bỏ bắt thông báo: gỡ Hộp thư, phân loại, nhắc tin, MTProto, duyệt gửi, WhatsApp | [`refactor/remove-inbox`](implement/refactor-remove-inbox.md) | 2026-11-19 | 2026-11-19 | 2026-11-19 | Không còn phần nào phụ thuộc Hộp thư hay MTProto; chat trong app và qua bot Telegram vẫn chạy |
+| 36 | Web app | Cụm điều hướng cạnh logo; bỏ gợi ý chat về tin chưa đọc | [`fix/topbar-nav`](implement/fix-topbar-nav.md) | 2026-11-19 | 2026-11-19 | 2026-11-19 | Cụm điều hướng cạnh logo; không còn gợi ý tính năng đã gỡ |
 
 Bước 12 là rủi ro lớn nhất của nhóm AI, kết quả có thể làm thay đổi thiết kế các bước sau.
 

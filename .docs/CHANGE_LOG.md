@@ -1,3 +1,7 @@
+## 2026-11-19 · `fix/topbar-nav`
+
+- Cụm lùi/tiến/tải lại/trang chủ chuyển lên cạnh logo Ubox; màn chat trống bỏ các gợi ý về tin chưa đọc.
+
 ## 2026-11-19 · `refactor/remove-inbox`
 
 - Tạm bỏ bắt thông báo web app: gỡ Hộp thư hợp nhất, nút tắt thông báo toàn app, ô tìm kiếm, phân loại ưu tiên, nhắc tin, việc "Khi có tin mới", các tool hộp thư của agent và duyệt gửi tin.

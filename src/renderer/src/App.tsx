@@ -230,13 +230,12 @@ export default function App(): React.ReactNode {
     {locked === false && <DownloadToasts />}
     {/* display:none rather than unmounting: webviews keep running and receive no keyboard input */}
     <div className={locked === false ? 'flex h-full flex-col' : 'hidden'}>
-      {/* Three columns, as in Rambox: the navigation sits in the true centre whatever the side widths */}
-      <header className="grid h-12 shrink-0 grid-cols-[1fr_minmax(0,40rem)_1fr] items-center gap-3 bg-indigo-600 px-3 text-white">
+      <header className="flex h-12 shrink-0 items-center gap-3 bg-indigo-600 px-3 text-white">
         <div className="flex items-center gap-2 font-semibold">
           <img src={uboxLogo} alt="" className="size-6 rounded-md ring-1 ring-white/40" />
           Ubox
         </div>
-        <div className="flex min-w-0 items-center justify-center gap-1">
+        <div className="flex items-center gap-1">
         <BarButton icon="back" label={t('Quay lại')} disabled={!currentView} onClick={() => currentView?.goBack()} />
         <BarButton icon="forward" label={t('Tiến tới')} disabled={!currentView} onClick={() => currentView?.goForward()} />
         <BarButton icon="reload" label={t('Tải lại')} disabled={!currentView} onClick={() => currentView?.reload()} />
@@ -247,7 +246,7 @@ export default function App(): React.ReactNode {
           onClick={() => current && void currentView?.loadURL(serviceUrl(current))}
         />
         </div>
-        <div className="flex items-center justify-end gap-1">
+        <div className="ml-auto flex items-center gap-1">
         <BarButton icon="grid" label={t('Dịch vụ & Workspace')} active={view === 'services'} onClick={() => setView('services')} />
         <BarButton icon="settings" label={t('Cài đặt')} active={view === 'settings'} onClick={() => setView('settings')} />
         </div>

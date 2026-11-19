@@ -13,8 +13,8 @@ import { Composer } from './Composer'
 import { AllConversations, ConversationRow, SIDEBAR_CONVERSATIONS } from './Conversations'
 
 const SUGGESTIONS = [
-  'Tin nào cần tôi trả lời sớm?',
-  'Tóm tắt các tin chưa đọc hôm nay',
+  'Theo dõi group Facebook tôi hay xem',
+  'Nhắc tôi nộp báo cáo lúc 9h sáng thứ Hai',
   'Mở Facebook và cho tôi biết trên màn hình đang có gì'
 ]
 
@@ -276,7 +276,7 @@ export default function Assistant({ target }: { target: AgentTarget | null }): R
             <div className="mx-auto mt-16 max-w-md text-center">
               <h2 className="text-lg font-semibold">{t('Trợ lý Ubox')}</h2>
               <p className="mt-1 text-sm text-slate-500">
-                {t('Hỏi về tin nhắn, mail, thông báo, hoặc nhờ trợ lý thao tác trực tiếp trên các dịch vụ bạn đã thêm. Bản demo chưa có lớp kiểm duyệt: trợ lý làm đúng những gì bạn yêu cầu, kể cả gửi tin trên trang.')}
+                {t('Nhờ trợ lý thao tác trực tiếp trên các dịch vụ bạn đã thêm, theo dõi group hay bài viết, hoặc nhắc việc theo lịch. Bản demo chưa có lớp kiểm duyệt: trợ lý làm đúng những gì bạn yêu cầu, kể cả gửi tin trên trang.')}
               </p>
               <div className="mt-4 flex flex-col gap-2">
                 {SUGGESTIONS.map((s) => (
