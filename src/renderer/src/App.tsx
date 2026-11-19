@@ -165,6 +165,7 @@ export default function App(): React.ReactNode {
   useEffect(() => {
     const offs = [
       window.api.lock.onChanged(setLocked),
+      window.api.services.onChanged(() => void reloadServices()),
       window.api.onNavigate((t) => {
         // Cron now lives in the assistant's area
         if (t.view === 'automation') return openAgent('cron', t.itemId)
@@ -193,6 +194,8 @@ export default function App(): React.ReactNode {
   const preset = PRESETS.find((p) => p.id === workspace)
   // Like Ferdium: a workspace shows only the services put in it; "All services" shows every one
   const shown = enabled.filter((s) => (preset ? preset.recipes.includes(s.recipe) : !workspace || s.workspaceId === workspace))
+  /** Accounts of the same platform (or the same web app); the account picture only shows when there are several */
+  const accountsOf = (s: Service): number => services.filter((x) => x.recipe === s.recipe && (s.recipe !== 'custom' || x.url === s.url)).length
   const current = view.startsWith('service:') ? services.find((s) => `service:${s.id}` === view) : undefined
   const currentView = current ? webviews.current.get(current.id) : undefined
 
@@ -332,6 +335,9 @@ export default function App(): React.ReactNode {
                 } ${sleeping.has(s.id) ? 'opacity-40 grayscale' : ''}`}
               >
                 <ServiceIcon source={s.recipe} name={s.name} icon={s.options.icon} size="size-7" />
+                {(s.options.avatar || s.options.avatarAuto) && accountsOf(s) > 1 && (
+                  <img src={s.options.avatar || s.options.avatarAuto} alt="" className="absolute right-0.5 bottom-0.5 size-4 rounded-full object-cover ring-2 ring-white" />
+                )}
                 {badges[s.id] ? (
                   <span className="absolute -top-1 -right-1 min-w-4 rounded-full bg-red-500 px-1 text-[10px] leading-4 text-white">
                     {badges[s.id] > 99 ? '99+' : badges[s.id]}

@@ -58,6 +58,10 @@ export interface ServiceOptions {
   autoHibernate: boolean
   /** Custom icon as a data: URL; empty = the platform logo */
   icon: string
+  /** The account's picture chosen by the user (data: URL); wins over avatarAuto */
+  avatar: string
+  /** The account's picture read from the signed-in page; refreshed by the app */
+  avatarAuto: string
   spellcheck: boolean
   /** http://, https://, socks4:// or socks5://host:port; empty = system proxy */
   proxy: string
@@ -65,7 +69,7 @@ export interface ServiceOptions {
   userAgent: string
 }
 
-export const DEFAULT_SERVICE_OPTIONS: ServiceOptions = { notifications: true, sound: true, autoHibernate: true, icon: '', spellcheck: true, proxy: '', userAgent: '' }
+export const DEFAULT_SERVICE_OPTIONS: ServiceOptions = { notifications: true, sound: true, autoHibernate: true, icon: '', avatar: '', avatarAuto: '', spellcheck: true, proxy: '', userAgent: '' }
 
 export type ServicePatch = Partial<Pick<Service, 'name' | 'url' | 'workspaceId' | 'enabled'>> & { options?: Partial<ServiceOptions> }
 
@@ -89,8 +93,9 @@ export const MAX_ICON_CHARS = 300_000
 /** Validates option values arriving from the renderer before they are stored. */
 export function checkOptions(o: Partial<ServiceOptions>): void {
   // No SVG: it can carry scripts
-  if (o.icon && (o.icon.length > MAX_ICON_CHARS || !/^data:image\/(png|jpeg|webp|gif);base64,[\w+/=]+$/.test(o.icon)))
-    throw new Error(t('Icon phải là ảnh PNG, JPEG, WebP hoặc GIF dưới 200 KB'))
+  for (const img of [o.icon, o.avatar, o.avatarAuto])
+    if (img && (img.length > MAX_ICON_CHARS || !/^data:image\/(png|jpeg|webp|gif);base64,[\w+/=]+$/.test(img)))
+      throw new Error(t('Icon phải là ảnh PNG, JPEG, WebP hoặc GIF dưới 200 KB'))
   if (o.proxy && !/^(https?|socks[45]):\/\/[^\s/@:]+:\d{1,5}$/.test(o.proxy))
     throw new Error(t('Proxy phải có dạng http://host:port hoặc socks5://host:port'))
   if (o.userAgent && (o.userAgent.length > 512 || /[\x00-\x1f\x7f]/.test(o.userAgent))) throw new Error(t('User agent không hợp lệ'))

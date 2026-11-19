@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { t } from '../../../main/i18n'
-import { serviceUrl, type Service } from '../../../main/recipes'
+import { MAX_ICON_CHARS, serviceUrl, type Service } from '../../../main/recipes'
 import { Icon, Switch } from '../ui'
 
 /**
@@ -44,6 +44,14 @@ export function ServiceMenu({
   }, [onClose])
 
   const setOption = (patch: Partial<Service['options']>): void => void window.api.services.update(service.id, { options: patch }).then(onChanged)
+  const avatar = service.options.avatar || service.options.avatarAuto
+  const chooseAvatar = (file: File | undefined): void => {
+    if (!file) return
+    if (file.size * 1.4 > MAX_ICON_CHARS) return alert(t('Icon phải nhỏ hơn 200 KB'))
+    const reader = new FileReader()
+    reader.onload = () => setOption({ avatar: String(reader.result) })
+    reader.readAsDataURL(file)
+  }
   let host = ''
   try {
     host = new URL(serviceUrl(service)).host
@@ -57,7 +65,7 @@ export function ServiceMenu({
       role="menu"
       tabIndex={-1}
       aria-label={service.name}
-      style={{ left: at.x, top: Math.min(at.y, window.innerHeight - 240) }}
+      style={{ left: at.x, top: Math.min(at.y, window.innerHeight - 280) }}
       className="fixed z-50 w-64 rounded-xl bg-white p-2 shadow-lg ring-1 ring-slate-200 outline-none"
     >
       <div className="flex items-start gap-2 border-b border-slate-100 px-2 pt-1 pb-2">
@@ -73,6 +81,20 @@ export function ServiceMenu({
         <Switch icon="power" label={t('Đang bật')} on={awake} onChange={onAwake} />
         <Switch icon="volume" label={t('Âm thanh')} on={service.options.sound} onChange={(sound) => setOption({ sound })} />
         <Switch icon="bell" label={t('Thông báo')} on={service.options.notifications} onChange={(notifications) => setOption({ notifications })} />
+      </div>
+      {/* Tells several accounts of one platform apart; read from the page when it can be, or chosen here */}
+      <div className="flex items-center gap-2.5 border-t border-slate-100 px-2 py-2 text-sm text-slate-700">
+        {avatar ? <img src={avatar} alt="" className="size-5 rounded-full object-cover" /> : <Icon name="user" className="size-4 text-slate-500" />}
+        <span className="min-w-0 flex-1 truncate whitespace-nowrap">{t('Ảnh tài khoản')}</span>
+        <label className="cursor-pointer rounded px-1.5 py-0.5 text-xs font-medium text-indigo-600 focus-within:ring-2 focus-within:ring-indigo-500 hover:bg-indigo-50">
+          {t('Đổi')}
+          <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only" onChange={(e) => chooseAvatar(e.target.files?.[0])} />
+        </label>
+        {service.options.avatar && (
+          <button onClick={() => setOption({ avatar: '' })} className="rounded px-1.5 py-0.5 text-xs text-slate-500 hover:bg-slate-100">
+            {t('Bỏ ảnh')}
+          </button>
+        )}
       </div>
       <button
         onClick={() => {

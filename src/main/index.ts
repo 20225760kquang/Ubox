@@ -140,6 +140,12 @@ app.whenReady().then(async () => {
     downloads.track(item, service)
   )
   webviews.onCrash = (id, reason) => send('service:crashed', id, reason)
+  webviews.onAvatar = (id, avatarAuto) => {
+    db.updateService(id, { options: { avatarAuto } })
+    const svc = db.getService(id)
+    if (svc) void webviews.configure(svc) // keeps the cached copy current, so the same picture is not stored twice
+    send('services:changed')
+  }
   seedServices(db)
   // Awaited so no page loads before its proxy is in place
   await Promise.all(db.listServices().map((svc) => webviews.configure(svc)))

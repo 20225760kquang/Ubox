@@ -38,7 +38,7 @@ Mọi nền tảng và dịch vụ do người dùng thêm đều chạy dưới
 |---|---|---|
 | Tổng hợp web app | Thêm dịch vụ từ 12 nền tảng có sẵn hoặc web app bất kỳ (tên, logo, URL), web app tự thêm được lưu trong mục Khác để thêm tài khoản khác | |
 | | Sidebar logo kèm số chưa đọc, thanh điều hướng (lùi, tiến, tải lại, trang chủ) | Số chưa đọc phụ thuộc tiêu đề tab của trang |
-| | Nhiều tài khoản trên cùng nền tảng, mỗi tài khoản một phiên riêng | Chưa kiểm thử với tài khoản thật |
+| | Nhiều tài khoản trên cùng nền tảng, mỗi tài khoản một phiên riêng, phân biệt bằng avatar tài khoản (tự lấy từ trang hoặc tự chọn) | Chưa kiểm thử với tài khoản thật; bộ chọn avatar có thể hỏng khi trang đổi giao diện |
 | | Workspace nhóm dịch vụ theo ngữ cảnh: tạo và gán dịch vụ trong popup ngay từ thanh bên, thêm dịch vụ bằng popup; có sẵn Google Workspace và Microsoft 365 | Mỗi dịch vụ thuộc tối đa một workspace |
 | | Bật/tắt dịch vụ, kéo thả sắp xếp, icon tuỳ chỉnh, quick switcher; chuột phải vào dịch vụ để ngủ đông, tắt âm thanh, thông báo hoặc xoá | |
 | | Kiểm tra chính tả, proxy và user agent theo từng dịch vụ | |

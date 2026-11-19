@@ -58,7 +58,9 @@ const api = {
       invoke<void>('services:update', id, patch),
     remove: (id: string) => invoke<void>('services:remove', id),
     reorder: (ids: string[]) => invoke<void>('services:reorder', ids),
-    onCrashed: (cb: (id: string, reason: string) => void) => on('service:crashed', cb)
+    onCrashed: (cb: (id: string, reason: string) => void) => on('service:crashed', cb),
+    /** Changed by the app itself, e.g. an account picture read from the page */
+    onChanged: (cb: () => void) => on('services:changed', cb)
   },
   customApps: {
     list: () => invoke<CustomApp[]>('customApps:list'),

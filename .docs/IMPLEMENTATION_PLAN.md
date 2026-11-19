@@ -141,6 +141,7 @@ tới `implement/<branch>.md` khi tạo branch; hạn chót chưa chốt.
 | 36 | Web app | Cụm điều hướng cạnh logo; bỏ gợi ý chat về tin chưa đọc | [`fix/topbar-nav`](implement/fix-topbar-nav.md) | 2026-11-19 | 2026-11-19 | 2026-11-19 | Cụm điều hướng cạnh logo; không còn gợi ý tính năng đã gỡ |
 | 37 | Web app | Popup Workspace (gán dịch vụ) và popup Thêm dịch vụ kiểu Ferdium | [`feat/workspace-modal`](implement/feat-workspace-modal.md) | 2026-11-19 | 2026-11-19 | 2026-11-19 | Tạo workspace và gán dịch vụ ngay trong popup; thêm dịch vụ không rời màn hình |
 | 38 | Web app | Mục Khác cho web app tự thêm (tên, logo, URL), thêm nhiều tài khoản | [`feat/custom-apps`](implement/feat-custom-apps.md) | 2026-11-19 | 2026-11-19 | 2026-11-19 | Web app tự thêm có logo riêng và thêm tài khoản tiếp theo bằng một lần bấm |
+| 39 | Web app | Avatar tài khoản trên logo khi có nhiều tài khoản (tự lấy hoặc tự chọn) | [`feat/account-avatar`](implement/feat-account-avatar.md) | 2026-11-19 | 2026-11-19 | 2026-11-19 | Nhiều tài khoản một nền tảng phân biệt được bằng avatar |
 
 Bước 12 là rủi ro lớn nhất của nhóm AI, kết quả có thể làm thay đổi thiết kế các bước sau.
 

@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain, session, type DownloadItem, type IpcMainEv
 import { partitionFor, type Service } from '../recipes'
 import type { AppSettings } from '../settings'
 import { attachContextMenu } from '../menu'
+import { AVATAR_SELECTORS, avatarDataUrl, avatarScript } from './avatar'
 
 /** A Chrome user agent without the Electron/app tokens, so sites serve their normal web app. */
 function browserUserAgent(): string {
@@ -24,6 +25,9 @@ export class Webviews {
   private readers = new WeakSet<WebContents>()
   /** Set by the app to tell the UI a service's page process died. */
   onCrash: (serviceId: string, reason: string) => void = () => {}
+  /** Set by the app to store the signed-in account's picture read from a service's page. */
+  onAvatar: (serviceId: string, dataUrl: string) => void = () => {}
+  private avatarSrc = new Map<string, string>()
 
   constructor(
     private preloadPath: string,
@@ -40,6 +44,18 @@ export class Webviews {
   private policy(svc: Service): { show: boolean; silent: boolean } {
     const app = this.appSettings()
     return { show: svc.options.notifications, silent: !svc.options.sound || app.soundMuted }
+  }
+
+  private async readAvatar(guest: WebContents): Promise<void> {
+    const svc = this.bySession.get(guest.session)
+    const selectors = svc && AVATAR_SELECTORS[svc.recipe]
+    if (!svc || !selectors || guest.isDestroyed()) return
+    const src = (await guest.executeJavaScript(avatarScript(selectors), true)) as unknown
+    if (typeof src !== 'string' || src === this.avatarSrc.get(svc.id)) return
+    const data = await avatarDataUrl(guest.session, src)
+    if (!data) return
+    this.avatarSrc.set(svc.id, src)
+    if (data !== svc.options.avatarAuto) this.onAvatar(svc.id, data)
   }
 
   /** Prepares (or refreshes the cached name of) a service's session. Safe to call repeatedly. */
@@ -132,6 +148,10 @@ export class Webviews {
         guest.setAudioMuted(this.policy(svc).silent)
       }
       attachContextMenu(guest)
+      // Single-page apps draw the top bar late, so look a few times after each load
+      guest.on('did-finish-load', () => {
+        for (const ms of [5_000, 20_000, 60_000]) setTimeout(() => void this.readAvatar(guest).catch(() => {}), ms)
+      })
       guest.on('render-process-gone', (_e, details) => {
         if (svc && details.reason !== 'clean-exit') this.onCrash(svc.id, details.reason)
       })

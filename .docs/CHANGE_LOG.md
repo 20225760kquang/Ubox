@@ -1,3 +1,7 @@
+## 2026-11-19 · `feat/account-avatar`
+
+- Avatar tài khoản trên logo khi một nền tảng có từ 2 tài khoản: tự đọc từ trang đã đăng nhập (11 nền tảng), hoặc tự chọn trong menu chuột phải.
+
 ## 2026-11-19 · `feat/custom-apps`
 
 - Mục Khác (Others) trong popup thêm dịch vụ lưu các web app tự thêm kèm logo; nút Add custom app mở popup nhập tên, logo, URL; bấm lại để thêm tài khoản khác.
