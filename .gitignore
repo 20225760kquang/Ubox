@@ -5,3 +5,7 @@ dist/
 .env
 .claude
 tests/eval/last-result.json
+# Self-hosted Langfuse for dev tracing (own clone, secrets in its .env)
+/langfuse/
+/.impeccable/ 
+/home/qnk/AI/Code/datn/capstone-project/.docs

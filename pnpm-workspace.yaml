@@ -6,3 +6,6 @@ allowBuilds:
   es5-ext: false
   utf-8-validate: false
   electron-winstaller: false
+# One OpenTelemetry API copy: it keeps its tracer in a global, and a second copy would trace into nothing
+overrides:
+  '@opentelemetry/api': 1.9.1

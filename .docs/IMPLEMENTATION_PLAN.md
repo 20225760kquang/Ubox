@@ -143,6 +143,8 @@ tới `implement/<branch>.md` khi tạo branch; hạn chót chưa chốt.
 | 38 | Web app | Mục Khác cho web app tự thêm (tên, logo, URL), thêm nhiều tài khoản | [`feat/custom-apps`](implement/feat-custom-apps.md) | 2026-11-19 | 2026-11-19 | 2026-11-19 | Web app tự thêm có logo riêng và thêm tài khoản tiếp theo bằng một lần bấm |
 | 39 | Web app | Avatar tài khoản trên logo khi có nhiều tài khoản (tự lấy hoặc tự chọn) | [`feat/account-avatar`](implement/feat-account-avatar.md) | 2026-11-19 | 2026-11-19 | 2026-11-19 | Nhiều tài khoản một nền tảng phân biệt được bằng avatar |
 | 40 | Web app | Tách trang Dịch vụ / Workspace, popup chi tiết dịch vụ | [`feat/split-services-page`](implement/feat-split-services-page.md) | 2026-11-19 | 2026-11-19 | 2026-11-19 | Hai trang riêng; chi tiết dịch vụ chỉ hiện khi được chọn |
+| 41 | AI | Skill theo web app (SKILL.md + bước/script chạy không cần LLM), đo token usage và tracing của Agents SDK, benchmark có/không skill trên Facebook | [`feat/skills`](implement/feat-skills.md) | 2026-11-20 | 2026-11-20 | Đang làm | Cùng tác vụ Facebook, dùng skill tốn ít token và bước hơn rõ rệt mà vẫn đúng kết quả |
+| 42 | AI | Observability để debug agent: tracing Agents SDK → Langfuse self-host (OpenInference + OpenTelemetry), bật bằng biến môi trường | [`feat/observability`](implement/feat-observability.md) | 2026-11-24 | 2026-11-24 | Đang làm | Thấy đầy đủ run của agent (model, token, tool) gom theo cuộc trò chuyện trên Langfuse local; tắt thì không gửi gì |
 
 Bước 12 là rủi ro lớn nhất của nhóm AI, kết quả có thể làm thay đổi thiết kế các bước sau.
 

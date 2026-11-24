@@ -13,7 +13,8 @@ const STEP_LABEL: Record<string, string> = {
   browser_scroll: '↕️ Cuộn',
   browser_navigate: '🌐 Mở địa chỉ',
   browser_back: '↩️ Quay lại',
-  browser_read_text: '📖 Đọc nội dung trang'
+  browser_read_text: '📖 Đọc nội dung trang',
+  skill_run: '⚡ Chạy skill'
 }
 
 /** Text the model wrote before calling tools, shown inside the activity list instead of the answer */
@@ -22,7 +23,7 @@ export const NOTE = 'note'
 export const describeStep = (s: AgentStep): string => {
   const a = s.args
   if (s.tool === NOTE) return `💭 ${String(a.text).replace(/\s+/g, ' ').slice(0, 120)}`
-  const detail = [a.ref && `[${a.ref}]`, a.text && `"${String(a.text).slice(0, 40)}"`, a.key, a.direction, a.url, a.query]
+  const detail = [a.ref && `[${a.ref}]`, a.text && `"${String(a.text).slice(0, 40)}"`, a.key, a.direction, a.url, a.query, a.skill && `${a.skill}/${a.action}`]
     .filter(Boolean)
     .join(' ')
   return `${STEP_LABEL[s.tool] ? t(STEP_LABEL[s.tool]) : s.tool}${detail ? ' ' + detail : ''}`

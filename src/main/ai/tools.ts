@@ -4,6 +4,7 @@ import type { Db, Delivery } from '../db'
 import type { Llm } from './client'
 import type { BrowserControl } from '../browser'
 import type { Scheduler } from '../agent/scheduler'
+import { runSkill } from '../skills'
 
 export interface ToolContext {
   db: Db
@@ -147,6 +148,19 @@ export const TOOLS = {
     description: 'Quay lại trang trước trong dịch vụ.',
     schema: z.object({ service }),
     run: (a, { browser }) => browser.back(a.service)
+  }),
+
+  skill_run: tool({
+    description:
+      'Chạy một action đã đóng gói của skill (xem mục Skill trong hướng dẫn) trên dịch vụ, không cần snapshot từng bước. ' +
+      'Trả về kết quả gọn; nếu một bước không khớp, trả snapshot trang tại đó để làm tiếp bằng các tool browser_*.',
+    schema: z.object({
+      service,
+      skill: z.string(),
+      action: z.string(),
+      args: z.record(z.string(), z.union([z.string(), z.number()])).optional().describe('tham số của action')
+    }),
+    run: (a, { browser }) => runSkill(browser, a.service, a.skill, a.action, a.args ?? {})
   }),
 
   browser_read_text: tool({

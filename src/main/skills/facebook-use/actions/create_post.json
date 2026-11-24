@@ -1,0 +1,13 @@
+[
+  {"navigate": "https://www.facebook.com/"},
+  {"press": "Escape"},
+  {"click": {"role": "button", "name": ["Xóa bản nháp", "Discard*"], "optional": true}},
+  {"click": {"role": "button", "name": ["*bạn đang nghĩ gì*", "*What's on your mind*"], "until": {"role": "button", "name": ["Chỉnh sửa quyền riêng tư*", "Edit privacy*"]}}},
+  {"click": {"role": "button", "name": ["Chỉnh sửa quyền riêng tư*", "Edit privacy*"], "until": {"role": "radio", "name": ["$audience*"]}}},
+  {"click": {"role": "radio", "name": ["$audience*"]}},
+  {"click": {"role": "button", "name": ["Xong", "Done"]}},
+  {"wait": {"role": "button", "name": ["*$audience*"]}},
+  {"type": {"role": "textbox", "name": ["*bạn đang nghĩ gì*", "*What's on your mind*"], "text": "$content"}},
+  {"click": {"role": "button", "name": ["Đăng", "Post"]}},
+  {"waitGone": {"role": "textbox", "name": ["*bạn đang nghĩ gì*", "*What's on your mind*"]}}
+]

@@ -8,6 +8,8 @@ import { Webviews } from './connectors/social'
 import { SOURCES, type Source } from './connectors/types'
 import { checkOptions, isHttpsUrl, PROVIDERS, RECIPES, type ServicePatch } from './recipes'
 import { createLlm, listModels } from './ai/client'
+import { enableTracing, flushTraces } from './ai/trace'
+import { runBench } from './bench'
 import { generateTitle } from './ai/title'
 import { parseAllowedUsers, TelegramBot, type BotStatus } from './channels/telegram-bot'
 import { makeFetch } from './net'
@@ -124,6 +126,8 @@ app.on('before-quit', () => {
 })
 
 app.whenReady().then(async () => {
+  const tracing = enableTracing()
+  if (tracing.length) console.log('[trace] on:', tracing.join(', '))
   const db = new Db(join(app.getPath('userData'), 'unify.db'))
   const settings = new SettingsStore(db, await makeCodec())
   setLang(settings.get().language)
@@ -164,6 +168,7 @@ app.whenReady().then(async () => {
     runAgent: (prompt) =>
       runAssistant([{ role: 'user', content: prompt }], { db, browser, llm: createLlm(settings) }, {
         instructions: backgroundInstructions(),
+        trace: { workflow: 'Ubox background', tags: ['background'] },
         tools: BACKGROUND_TOOLS,
         profile: profileText(),
         signal: AbortSignal.timeout(5 * 60_000)
@@ -503,8 +508,17 @@ app.whenReady().then(async () => {
   setAppMenu((name) => send('command', name))
   scheduler.start()
 
+  // Dev only: run the skill benchmark on the real webviews once they have mounted, then quit
+  if (process.env.UBOX_BENCH)
+    setTimeout(() => {
+      void runBench(process.env.UBOX_BENCH!, { db, browser, llm: createLlm(settings) })
+        .catch((err) => console.error('[bench]', err))
+        .finally(() => flushTraces().finally(() => app.exit(0)))
+    }, 10_000)
+
   app.on('before-quit', () => {
     telegramBot?.stop()
+    void flushTraces()
   })
   app.on('will-quit', () => db.close())
 })

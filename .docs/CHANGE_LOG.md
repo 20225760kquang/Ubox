@@ -1,3 +1,12 @@
+## 2026-11-24 · `feat/observability`
+
+- Tracing agent sang Langfuse self-host (OpenInference + OpenTelemetry) khi đặt `LANGFUSE_*`: mỗi run một trace gồm lần gọi model kèm token và tool call, gom theo cuộc trò chuyện, tag chat/telegram/nền/benchmark.
+
+## 2026-11-20 · `feat/skills`
+
+- Skill theo web app: `SKILL.md` + danh sách bước/script chạy không cần LLM qua tool `skill_run`; skill `facebook-use` (đọc thông báo, đăng bài với quyền riêng tư).
+- Đo token usage mỗi lần chạy agent (Agents SDK usage, tool call, ký tự tool trả về); tracing SDK ghi cục bộ khi đặt `UBOX_TRACE_DIR`; benchmark có/không skill qua `UBOX_BENCH`.
+
 ## 2026-11-19 · `feat/split-services-page`
 
 - Tách trang Dịch vụ và trang Workspace, mỗi trang một icon; danh sách dịch vụ gọn, bấm để mở popup chi tiết (cũng mở từ bánh răng ở menu chuột phải).

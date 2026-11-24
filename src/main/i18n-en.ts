@@ -60,6 +60,7 @@ export const EN: Record<string, string> = {
   "🌐 Mở địa chỉ": "🌐 Open address",
   "↩️ Quay lại": "↩️ Go back",
   "📖 Đọc nội dung trang": "📖 Read the page",
+  "⚡ Chạy skill": "⚡ Run skill",
   "Không kết nối được tới Telegram (mạng hoặc proxy)": "Could not reach Telegram (network or proxy)",
   "Bot token không hợp lệ": "Invalid bot token",
   "Bot đang được một chương trình khác đọc tin (getUpdates trùng); tắt chương trình đó": "Another program is reading this bot's messages (duplicate getUpdates); stop that program",
