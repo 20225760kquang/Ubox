@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "@fontsource-variable/inter";
 
 html,
 body,
@@ -8,7 +9,7 @@ body,
 
 body {
   @apply bg-slate-50 text-slate-900 antialiased;
-  font-family: system-ui, "Segoe UI", Roboto, sans-serif;
+  font-family: "Inter Variable", system-ui, sans-serif;
 }
 
 webview {
@@ -51,7 +52,6 @@ webview {
     --color-indigo-700: #c7d2fe;
   }
   /* These sit on coloured backgrounds and must stay truly white */
-  header,
   .text-white {
     --color-white: #fff;
   }

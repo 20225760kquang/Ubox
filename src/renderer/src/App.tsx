@@ -240,9 +240,9 @@ export default function App(): React.ReactNode {
     {locked === false && <DownloadToasts />}
     {/* display:none rather than unmounting: webviews keep running and receive no keyboard input */}
     <div className={locked === false ? 'flex h-full flex-col' : 'hidden'}>
-      <header className="flex h-12 shrink-0 items-center gap-3 bg-indigo-600 px-3 text-white">
+      <header className="flex h-12 shrink-0 items-center gap-3 bg-[#0F3B3C] px-3 text-white">
         <div className="flex items-center gap-2 font-semibold">
-          <img src={uboxLogo} alt="" className="size-6 rounded-md ring-1 ring-white/40" />
+          <img src={uboxLogo} alt="" className="size-6" />
           Ubox
         </div>
         <div className="flex items-center gap-1">

@@ -1,12 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Aperture: 6 blades (one per connected app) closing around a shared centre -->
   <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#6366f1"/>
-      <stop offset="1" stop-color="#a855f7"/>
-    </linearGradient>
+    <linearGradient id="b0"><stop offset="0" stop-color="#8A2A6E"/><stop offset=".55" stop-color="#C8384A"/><stop offset="1" stop-color="#F24E22"/></linearGradient>
+    <linearGradient id="b1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E43C16"/><stop offset="1" stop-color="#E0401A"/></linearGradient>
+    <linearGradient id="b2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#EE7C1E"/><stop offset="1" stop-color="#F08C22"/></linearGradient>
+    <linearGradient id="b3" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#561C6A"/><stop offset=".6" stop-color="#8E2670"/><stop offset="1" stop-color="#C92A70"/></linearGradient>
+    <linearGradient id="b4" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2C0B5C"/><stop offset="1" stop-color="#521C64"/></linearGradient>
+    <linearGradient id="b5" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#330E60"/><stop offset=".6" stop-color="#83266E"/><stop offset="1" stop-color="#C92A72"/></linearGradient>
+    <mask id="gaps" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <rect width="512" height="512" fill="#fff"/>
+      <g stroke="#000" stroke-width="16">
+        <path d="M121 41L369 195.9M374.7 31.6L364.5 323.8M509.7 246.6L251.5 383.9M391 471L143 316.1M137.3 480.4L147.5 188.2M2.3 265.4L260.5 128.1"/>
+      </g>
+    </mask>
   </defs>
-  <rect width="64" height="64" rx="15" fill="url(#g)"/>
-  <path d="M17 22v11a15 15 0 0 0 30 0V22" fill="none" stroke="#fff" stroke-width="7.5" stroke-linecap="round"/>
-  <path d="M17 22h30" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".45"/>
-  <path d="M50 6.5l1.6 3.9 3.9 1.6-3.9 1.6L50 17.5l-1.6-3.9-3.9-1.6 3.9-1.6z" fill="#fde68a"/>
+  <g mask="url(#gaps)" stroke-width="10" stroke-linejoin="round">
+    <path d="M138 51.6H374L369 195.9Z" fill="url(#b0)" stroke="url(#b0)"/>
+    <path d="M374 51.6L492 256L364.5 323.8Z" fill="url(#b1)" stroke="url(#b1)"/>
+    <path d="M492 256L374 460.4L251.5 383.9Z" fill="url(#b2)" stroke="url(#b2)"/>
+    <path d="M374 460.4H138L143 316.1Z" fill="url(#b3)" stroke="url(#b3)"/>
+    <path d="M138 460.4L20 256L147.5 188.2Z" fill="url(#b4)" stroke="url(#b4)"/>
+    <path d="M20 256L138 51.6L260.5 128.1Z" fill="url(#b5)" stroke="url(#b5)"/>
+  </g>
 </svg>

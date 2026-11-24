@@ -1,3 +1,7 @@
+## 2026-11-24 · `dev`
+
+- Logo mới hình lục giác 6 cánh (`assets/ubox.svg`, `build/icon.png`); header nền `#0F3B3C`; font toàn app Inter đóng gói sẵn (`@fontsource-variable/inter`).
+
 ## 2026-11-24 · `feat/observability`
 
 - Tracing agent sang Langfuse self-host (OpenInference + OpenTelemetry) khi đặt `LANGFUSE_*`: mỗi run một trace gồm lần gọi model kèm token và tool call, gom theo cuộc trò chuyện, tag chat/telegram/nền/benchmark.
