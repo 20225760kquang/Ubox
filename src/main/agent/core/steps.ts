@@ -23,6 +23,8 @@ export const NOTE = 'note'
 export const describeStep = (s: AgentStep): string => {
   const a = s.args
   if (s.tool === NOTE) return `💭 ${String(a.text).replace(/\s+/g, ' ').slice(0, 120)}`
+  // The user's answer to a write the agent asked to make
+  if (s.tool === 'approval') return `${a.allow ? t('✅ Đã duyệt') : t('⛔ Bị từ chối')}: ${String(a.label)}${a.service ? ` · ${String(a.service)}` : ''}`
   const detail = [a.ref && `[${a.ref}]`, a.text && `"${String(a.text).slice(0, 40)}"`, a.key, a.direction, a.url, a.query, a.skill && `${a.skill}/${a.action}`]
     .filter(Boolean)
     .join(' ')

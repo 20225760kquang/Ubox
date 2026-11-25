@@ -10,6 +10,8 @@ import type { SkillStep } from '../browser/control'
 interface BenchConfig {
   tasks: { id: string; prompt: string }[]
   repeat?: number
+  /** Approve every write without asking; only for a benchmark whose writes the person running it chose on purpose */
+  approveWrites?: boolean
   /** Run before every run so each starts from the same clean page, e.g. no draft left by the previous one (not counted) */
   reset?: { service: string; recipe: string; steps: SkillStep[] }
 }
@@ -42,6 +44,7 @@ export async function runBench(path: string, ctx: ToolContext): Promise<void> {
         try {
           r.reply = await runAssistant([{ role: 'user', content: task.prompt }], ctx, {
             tools: mode === 'skill' ? undefined : NO_SKILL_TOOLS,
+            approve: cfg.approveWrites ? async () => ({ allow: true }) : undefined,
             trace: { workflow: 'Ubox bench', sessionId: session, tags: ['bench', mode, task.id], metadata: { task: task.id, mode, rep: String(rep) } },
             onStep: (s: AgentStep) => r.steps.push(`${s.tool} ${JSON.stringify(s.args).slice(0, 120)}`),
             onUsage: (s) => (r.stats = s)

@@ -22,7 +22,7 @@ export interface SchedulerDeps {
   db: Db
   now?: () => number
   /** Runs the agent with the cron prompt and every tool but job management, on one self-contained task */
-  runAgent: (task: string) => Promise<string>
+  runAgent: (task: string, job: Job) => Promise<string>
   /** Tells the user about a report or a failure */
   notify: (job: Job, text: string, isError: boolean) => void
   changed: () => void
@@ -115,7 +115,7 @@ export class Scheduler {
     let output = ''
     let error: string | null = null
     try {
-      const reply = await this.d.runAgent(this.agentPrompt(job, note))
+      const reply = await this.d.runAgent(this.agentPrompt(job, note), job)
       if (isSilent(reply)) status = 'silent'
       else output = reply.trim()
     } catch (err) {

@@ -177,7 +177,7 @@ export const EN: Record<string, string> = {
   "Cuộc trò chuyện mới": "New conversation",
   "Gần đây": "Recent",
   "Xem tất cả": "View all",
-  "Nhờ trợ lý thao tác trực tiếp trên các dịch vụ bạn đã thêm, theo dõi group hay bài viết, hoặc nhắc việc theo lịch. Bản demo chưa có lớp kiểm duyệt: trợ lý làm đúng những gì bạn yêu cầu, kể cả gửi tin trên trang.": "Have the assistant act directly on the services you added, follow a group or a post, or remind you on a schedule. This demo has no moderation layer yet: the assistant does exactly what you ask, including sending messages on a page.",
+  "Nhờ trợ lý thao tác trực tiếp trên các dịch vụ bạn đã thêm, theo dõi group hay bài viết, hoặc nhắc việc theo lịch. Trước mỗi lần gửi tin, đăng bài hay thay đổi gì trên tài khoản, trợ lý sẽ hỏi bạn.": "Ask the assistant to work directly in the services you added, follow a group or a post, or remind you on a schedule. Before it sends a message, publishes a post or changes anything on your accounts, it asks you first.",
   "Ảnh {n}": "Image {n}",
   "Bạn đã dừng câu trả lời.": "You stopped the reply.",
   "Chờ bạn duyệt": "Waiting for your approval",
@@ -481,5 +481,9 @@ export const EN: Record<string, string> = {
   "USER.md: về bạn": "USER.md: about you",
   "Vai trò, sở thích, cách bạn muốn được trả lời. Ubox tự ghi khi bạn dặn hoặc sửa cách nó làm; bạn sửa hoặc xoá dòng nào cũng được.": "Your role, preferences and how you like answers. Ubox writes here when you tell it something or correct how it works; edit or delete any line.",
   "MEMORY.md: về môi trường": "MEMORY.md: about your setup",
-  "Dịch vụ, tài khoản nào dùng làm gì, đặc điểm của từng nền tảng. Mỗi mục cách nhau bằng một dòng chỉ có ký tự §.": "Services, what each account is for, quirks of each platform. Entries are separated by a line holding only §."
+  "Dịch vụ, tài khoản nào dùng làm gì, đặc điểm của từng nền tảng. Mỗi mục cách nhau bằng một dòng chỉ có ký tự §.": "Services, what each account is for, quirks of each platform. Entries are separated by a line holding only §.",
+  "Cần duyệt": "Needs approval",
+  "✅ Đã duyệt": "✅ Approved",
+  "⛔ Bị từ chối": "⛔ Denied",
+  "Yêu cầu này đã được xử lý hoặc hết hạn.": "This request was already answered or has expired."
 }

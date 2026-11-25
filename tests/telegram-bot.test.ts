@@ -67,6 +67,7 @@ function makeBot(tg: ReturnType<typeof fakeTelegram>, over: Partial<BotDeps> = {
     conversationOf: (chatId) => bound.get(chatId) ?? null,
     bindConversation: (chatId, id) => void bound.set(chatId, id),
     onStatus: (s) => void statuses.push(s),
+    decide: vi.fn(() => true),
     ...over
   }
   bot = new TelegramBot(deps)
@@ -128,6 +129,27 @@ describe('TelegramBot', () => {
     await until(() => tg.sent().some((c) => String(c.body.text).includes('Bạn đã dừng câu trả lời')))
     expect(signal!.aborted).toBe(true)
     expect(String(tg.sent().at(-1)!.body.text)).toContain('Đang viết dở')
+  })
+
+  it('asks for approval with Allow / Allow for this session / Deny, and only the owner can answer', async () => {
+    const tg = fakeTelegram()
+    const { deps } = makeBot(tg)
+    await bot!.start()
+    await bot!.askApproval(OWNER, {
+      id: 'a1',
+      request: { service: 'Gmail 2', kind: 'click', label: 'Bấm button "Gửi"', detail: 'Chào bạn', key: 'k' },
+      origin: { kind: 'chat', id: 'conv-1', label: 'Mail' },
+      at: 0,
+      expiresAt: null
+    })
+    const card = tg.calls.find((c) => c.method === 'sendMessage')!.body as { text: string; reply_markup: { inline_keyboard: { text: string; callback_data: string }[][] } }
+    expect(card.text).toContain('Bấm button "Gửi" · Gmail 2\n<pre>Chào bạn</pre>')
+    expect(card.reply_markup.inline_keyboard.flat().map((b) => b.text)).toEqual(['Allow', 'Allow for this session', 'Deny'])
+    tg.push({ callback_query: { id: 'q1', from: { id: STRANGER }, data: 'ap:a1:a' } })
+    tg.push({ callback_query: { id: 'q2', from: { id: OWNER }, data: 'ap:a1:s', message: { message_id: 1, chat: { id: OWNER } } } })
+    await until(() => vi.mocked(deps.decide).mock.calls.length > 0)
+    expect(deps.decide).toHaveBeenCalledTimes(1)
+    expect(deps.decide).toHaveBeenCalledWith('a1', { allow: true, session: true })
   })
 
   it('reports a bad token without polling', async () => {

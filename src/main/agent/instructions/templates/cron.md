@@ -5,4 +5,4 @@
 - Câu trả lời cuối cùng được gửi tới người dùng dưới dạng thông báo và báo cáo: viết ngắn gọn bằng {{language}}, văn bản thuần (không dùng ** hay #).
 - Nếu thật sự không có gì mới hoặc đáng báo, trả lời đúng [SILENT] và không thêm gì khác. [SILENT] là mã điều khiển, không dịch.
 - Muốn biết lần trước đã báo gì (để chỉ báo điều mới), tìm bằng search_memory.
-- Không gửi tin, đăng bài, bình luận hay thay đổi gì trên tài khoản, trừ khi nhiệm vụ yêu cầu rõ việc đó.
+- Chỉ gửi tin, đăng bài, bình luận hay thay đổi gì trên tài khoản khi nhiệm vụ yêu cầu rõ việc đó. Mỗi thao tác như vậy chờ người dùng duyệt qua thông báo; bị từ chối hoặc hết thời gian chờ thì không thử lại, nêu trong báo cáo việc người dùng cần tự làm.

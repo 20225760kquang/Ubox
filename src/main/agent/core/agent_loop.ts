@@ -8,10 +8,14 @@ import {
   setTracingDisabled,
   tool,
   user,
+  type RunResult,
+  type StreamedRunResult,
   type Usage
 } from '@openai/agents'
 import { runTool, toolSpecs, type ToolContext } from '../tools/index'
 import { systemPrompt } from '../instructions/build'
+import { classify, type WriteRequest } from '../permissions/classify'
+import type { Decision } from '../permissions/approvals'
 import { traced, type TraceInfo } from './trace'
 
 /** Browser tasks take many small steps (snapshot → click → type → check). */
@@ -83,6 +87,8 @@ export interface RunOptions {
   onUsage?: (stats: RunStats) => void
   /** Names and groups the run in traces (dev tracing only) */
   trace?: TraceInfo & { workflow: string }
+  /** Asks the user about a write on their accounts; without it every write is refused */
+  approve?: (request: WriteRequest) => Promise<Decision>
 }
 
 /** Cost of one run: token counts from the SDK's usage, plus how much page text the tools fed the model. */
@@ -111,7 +117,9 @@ export function sdkTools(
   ctx: ToolContext,
   onStep?: (step: AgentStep) => void,
   only?: string[],
-  stats?: Pick<RunStats, 'toolCalls' | 'toolChars'>
+  stats?: Pick<RunStats, 'toolCalls' | 'toolChars'>,
+  /** Filled with the write each call that needs approval would make, by call id */
+  writes?: Map<string, WriteRequest>
 ): ReturnType<typeof tool>[] {
   return toolSpecs().flatMap((spec) => {
     if (spec.type !== 'function' || (only && !only.includes(spec.function.name))) return []
@@ -128,6 +136,12 @@ export function sdkTools(
           additionalProperties: true
         },
         strict: false,
+        // Reads run straight away; a write stops the run until the user answers (see runTurn)
+        needsApproval: async (_rc, args, callId) => {
+          const req = await classify(name, (args ?? {}) as Record<string, unknown>, ctx)
+          if (req && callId) writes?.set(callId, req)
+          return req !== null
+        },
         execute: async (args) => {
           const step: AgentStep = { tool: name, args: (args ?? {}) as Record<string, unknown> }
           onStep?.(step)
@@ -156,12 +170,13 @@ async function runTurn(history: ChatTurn[], ctx: ToolContext, opts: RunOptions):
   let usage: Usage | undefined
   const skillsOn = !opts.tools || opts.tools.includes('skill_run')
   const runCtx = { ...ctx, viewedSkills: new Set<string>() }
+  const writes = new Map<string, WriteRequest>()
   const agent = new Agent({
     name: 'Ubox',
     instructions: instructionsFor(ctx, skillsOn) + (opts.extraInstructions ? `\n\n${opts.extraInstructions}` : ''),
     model: new OpenAIChatCompletionsModel(ctx.llm.client, ctx.llm.model),
     modelSettings: { temperature: 0.2, ...(opts.effort && { reasoning: { effort: opts.effort } }) },
-    tools: sdkTools(runCtx, opts.onStep, opts.tools, stats)
+    tools: sdkTools(runCtx, opts.onStep, opts.tools, stats, writes)
   })
   const maxTurns = opts.maxTurns ?? MAX_TURNS
   const input = toInput(history.slice(-20))
@@ -169,23 +184,45 @@ async function runTurn(history: ChatTurn[], ctx: ToolContext, opts: RunOptions):
   const runner = new Runner(
     opts.trace ? { workflowName: opts.trace.workflow, groupId: opts.trace.sessionId, traceMetadata: opts.trace.metadata } : {}
   )
-  try {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the SDK result types are invariant in the agent type
+  type Result = RunResult<any, any> | StreamedRunResult<any, any>
+  // One stretch of the loop, from the start or from a state an approval paused
+  const go = async (from: Parameters<typeof runner.run>[1]): Promise<Result> => {
     if (!opts.onText) {
-      const result = await runner.run(agent, input, { maxTurns, signal: opts.signal })
+      const result = await runner.run(agent, from, { maxTurns, signal: opts.signal })
       usage = result.runContext.usage
-      return String(result.finalOutput ?? '')
+      return result
     }
-    const result = await runner.run(agent, input, { stream: true, maxTurns, signal: opts.signal })
+    const result = await runner.run(agent, from, { stream: true, maxTurns, signal: opts.signal })
     usage = result.runContext.usage // updated live while streaming
     for await (const ev of result) {
       if (ev.type !== 'raw_model_stream_event') continue
-      if (ev.data.type === 'response_started') opts.onText('', true)
-      else if (ev.data.type === 'output_text_delta') opts.onText(ev.data.delta, false)
+      if (ev.data.type === 'response_started') opts.onText!('', true)
+      else if (ev.data.type === 'output_text_delta') opts.onText!(ev.data.delta, false)
     }
     await result.completed
     // A stopped or failed stream ends quietly; throw like the non-streamed run so no empty reply is stored
     opts.signal?.throwIfAborted()
     if (result.error) throw result.error
+    return result
+  }
+  try {
+    let result = await go(input)
+    // Each write waits for the user's answer; a refusal goes back to the model as the tool's result
+    while (result.interruptions?.length) {
+      for (const item of result.interruptions) {
+        const req = writes.get((item.rawItem as { callId?: string }).callId ?? '')
+        const d: Decision = req && opts.approve ? await opts.approve(req) : { allow: false, note: 'Không có người duyệt trong lần chạy này.' }
+        opts.signal?.throwIfAborted()
+        opts.onStep?.({ tool: 'approval', args: { label: req?.label ?? item.toolName ?? '', service: req?.service ?? '', allow: d.allow } })
+        if (d.allow) result.state.approve(item)
+        else
+          result.state.reject(item, {
+            message: `Người dùng không cho phép: ${req?.label ?? 'thao tác này'}${d.note ? ` (lý do: ${d.note})` : ''}. Không tìm cách khác để làm việc này; báo lại cho người dùng.`
+          })
+      }
+      result = await go(result.state)
+    }
     return String(result.finalOutput ?? '')
   } catch (err) {
     usage ??= (err as { state?: { _context?: { usage?: Usage } } }).state?._context?.usage

@@ -10,6 +10,7 @@ import MemoryPage from './agent/MemoryPage'
 import ModelPage from './agent/ModelPage'
 import { Markdown } from './Markdown'
 import { Composer } from './Composer'
+import Approvals from './agent/Approvals'
 import { AllConversations, ConversationRow, SIDEBAR_CONVERSATIONS } from './Conversations'
 
 const SUGGESTIONS = [
@@ -271,7 +272,7 @@ export default function Assistant({ target }: { target: AgentTarget | null }): R
             <div className="mx-auto mt-16 max-w-md text-center">
               <h2 className="text-lg font-semibold">{t('Trợ lý Ubox')}</h2>
               <p className="mt-1 text-sm text-slate-500">
-                {t('Nhờ trợ lý thao tác trực tiếp trên các dịch vụ bạn đã thêm, theo dõi group hay bài viết, hoặc nhắc việc theo lịch. Bản demo chưa có lớp kiểm duyệt: trợ lý làm đúng những gì bạn yêu cầu, kể cả gửi tin trên trang.')}
+                {t('Nhờ trợ lý thao tác trực tiếp trên các dịch vụ bạn đã thêm, theo dõi group hay bài viết, hoặc nhắc việc theo lịch. Trước mỗi lần gửi tin, đăng bài hay thay đổi gì trên tài khoản, trợ lý sẽ hỏi bạn.')}
               </p>
               <div className="mt-4 flex flex-col gap-2">
                 {SUGGESTIONS.map((s) => (
@@ -324,6 +325,7 @@ export default function Assistant({ target }: { target: AgentTarget | null }): R
             )}
           </div>
         )}
+        <Approvals />
         <Composer busy={busy} onSend={(text, images) => void ask(text, images)} onStop={() => void window.api.chat.stop()} onError={setError} />
           </>
         )}

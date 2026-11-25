@@ -7,6 +7,7 @@ import type { AgentStep } from '../main/agent/core/agent_loop'
 import type { CustomApp, Service, ServicePatch, Workspace } from '../main/desktop/recipes'
 import type { Download } from '../main/desktop/downloads'
 import type { BotStatus } from '../main/agent/channels/telegram-bot'
+import type { Decision, PendingApproval } from '../main/agent/permissions/approvals'
 
 type Unsubscribe = () => void
 
@@ -72,6 +73,11 @@ const api = {
     add: (name: string) => invoke<Workspace>('workspaces:add', name),
     rename: (id: string, name: string) => invoke<void>('workspaces:rename', id, name),
     remove: (id: string) => invoke<void>('workspaces:remove', id)
+  },
+  approvals: {
+    list: () => invoke<PendingApproval[]>('approvals:list'),
+    decide: (id: string, d: Decision) => invoke<boolean>('approvals:decide', id, d),
+    onChanged: (cb: () => void) => on('approvals:changed', cb)
   },
   memory: {
     get: () =>

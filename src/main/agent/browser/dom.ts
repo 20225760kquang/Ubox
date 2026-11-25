@@ -109,6 +109,28 @@ export const POINT_JS = (ref: number): string => `(() => {
 
 export const READ_JS = `(${READER})(12000)`
 
+/** What `ref` is (`button "Gửi"`), without scrolling or clicking: what the approval check reads before a click. */
+export const REF_LABEL_JS = (ref: number): string => `(() => {
+  ${HELPERS}
+  const el = window.__agentRefs && window.__agentRefs[${ref - 1}]
+  return el && el.isConnected ? roleOf(el) + ' "' + nameOf(el) + '"' : null
+})()`
+
+/** The field keyboard focus is in, if any, and what it holds: whether Enter there would send something. */
+export const FOCUS_JS = `(() => {
+  ${HELPERS}
+  let a = document.activeElement
+  while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement
+  if (!a) return null
+  const field = a.isContentEditable || a.tagName === 'TEXTAREA' ||
+    (a.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'image'].includes(a.type))
+  if (!field) return null
+  const role = roleOf(a)
+  const name = nameOf(a)
+  const search = a.type === 'search' || role === 'searchbox' || role === 'combobox' || /tìm kiếm|search/i.test(name)
+  return { search, label: role + ' "' + name + '"', text: clean(a.isContentEditable ? a.innerText : a.value).slice(0, 500) }
+})()`
+
 /** Finds an element by role and name, as the snapshot shows them. */
 export interface Locator {
   role?: string

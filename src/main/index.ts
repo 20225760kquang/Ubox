@@ -25,6 +25,9 @@ import { SkillLibrary } from './agent/skills'
 import { Learning, REVIEW_MAX_TURNS } from './agent/learning/review'
 import { cronPrompt } from './agent/instructions/build'
 import { CRON_RUN_TOOLS, REVIEW_TOOLS } from './agent/tools'
+import { Approvals, type Decision } from './agent/permissions/approvals'
+import type { WriteRequest } from './agent/permissions/classify'
+import { pausableDeadline } from './agent/cron/deadline'
 import trayIcon from '../../build/icon.png?asset'
 
 const here = import.meta.dirname
@@ -163,11 +166,38 @@ app.whenReady().then(async () => {
   const skills = new SkillLibrary(join(app.getPath('userData'), 'skills'))
   const agentCtx = () => ({ db, browser, llm: createLlm(settings), memory, skills })
 
+  // Every write on the user's accounts waits here for their answer; cron requests go out as notifications
+  const CRON_APPROVAL_MS = Number(process.env.UBOX_APPROVAL_TTL_MS) || 30 * 60_000
+  const approvals = new Approvals((added) => {
+    send('approvals:changed')
+    if (!added) return
+    if (added.origin.telegram !== undefined) void telegramBot?.askApproval(added.origin.telegram, added).catch(() => {})
+    if (added.origin.kind === 'cron' && Notification.isSupported()) {
+      const n = new Notification({ title: `🔐 ${t('Cần duyệt')}: ${added.origin.label}`, body: `${added.request.label} · ${added.request.service}`, silent: settings.get().soundMuted })
+      n.on('click', () => {
+        showWindow()
+        send('navigate', { view: 'assistant' })
+      })
+      n.show()
+    }
+  })
+
   const scheduler = new Scheduler({
     db,
     // Each run drives its own hidden windows, so a job never takes over the user's screen
-    runAgent: async (task) => {
+    runAgent: async (task, job) => {
       const hidden = new BrowserControl(webviews, db, null)
+      // Waiting for the user's approval does not use up the job's working time
+      const deadline = pausableDeadline(20 * 60_000)
+      const approve = async (req: WriteRequest): Promise<Decision> => {
+        deadline.pause()
+        try {
+          const origin = { kind: 'cron' as const, id: job.id, label: job.name, ...(job.deliver.channel === 'telegram' && { telegram: null }) }
+          return await approvals.request(req, origin, CRON_APPROVAL_MS)
+        } finally {
+          deadline.resume()
+        }
+      }
       try {
         return await runAssistant([{ role: 'user', content: task }], { ...agentCtx(), browser: hidden }, {
           extraInstructions: cronPrompt(),
@@ -175,9 +205,11 @@ app.whenReady().then(async () => {
           tools: CRON_RUN_TOOLS,
           // Unattended jobs get twice the chat's step budget, and the time to spend it
           maxTurns: 60,
-          signal: AbortSignal.timeout(20 * 60_000)
+          signal: deadline.signal,
+          approve
         })
       } finally {
+        deadline.clear()
         hidden.dispose()
       }
     },
@@ -282,7 +314,7 @@ app.whenReady().then(async () => {
     conversationId: string | null,
     text: string,
     pictures: string[],
-    h: { signal: AbortSignal; onStep: (s: AgentStep) => void; onText: (t: string, fresh: boolean) => void },
+    h: { signal: AbortSignal; onStep: (s: AgentStep) => void; onText: (t: string, fresh: boolean) => void; telegramChatId?: number },
     channel?: string
   ): Promise<{ conversationId: string; reply: string }> => {
     const ctx = { ...agentCtx(), jobs: scheduler }
@@ -299,7 +331,13 @@ app.whenReady().then(async () => {
     // Jobs made in this chat report back here: to the bot for Telegram, into this conversation in the app
     const origin: Delivery = channel === 'telegram' ? { channel: 'telegram', conversationId: null } : { channel: 'chat', conversationId: id }
     learning.beforeTurn(id)
-    const turn = await chat(id, text, { ...ctx, origin }, { ...h, effort: settings.get().llmEffort || undefined }, pictures)
+    const conv = id
+    const label = db.listConversations().find((c) => c.id === conv)?.title ?? ''
+    // Asked in the app, and in the Telegram chat when the turn came from the bot; Stop denies what is still waiting
+    const approve = (req: WriteRequest): Promise<Decision> =>
+      approvals.request(req, { kind: 'chat', id: conv, label, ...(h.telegramChatId !== undefined && { telegram: h.telegramChatId }) })
+    h.signal.addEventListener('abort', () => approvals.cancel(conv), { once: true })
+    const turn = await chat(id, text, { ...ctx, origin }, { ...h, approve, effort: settings.get().llmEffort || undefined }, pictures)
     learning.afterTurn(turn.conversationId)
     return turn
   }
@@ -348,6 +386,7 @@ app.whenReady().then(async () => {
         send('chat:updated', { conversationId: r.conversationId })
         return r
       },
+      decide: (approvalId, d) => approvals.decide(approvalId, d),
       conversationOf: (chatId) => {
         const id = db.getSetting(telegramChatKey(chatId))
         return id && db.conversationExists(id) ? id : null
@@ -452,7 +491,15 @@ app.whenReady().then(async () => {
   ipcMain.handle('jobs:runs', (_e, id: string) => db.listJobRuns(String(id), 20))
   ipcMain.handle('jobs:create', (_e, input: JobInput) => jobView(scheduler.create(input)))
   ipcMain.handle('jobs:update', (_e, id: string, patch: Partial<JobInput>) => jobView(scheduler.update(String(id), patch)))
-  ipcMain.handle('jobs:remove', (_e, id: string) => scheduler.remove(String(id)))
+  ipcMain.handle('jobs:remove', (_e, id: string) => {
+    approvals.cancel(String(id))
+    scheduler.remove(String(id))
+  })
+  ipcMain.handle('approvals:list', () => approvals.list())
+  ipcMain.handle('approvals:decide', (_e, id: unknown, d: unknown) => {
+    const x = (d ?? {}) as Partial<Decision>
+    return approvals.decide(String(id), { allow: x.allow === true, session: x.session === true, note: typeof x.note === 'string' ? x.note : undefined })
+  })
   ipcMain.handle('jobs:run', (_e, id: string) => void scheduler.runNow(String(id)))
   powerMonitor.on('resume', () => scheduler.tick())
 

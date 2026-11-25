@@ -1,6 +1,7 @@
 import { t } from '../../desktop/i18n'
 import type { AgentStep } from '../core/agent_loop'
 import { describeStep } from '../core/steps'
+import type { Decision, PendingApproval } from '../permissions/approvals'
 import { escapeHtml, MAX_CHUNK, splitMarkdown, toTelegramHtml } from './telegram-format'
 
 /**
@@ -56,12 +57,16 @@ interface TgMessage {
 interface TgUpdate {
   update_id: number
   message?: TgMessage
+  /** A tap on an inline button (approval cards) */
+  callback_query?: { id: string; from: TgUser; data?: string; message?: { message_id: number; chat: { id: number } } }
 }
 
 export interface TurnHandlers {
   signal: AbortSignal
   onStep: (step: AgentStep) => void
   onText: (delta: string, fresh: boolean) => void
+  /** The Telegram chat this turn runs in, where its approval requests are asked too */
+  telegramChatId?: number
 }
 
 export interface BotDeps {
@@ -74,6 +79,8 @@ export interface BotDeps {
   conversationOf: (chatId: number) => string | null
   bindConversation: (chatId: number, conversationId: string | null) => void
   onStatus: (s: BotStatus) => void
+  /** Answers a waiting approval; false when it is no longer waiting */
+  decide: (approvalId: string, d: Decision) => boolean
 }
 
 const help = (): string => t(`Đây là Trợ lý Ubox trên Telegram. Nhắn như khi chat trong app: nhờ theo dõi group hay bài viết, nhờ thao tác trên các dịch vụ đã đăng nhập (máy chạy Ubox phải đang bật).
@@ -137,7 +144,7 @@ export class TelegramBot {
       try {
         const updates = await this.call<TgUpdate[]>(
           'getUpdates',
-          { offset, timeout: POLL_SECONDS, allowed_updates: ['message'] },
+          { offset, timeout: POLL_SECONDS, allowed_updates: ['message', 'callback_query'] },
           AbortSignal.any([signal, AbortSignal.timeout((POLL_SECONDS + 15) * 1000)])
         )
         if (backoff > 1000) this.d.onStatus({ state: 'connected' })
@@ -165,6 +172,7 @@ export class TelegramBot {
   }
 
   private async handle(u: TgUpdate): Promise<void> {
+    if (u.callback_query) return this.answer(u.callback_query)
     const m = u.message
     if (!m || m.chat.type !== 'private') return // groups could expose the agent to other people
     const text = (m.text ?? m.caption ?? '').trim()
@@ -220,7 +228,8 @@ export class TelegramBot {
       const { conversationId, reply } = await this.d.chat(this.d.conversationOf(chatId), text, images, {
         signal: stop.signal,
         onStep: (s) => live.step(describeStep(s)),
-        onText: (delta, fresh) => live.text(delta, fresh)
+        onText: (delta, fresh) => live.text(delta, fresh),
+        telegramChatId: chatId
       })
       this.d.bindConversation(chatId, conversationId)
       await live.finish(reply || t('(Không có nội dung trả lời)'))
@@ -258,6 +267,36 @@ export class TelegramBot {
       if (!(err instanceof BotApiError) || err.code !== 400) throw err
       await this.call('editMessageText', { ...base, text: md.slice(0, 4096) }).catch(() => {})
     }
+  }
+
+  /**
+   * An approval card with Allow / Allow for this session / Deny buttons, to one chat or (null) every allowed user.
+   * The labels stay English on purpose, like the app's approval card.
+   */
+  async askApproval(chatId: number | null, p: PendingApproval): Promise<void> {
+    const r = p.request
+    const html = [
+      `🔐 <b>${escapeHtml(t('Cần duyệt'))}</b> · ${escapeHtml(p.origin.kind === 'cron' ? `cron "${p.origin.label}"` : p.origin.label)}`,
+      `${escapeHtml(r.label)} · ${escapeHtml(r.service)}`,
+      r.detail && `<pre>${escapeHtml(r.detail.slice(0, 1500))}</pre>`
+    ]
+      .filter(Boolean)
+      .join('\n')
+    const row = [{ text: 'Allow', callback_data: `ap:${p.id}:a` }, ...(p.origin.kind === 'chat' ? [{ text: 'Allow for this session', callback_data: `ap:${p.id}:s` }] : [])]
+    const markup = { reply_markup: { inline_keyboard: [row, [{ text: 'Deny', callback_data: `ap:${p.id}:d` }]] } }
+    const to = chatId === null ? [...this.d.allowed] : [chatId]
+    await Promise.allSettled(to.map((id) => this.send(id, html, true, markup)))
+  }
+
+  /** A tap on an approval button; only allowed users count, and a card answered elsewhere just loses its buttons. */
+  private async answer(q: NonNullable<TgUpdate['callback_query']>): Promise<void> {
+    const [, id, choice] = q.data?.match(/^ap:([\w-]+):([asd])$/) ?? []
+    if (!this.allowed(q.from) || !id) return void (await this.call('answerCallbackQuery', { callback_query_id: q.id }).catch(() => {}))
+    const ok = this.d.decide(id, { allow: choice !== 'd', session: choice === 's' })
+    const done = !ok ? t('Yêu cầu này đã được xử lý hoặc hết hạn.') : choice === 'd' ? '⛔ Deny' : choice === 's' ? '✅ Allow for this session' : '✅ Allow'
+    await this.call('answerCallbackQuery', { callback_query_id: q.id, text: done }).catch(() => {})
+    if (q.message)
+      await this.call('editMessageReplyMarkup', { chat_id: q.message.chat.id, message_id: q.message.message_id, reply_markup: { inline_keyboard: [] } }).catch(() => {})
   }
 
   /** Background report from a job, to every allowed user who has started the bot. */

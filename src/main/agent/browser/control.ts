@@ -2,7 +2,7 @@ import type { BrowserWindow, WebContents } from 'electron'
 import type { Db } from '../../desktop/db'
 import type { Webviews } from '../../desktop/connectors/social'
 import { recipeOf, sameSite, serviceUrl, type Service } from '../../desktop/recipes'
-import { EDITABLE_FOCUS_JS, FIND_JS, POINT_JS, READ_JS, SNAPSHOT_JS, type Locator, type SkillStep } from './dom'
+import { EDITABLE_FOCUS_JS, FIND_JS, FOCUS_JS, POINT_JS, READ_JS, REF_LABEL_JS, SNAPSHOT_JS, type Locator, type SkillStep } from './dom'
 
 /** Our scripts run in their own JS world: the page cannot see or tamper with them, but they share its DOM. */
 const WORLD = 999
@@ -117,6 +117,18 @@ export class BrowserControl {
     guest.navigationHistory.goBack()
     await this.settle(guest)
     return this.describe(svc, guest)
+  }
+
+  /** What a ref points at (`button "Gửi"`), or null when it is gone; nothing is clicked. */
+  async describeRef(service: string, ref: number): Promise<string | null> {
+    const { guest } = await this.open(service)
+    return (await guest.executeJavaScriptInIsolatedWorld(WORLD, [{ code: REF_LABEL_JS(ref) }])) as string | null
+  }
+
+  /** The text field that has keyboard focus, or null: an Enter there may send what it holds. */
+  async focusInfo(service: string): Promise<{ search: boolean; label: string; text: string } | null> {
+    const { guest } = await this.open(service)
+    return (await guest.executeJavaScriptInIsolatedWorld(WORLD, [{ code: FOCUS_JS }])) as { search: boolean; label: string; text: string } | null
   }
 
   async readText(service: string): Promise<string> {
