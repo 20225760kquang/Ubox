@@ -169,6 +169,9 @@ export class Db {
     addColumn('jobs', 'deliver_conversation', 'TEXT')
     // The inbox was removed (2026-11-19): drop its tables and the "On new messages" jobs, which can no longer run
     this.db.exec("DELETE FROM jobs WHERE kind = 'event'; DELETE FROM activity WHERE kind = 'read'; DROP TABLE IF EXISTS items_fts; DROP TABLE IF EXISTS items;")
+    this.cronOnly()
+    // Browsing metadata fed the interest learner, which USER.md replaced: nothing reads it any more
+    this.db.exec('DELETE FROM activity')
     // Web apps added by URL before "Others" existed become entries there, one per address, with their icon
     if (!hadCustomApps) {
       const rows = this.db.prepare("SELECT name, url, options FROM services WHERE recipe = 'custom' AND url IS NOT NULL ORDER BY position").all() as { name: string; url: string; options: string }[]
@@ -188,6 +191,25 @@ export class Db {
 
   close(): void {
     this.db.close()
+  }
+
+  /**
+   * Every automation is a cron job run by the agent with its tools (2026-11-25): page watches and post follows
+   * become cron prompts saying what they did, keeping the criteria the user had taught them.
+   */
+  private cronOnly(): void {
+    const rows = this.db
+      .prepare("SELECT jobs.id, jobs.kind, jobs.url, jobs.topic, jobs.playbook, services.name AS service FROM jobs LEFT JOIN services ON services.id = jobs.service_id WHERE jobs.kind IN ('watch', 'post')")
+      .all() as { id: string; kind: string; url: string | null; topic: string; playbook: string; service: string | null }[]
+    const stmt = this.db.prepare("UPDATE jobs SET kind = 'prompt', prompt = ?, service_id = NULL, state = NULL WHERE id = ?")
+    for (const r of rows) {
+      const where = `${r.url ?? ''} trên dịch vụ "${r.service ?? ''}"`
+      const task =
+        r.kind === 'post'
+          ? `Mở bài viết ${where}, đọc số cảm xúc, số bình luận và các bình luận. Dùng search_memory xem báo cáo lần trước của việc này; chỉ báo bình luận mới hoặc cảm xúc tăng rõ, tóm tắt 1–4 câu.`
+          : `Mở ${where} và đọc các bài mới${r.topic ? ` về chủ đề "${r.topic}"` : ''}. Dùng search_memory xem báo cáo lần trước của việc này để chỉ báo bài chưa báo; mỗi bài một dòng: tác giả và tóm tắt 1–2 câu.`
+      stmt.run(r.playbook ? `${task}\nTiêu chí người dùng đã chọn:\n${r.playbook}` : task, r.id)
+    }
   }
 
   getSetting(key: string): string | undefined {
@@ -311,18 +333,16 @@ export class Db {
   saveJob(j: Job): void {
     this.db
       .prepare(
-        `INSERT INTO jobs (id, name, kind, schedule, prompt, service_id, url, topic, enabled,
-           next_run_at, last_run_at, last_status, last_error, created_at, playbook, proposal, proposal_reason, expires_at, state,
+        `INSERT INTO jobs (id, name, kind, schedule, prompt, enabled,
+           next_run_at, last_run_at, last_status, last_error, created_at, expires_at,
            deliver_channel, deliver_conversation)
-         VALUES (@id, @name, @kind, @schedule, @prompt, @serviceId, @url, @topic, @enabled,
-           @nextRunAt, @lastRunAt, @lastStatus, @lastError, @createdAt, @playbook, @proposal, @proposalReason, @expiresAt, @state,
+         VALUES (@id, @name, 'prompt', @schedule, @prompt, @enabled,
+           @nextRunAt, @lastRunAt, @lastStatus, @lastError, @createdAt, @expiresAt,
            @deliverChannel, @deliverConversation)
-         ON CONFLICT(id) DO UPDATE SET name = excluded.name, kind = excluded.kind, schedule = excluded.schedule,
-           playbook = excluded.playbook, proposal = excluded.proposal, proposal_reason = excluded.proposal_reason,
-           expires_at = excluded.expires_at, state = excluded.state,
+         ON CONFLICT(id) DO UPDATE SET name = excluded.name, schedule = excluded.schedule,
+           expires_at = excluded.expires_at,
            deliver_channel = excluded.deliver_channel, deliver_conversation = excluded.deliver_conversation,
-           prompt = excluded.prompt, service_id = excluded.service_id, url = excluded.url, topic = excluded.topic,
-           enabled = excluded.enabled,
+           prompt = excluded.prompt, enabled = excluded.enabled,
            next_run_at = excluded.next_run_at, last_run_at = excluded.last_run_at, last_status = excluded.last_status,
            last_error = excluded.last_error`
       )
@@ -330,7 +350,6 @@ export class Db {
         ...j,
         schedule: j.schedule && JSON.stringify(j.schedule),
         enabled: j.enabled ? 1 : 0,
-        state: j.state && JSON.stringify(j.state),
         deliverChannel: j.deliver.channel,
         deliverConversation: j.deliver.conversationId
       })
@@ -355,36 +374,10 @@ export class Db {
   listJobRuns(jobId: string, limit = 20): JobRun[] {
     return this.db
       .prepare(
-        `SELECT id, job_id AS jobId, started_at AS startedAt, finished_at AS finishedAt, status, output, note,
-           feedback, feedback_note AS feedbackNote
+        `SELECT id, job_id AS jobId, started_at AS startedAt, finished_at AS finishedAt, status, output, note
          FROM job_runs WHERE job_id = ? ORDER BY id DESC LIMIT ?`
       )
       .all(jobId, clampLimit(limit, 20)) as JobRun[]
-  }
-
-  /** Records the user's verdict on a report; returns its job, or undefined if the run is gone. */
-  setRunFeedback(runId: number, verdict: 1 | -1 | null, note: string, at = Date.now()): string | undefined {
-    const row = this.db.prepare('SELECT job_id FROM job_runs WHERE id = ?').get(runId) as { job_id: string } | undefined
-    if (!row) return undefined
-    this.db
-      .prepare('UPDATE job_runs SET feedback = ?, feedback_note = ?, feedback_at = ?, reviewed = 0 WHERE id = ?')
-      .run(verdict, note, verdict === null ? null : at, runId)
-    return row.job_id
-  }
-
-  /** Feedback the reviewer has not looked at yet, oldest first. */
-  pendingFeedback(jobId: string): { runId: number; verdict: 1 | -1; note: string; at: number }[] {
-    return this.db
-      .prepare(
-        `SELECT id AS runId, feedback AS verdict, feedback_note AS note, feedback_at AS at FROM job_runs
-         WHERE job_id = ? AND feedback IS NOT NULL AND reviewed = 0 ORDER BY feedback_at`
-      )
-      .all(jobId) as { runId: number; verdict: 1 | -1; note: string; at: number }[]
-  }
-
-  markFeedbackReviewed(runIds: number[]): void {
-    const stmt = this.db.prepare('UPDATE job_runs SET reviewed = 1 WHERE id = ?')
-    this.db.transaction(() => runIds.forEach((id) => stmt.run(id)))()
   }
 
   /** Past reports and chat messages matching a query, newest first. */
@@ -411,67 +404,6 @@ export class Db {
     return [...reports, ...chats].sort((a, b) => b.ts - a.ts).slice(0, n)
   }
 
-  /** The keys a watch has not reported yet. */
-  unseenKeys(jobId: string, keys: string[]): Set<string> {
-    const stmt = this.db.prepare('SELECT 1 FROM observed WHERE job_id = ? AND key = ?')
-    return new Set(keys.filter((k) => !stmt.get(jobId, k)))
-  }
-
-  markSeen(jobId: string, keys: string[], at = Date.now()): void {
-    const stmt = this.db.prepare('INSERT OR IGNORE INTO observed (job_id, key, first_seen) VALUES (?, ?, ?)')
-    this.db.transaction(() => keys.forEach((k) => stmt.run(jobId, k, at)))()
-  }
-
-  /** Stores one look at a page or conversation and drops entries older than ACTIVITY_DAYS. */
-  logActivity(a: Omit<Activity, 'id'>): void {
-    this.db.transaction(() => {
-      this.db
-        .prepare('INSERT INTO activity (ts, kind, service_id, source, url, title, dwell_ms) VALUES (@ts, @kind, @serviceId, @source, @url, @title, @dwellMs)')
-        .run(a)
-      this.db.prepare('DELETE FROM activity WHERE ts < ?').run(a.ts - ACTIVITY_DAYS * 86_400_000)
-    })()
-  }
-
-  activityCount(since = 0): number {
-    return (this.db.prepare('SELECT COUNT(*) AS n FROM activity WHERE ts >= ?').get(since) as { n: number }).n
-  }
-
-  clearActivity(): void {
-    this.db.prepare('DELETE FROM activity').run()
-  }
-
-  /** Aggregates behaviour since `since` for the interest learner: metadata only, no message or post text. */
-  activitySummary(since: number): ActivitySummary {
-    const pages = this.db
-      .prepare(
-        `SELECT services.name AS service, activity.url AS url, MAX(activity.title) AS title, COUNT(*) AS visits,
-           CAST(SUM(activity.dwell_ms) / 60000.0 AS INTEGER) AS minutes,
-           COUNT(DISTINCT date(activity.ts / 1000, 'unixepoch', 'localtime')) AS days
-         FROM activity JOIN services ON services.id = activity.service_id
-         WHERE activity.kind = 'visit' AND activity.ts >= ?
-         GROUP BY activity.service_id, activity.url ORDER BY SUM(activity.dwell_ms) DESC LIMIT 30`
-      )
-      .all(since) as ActivitySummary['pages']
-    return { pages }
-  }
-
-  /** Pages the user came back to on several days and no job watches yet: candidates for a watch. */
-  frequentPages(since: number, minDays = 3): { serviceId: string; url: string; title: string; days: number; visits: number }[] {
-    const rows = this.db
-      .prepare(
-        `SELECT service_id AS serviceId, url, MAX(title) AS title, COUNT(*) AS visits,
-           COUNT(DISTINCT date(ts / 1000, 'unixepoch', 'localtime')) AS days
-         FROM activity
-         WHERE kind = 'visit' AND ts >= ? AND service_id IS NOT NULL
-           AND NOT EXISTS (SELECT 1 FROM jobs WHERE jobs.url = activity.url)
-         GROUP BY service_id, url HAVING days >= ? ORDER BY days DESC, visits DESC LIMIT 30`
-      )
-      .all(since, minDays) as { serviceId: string; url: string; title: string; days: number; visits: number }[]
-    // A service's home page is not something to watch
-    return rows.filter((r) => URL.canParse(r.url) && new URL(r.url).pathname !== '/').slice(0, 5)
-  }
-
-  /** Newest first. The sidebar asks for a few; the "all conversations" page for many. */
   listConversations(limit = MAX_ROWS): Conversation[] {
     return this.db
       .prepare('SELECT id, title, updated_at AS updatedAt, channel FROM conversations ORDER BY updated_at DESC LIMIT ?')
@@ -555,57 +487,24 @@ const toService = (r: ServiceRow): Service => ({
   options: { ...DEFAULT_SERVICE_OPTIONS, ...(JSON.parse(r.options) as Partial<Service['options']>) }
 })
 
-export const ACTIVITY_DAYS = 30
-
-export interface Activity {
-  id: number
-  ts: number
-  /** a page shown in a service's webview */
-  kind: 'visit'
-  serviceId: string | null
-  source: Source | null
-  /** origin + path only: queries can carry tokens */
-  url: string | null
-  title: string
-  dwellMs: number
-}
-
-export interface ActivitySummary {
-  pages: { service: string; url: string; title: string; visits: number; minutes: number; days: number }[]
-}
-
-export type JobKind = 'prompt' | 'watch' | 'post'
-/** ok = reported; silent = ran, nothing worth saying; no_change = watch found nothing new, no LLM call */
+/** ok = reported; silent = ran, nothing worth saying; no_change = (older versions) a watch found nothing new */
 export type JobStatus = 'ok' | 'silent' | 'no_change' | 'error'
 
 export interface Job {
   id: string
   name: string
-  kind: JobKind
   /** null only for rows from older versions */
   schedule: Schedule | null
-  /** What the agent should do (prompt jobs) */
+  /** What the agent does on each run; self-contained, since every run starts a fresh session */
   prompt: string
-  /** watch: the service whose login is used to read `url` */
-  serviceId: string | null
-  url: string | null
-  /** watch: only report posts about this; empty = every new post */
-  topic: string
   enabled: boolean
   nextRunAt: number | null
   lastRunAt: number | null
   lastStatus: JobStatus | null
   lastError: string | null
   createdAt: number
-  /** Criteria learned from the user's feedback, applied to every run */
-  playbook: string
-  /** A reviewed change to the playbook awaiting the user's approval */
-  proposal: string | null
-  proposalReason: string | null
   /** The job stops after this time; null = runs until removed */
   expiresAt: number | null
-  /** What a post job saw last time it reported */
-  state: PostState | null
   /** Where reports go besides the desktop notification */
   deliver: Delivery
 }
@@ -619,12 +518,6 @@ export interface Delivery {
   conversationId: string | null
 }
 
-export interface PostState {
-  reactions: number | null
-  comments: number
-  baseline: { reactions: number | null; comments: number; at: number }
-}
-
 export interface JobRun {
   id: number
   jobId: string
@@ -633,31 +526,20 @@ export interface JobRun {
   status: JobStatus
   output: string
   note: string | null
-  /** The user's verdict on this report: 1 useful, -1 not, null none */
-  feedback?: 1 | -1 | null
-  feedbackNote?: string
 }
 
 interface JobRow {
   id: string
   name: string
-  kind: JobKind
   schedule: string | null
   prompt: string
-  service_id: string | null
-  url: string | null
-  topic: string
   enabled: number
   next_run_at: number | null
   last_run_at: number | null
   last_status: JobStatus | null
   last_error: string | null
   created_at: number
-  playbook: string
-  proposal: string | null
-  proposal_reason: string | null
   expires_at: number | null
-  state: string | null
   deliver_channel: string
   deliver_conversation: string | null
 }
@@ -665,23 +547,15 @@ interface JobRow {
 const toJob = (r: JobRow): Job => ({
   id: r.id,
   name: r.name,
-  kind: r.kind,
   schedule: r.schedule ? (JSON.parse(r.schedule) as Schedule) : null,
   prompt: r.prompt,
-  serviceId: r.service_id,
-  url: r.url,
-  topic: r.topic,
   enabled: r.enabled === 1,
   nextRunAt: r.next_run_at,
   lastRunAt: r.last_run_at,
   lastStatus: r.last_status,
   lastError: r.last_error,
   createdAt: r.created_at,
-  playbook: r.playbook,
-  proposal: r.proposal,
-  proposalReason: r.proposal_reason,
   expiresAt: r.expires_at,
-  state: r.state ? (JSON.parse(r.state) as PostState) : null,
   deliver: { channel: r.deliver_channel === 'telegram' ? 'telegram' : 'chat', conversationId: r.deliver_conversation }
 })
 
@@ -697,6 +571,8 @@ export interface Conversation {
 export interface ChatStep {
   tool: string
   args: Record<string, unknown>
+  /** First line of what the tool returned, e.g. which element a click hit; lets the review learn from the run */
+  result?: string
 }
 
 export interface ChatMessage {

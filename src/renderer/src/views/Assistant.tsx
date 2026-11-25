@@ -253,12 +253,7 @@ export default function Assistant({ target }: { target: AgentTarget | null }): R
         ) : view === 'model' ? (
           <ModelPage />
         ) : view === 'memory' ? (
-          <MemoryPage
-            onOpenJob={(id) => {
-              setCronFocus(id)
-              setView('cron')
-            }}
-          />
+<MemoryPage />
         ) : view === 'cron' ? (
           <Automation key={cronFocus} focusJobId={cronFocus} onOpenConversation={(id) => void open(id)} />
         ) : (

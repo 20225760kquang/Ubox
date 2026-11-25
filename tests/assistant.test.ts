@@ -1,3 +1,8 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { MemoryStore } from '../src/main/agent/memory/store'
+import { SkillLibrary } from '../src/main/agent/skills'
 import { describe, expect, it, vi } from 'vitest'
 import { Db } from '../src/main/desktop/db'
 import { chat, runAssistant, sdkTools, validateImages, type AgentStep } from '../src/main/agent/core/runner'
@@ -10,6 +15,8 @@ describe('chat', () => {
     const ctx: ToolContext = {
       db,
       browser: {} as ToolContext['browser'],
+      memory: new MemoryStore(mkdtempSync(join(tmpdir(), 'ubox-mem-'))),
+      skills: new SkillLibrary(null),
       llm: { client: { chat: { completions: { create } } }, model: 'm' } as unknown as ToolContext['llm']
     }
 
@@ -43,6 +50,8 @@ describe('chat', () => {
     const ctx: ToolContext = {
       db,
       browser: {} as ToolContext['browser'],
+      memory: new MemoryStore(mkdtempSync(join(tmpdir(), 'ubox-mem-'))),
+      skills: new SkillLibrary(null),
       llm: { client: { chat: { completions: { create } } }, model: 'm' } as unknown as ToolContext['llm']
     }
     const steps: AgentStep[] = []
@@ -50,7 +59,7 @@ describe('chat', () => {
     const reply = await runAssistant([{ role: 'user', content: 'Có họp không?' }], ctx, { onStep: (s) => steps.push(s) })
 
     expect(reply).toBe('Có lịch họp lúc 9h.')
-    expect(steps).toEqual([{ tool: 'search_memory', args: { query: 'hop' } }])
+    expect(steps).toEqual([{ tool: 'search_memory', args: { query: 'hop' }, result: expect.stringContaining('Mai họp lúc 9h') }])
     const second = (create.mock.calls[1] as unknown as [{ messages: { role: string; content: unknown }[] }])[0].messages
     expect(JSON.stringify(second.at(-1))).toContain('Mai họp lúc 9h')
   })
@@ -80,6 +89,8 @@ describe('chat', () => {
     const ctx: ToolContext = {
       db,
       browser: {} as ToolContext['browser'],
+      memory: new MemoryStore(mkdtempSync(join(tmpdir(), 'ubox-mem-'))),
+      skills: new SkillLibrary(null),
       llm: { client: { chat: { completions: { create } } }, model: 'm' } as unknown as ToolContext['llm']
     }
     const events: [string, boolean][] = []
@@ -115,6 +126,8 @@ describe('chat', () => {
     const ctx: ToolContext = {
       db,
       browser: {} as ToolContext['browser'],
+      memory: new MemoryStore(mkdtempSync(join(tmpdir(), 'ubox-mem-'))),
+      skills: new SkillLibrary(null),
       llm: { client: { chat: { completions: { create } } }, model: 'm' } as unknown as ToolContext['llm']
     }
     const stop = new AbortController()
@@ -138,6 +151,8 @@ describe('chat', () => {
     const ctx: ToolContext = {
       db,
       browser: {} as ToolContext['browser'],
+      memory: new MemoryStore(mkdtempSync(join(tmpdir(), 'ubox-mem-'))),
+      skills: new SkillLibrary(null),
       llm: { client: { chat: { completions: { create } } }, model: 'm' } as unknown as ToolContext['llm']
     }
     await chat(c.id, 'hỏi lại nhé', ctx)
@@ -151,6 +166,8 @@ describe('chat', () => {
     const ctx: ToolContext = {
       db,
       browser: {} as ToolContext['browser'],
+      memory: new MemoryStore(mkdtempSync(join(tmpdir(), 'ubox-mem-'))),
+      skills: new SkillLibrary(null),
       llm: { client: { chat: { completions: { create } } }, model: 'm' } as unknown as ToolContext['llm']
     }
     const png = 'data:image/png;base64,iVBORw0KGgo='

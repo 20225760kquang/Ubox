@@ -138,11 +138,6 @@ export function sameSite(a: string, b: string): boolean {
   }
 }
 
-/** Hermes keeps memory files bounded; same idea for the per-job playbook and the user profile. */
-export const MAX_PLAYBOOK_CHARS = 1500
-export const MAX_PROFILE_CHARS = 1375
-export const MAX_INTEREST_CHARS = 1000
-
 export const partitionFor = (serviceId: string): string => `persist:service-${serviceId}`
 
 export interface Provider {

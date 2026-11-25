@@ -19,11 +19,12 @@ import { HIDDEN_ARG, setAutoStart } from './desktop/autostart'
 import { setAppMenu } from './desktop/menu'
 import { Downloads } from './desktop/downloads'
 import { AppLock } from './desktop/lock'
-import { backgroundInstructions, BACKGROUND_TOOLS, Scheduler, type JobInput } from './agent/cron/scheduler'
-import { readPage, readPost } from './agent/reader'
-import { MAX_PROFILE_CHARS } from './agent/filter'
-import { buildInterestsPrompt, cleanActivityUrl, INTERESTS_SYSTEM, parseInterests } from './agent/interests'
-import { MAX_INTEREST_CHARS } from './desktop/recipes'
+import { Scheduler, type JobInput } from './agent/cron/scheduler'
+import { MemoryStore, MEMORY_LIMITS, type MemoryTarget } from './agent/memory/store'
+import { SkillLibrary } from './agent/skills'
+import { Learning, REVIEW_MAX_TURNS } from './agent/learning/review'
+import { cronPrompt } from './agent/instructions/build'
+import { CRON_RUN_TOOLS, REVIEW_TOOLS } from './agent/tools'
 import trayIcon from '../../build/icon.png?asset'
 
 const here = import.meta.dirname
@@ -155,38 +156,29 @@ app.whenReady().then(async () => {
   await Promise.all(db.listServices().map((svc) => webviews.configure(svc)))
   const browser = new BrowserControl(webviews, db, (id) => send('navigate', { view: `service:${id}` }))
 
-  // What the user wrote about themselves plus what Ubox learned from their behaviour
-  const profileText = (): string => {
-    const s = settings.get()
-    return [s.userProfile, s.interestProfile && `Sở thích học từ thói quen dùng app (tự động, chỉ để tham khảo):\n${s.interestProfile}`]
-      .filter(Boolean)
-      .join('\n\n')
-  }
+  // The agent's lasting context (Hermes' MEMORY.md / USER.md and skills), plain files the user can read and edit
+  const memory = new MemoryStore(join(app.getPath('userData'), 'memory'))
+  const old = JSON.parse(db.getSetting('app') ?? '{}') as { userProfile?: string; interestProfile?: string }
+  memory.seed('user', [old.userProfile ?? '', ...(old.interestProfile ?? '').split('\n').map((l) => l.replace(/^[-•*\s]+/, ''))])
+  const skills = new SkillLibrary(join(app.getPath('userData'), 'skills'))
+  const agentCtx = () => ({ db, browser, llm: createLlm(settings), memory, skills })
 
   const scheduler = new Scheduler({
     db,
-    runAgent: (prompt) =>
-      runAssistant([{ role: 'user', content: prompt }], { db, browser, llm: createLlm(settings) }, {
-        instructions: backgroundInstructions(),
-        trace: { workflow: 'Ubox background', tags: ['background'] },
-        tools: BACKGROUND_TOOLS,
-        profile: profileText(),
-        signal: AbortSignal.timeout(5 * 60_000)
-      }),
-    summarize: async (system, userText) => {
-      const llm = createLlm(settings)
-      const res = await llm.client.chat.completions.create({
-        model: llm.model,
-        temperature: 0, // the same posts and feedback should give the same answer
-        messages: [
-          { role: 'system', content: system },
-          { role: 'user', content: userText }
-        ]
-      })
-      return res.choices[0]?.message?.content ?? ''
+    // Each run drives its own hidden windows, so a job never takes over the user's screen
+    runAgent: async (task) => {
+      const hidden = new BrowserControl(webviews, db, null)
+      try {
+        return await runAssistant([{ role: 'user', content: task }], { ...agentCtx(), browser: hidden }, {
+          extraInstructions: cronPrompt(),
+          trace: { workflow: 'Ubox cron', tags: ['cron'] },
+          tools: CRON_RUN_TOOLS,
+          signal: AbortSignal.timeout(10 * 60_000)
+        })
+      } finally {
+        hidden.dispose()
+      }
     },
-    read: (serviceId, url) => readPage(webviews, serviceId, url),
-    readPost: (serviceId, url) => readPost(webviews, serviceId, url),
     notify: (job, text, isError) => {
       deliverReport(job, `${isError ? '⚠️' : '🤖'} ${job.name}`, text)
       const s = settings.get()
@@ -198,8 +190,23 @@ app.whenReady().then(async () => {
       })
       n.show()
     },
-    changed: () => send('jobs:changed'),
-    profile: profileText
+    changed: () => send('jobs:changed')
+  })
+
+  const learning = new Learning({
+    db,
+    run: (history, signal, conversationId) =>
+      runAssistant(history, agentCtx(), {
+        tools: REVIEW_TOOLS,
+        maxTurns: REVIEW_MAX_TURNS,
+        signal,
+        trace: { workflow: 'Ubox review', sessionId: conversationId, tags: ['review'] }
+      }),
+    onDone: (conversationId, summary) => {
+      db.setSetting('learning:last', JSON.stringify({ at: Date.now(), conversationId, summary }))
+      send('memory:changed')
+    },
+    every: Number(process.env.UBOX_REVIEW_EVERY) || undefined
   })
 
 
@@ -216,10 +223,6 @@ app.whenReady().then(async () => {
       if (patch.telegramBotUsers !== undefined && String(patch.telegramBotUsers).length > 200) throw new Error(t('Danh sách user ID quá dài'))
       if (secrets.telegramBotToken && !/^\d{5,15}:[\w-]{30,}$/.test(secrets.telegramBotToken.trim()))
         throw new Error(t('Bot token không đúng dạng 123456789:ABC… (lấy từ @BotFather)'))
-      if (patch.userProfile !== undefined && String(patch.userProfile).length > MAX_PROFILE_CHARS)
-        throw new Error(t('Hồ sơ tối đa {n} ký tự', { n: MAX_PROFILE_CHARS }))
-      if (patch.interestProfile !== undefined && String(patch.interestProfile).length > MAX_INTEREST_CHARS)
-        throw new Error(t('Sở thích tối đa {n} ký tự', { n: MAX_INTEREST_CHARS }))
       const next = settings.update(patch)
       if (patch.autoStart !== undefined) setAutoStart(next.autoStart)
       nativeTheme.themeSource = next.theme
@@ -273,14 +276,14 @@ app.whenReady().then(async () => {
   }
 
   /** One chat turn, from the app or the Telegram bot: a new conversation is named in parallel with the answer. */
-  const runConversation = (
+  const runConversation = async (
     conversationId: string | null,
     text: string,
     pictures: string[],
     h: { signal: AbortSignal; onStep: (s: AgentStep) => void; onText: (t: string, fresh: boolean) => void },
     channel?: string
   ): Promise<{ conversationId: string; reply: string }> => {
-    const ctx = { db, browser, llm: createLlm(settings), jobs: scheduler }
+    const ctx = { ...agentCtx(), jobs: scheduler }
     let id = conversationId
     if (!id) {
       // Created up front with a temporary title, so a generated one can replace it while the answer streams
@@ -293,7 +296,10 @@ app.whenReady().then(async () => {
     }
     // Jobs made in this chat report back here: to the bot for Telegram, into this conversation in the app
     const origin: Delivery = channel === 'telegram' ? { channel: 'telegram', conversationId: null } : { channel: 'chat', conversationId: id }
-    return chat(id, text, { ...ctx, origin }, { ...h, profile: profileText(), effort: settings.get().llmEffort || undefined }, pictures)
+    learning.beforeTurn(id)
+    const turn = await chat(id, text, { ...ctx, origin }, { ...h, effort: settings.get().llmEffort || undefined }, pictures)
+    learning.afterTurn(turn.conversationId)
+    return turn
   }
 
   ipcMain.handle('chat:send', async (_e, conversationId: string | null, text: string, images?: unknown) => {
@@ -436,10 +442,9 @@ app.whenReady().then(async () => {
     if (minutes > 0 && lock.enabled && !lock.locked && powerMonitor.getSystemIdleTime() >= minutes * 60) lockNow()
   }, 30_000)
 
-  const jobView = (j: ReturnType<typeof db.listJobs>[number]): typeof j & { running: boolean; feedbackPending: number } => ({
+  const jobView = (j: ReturnType<typeof db.listJobs>[number]): typeof j & { running: boolean } => ({
     ...j,
-    running: scheduler.isRunning(j.id),
-    feedbackPending: scheduler.pendingFeedbackCount(j.id)
+    running: scheduler.isRunning(j.id)
   })
   ipcMain.handle('jobs:list', () => ({ jobs: db.listJobs().map(jobView), lastTickAt: scheduler.lastTickAt }))
   ipcMain.handle('jobs:runs', (_e, id: string) => db.listJobRuns(String(id), 20))
@@ -447,54 +452,21 @@ app.whenReady().then(async () => {
   ipcMain.handle('jobs:update', (_e, id: string, patch: Partial<JobInput>) => jobView(scheduler.update(String(id), patch)))
   ipcMain.handle('jobs:remove', (_e, id: string) => scheduler.remove(String(id)))
   ipcMain.handle('jobs:run', (_e, id: string) => void scheduler.runNow(String(id)))
-  ipcMain.handle('jobs:feedback', (_e, runId: number, verdict: 1 | -1 | null, note: string) =>
-    scheduler.feedback(Number(runId), verdict === 1 || verdict === -1 ? verdict : null, String(note ?? ''))
-  )
-  ipcMain.handle('jobs:review', (_e, id: string) => scheduler.review(String(id)))
-  ipcMain.handle('jobs:decide', (_e, id: string, approve: boolean) => jobView(scheduler.decideProposal(String(id), approve === true)))
   powerMonitor.on('resume', () => scheduler.tick())
 
-  // Behaviour learning: metadata of what the user looks at, turned into an interest profile every few hours
-  ipcMain.handle('activity:log', (e, entry: { serviceId: string; url: string; title: string; dwellMs: number }) => {
-    if (e.sender !== win?.webContents || !settings.get().learnFromActivity) return
-    const svc = db.getService(String(entry?.serviceId))
-    const url = cleanActivityUrl(String(entry?.url ?? ''))
-    if (!svc || !url) return
-    const dwellMs = Math.min(Math.max(0, Number(entry.dwellMs) || 0), 6 * 3_600_000)
-    db.logActivity({ ts: Date.now(), kind: 'visit', serviceId: svc.id, source: svc.recipe, url, title: String(entry.title ?? '').slice(0, 200), dwellMs })
-  })
-  const learnInterests = async (): Promise<string> => {
-    const since = Date.now() - 14 * 86_400_000
-    const summary = db.activitySummary(since)
-    if (!summary.pages.length) throw new Error(t('Chưa có dữ liệu thói quen để học'))
-    const llm = createLlm(settings)
-    const res = await llm.client.chat.completions.create({
-      model: llm.model,
-      temperature: 0,
-      messages: [
-        { role: 'system', content: INTERESTS_SYSTEM },
-        { role: 'user', content: buildInterestsPrompt(summary, settings.get().interestProfile) }
-      ]
-    })
-    const interestProfile = parseInterests(res.choices[0]?.message?.content ?? '')
-    settings.update({ interestProfile, interestUpdatedAt: Date.now() })
-    return interestProfile
-  }
-  ipcMain.handle('activity:learn', () => learnInterests())
-  ipcMain.handle('activity:clear', () => {
-    db.clearActivity()
-    settings.update({ interestProfile: '', interestUpdatedAt: 0 })
-  })
-  ipcMain.handle('activity:stats', () => ({
-    count: db.activityCount(Date.now() - 30 * 86_400_000),
-    suggestions: db.frequentPages(Date.now() - 14 * 86_400_000).map((p) => ({ ...p, service: db.getService(p.serviceId)?.name ?? '' }))
+  // Memory page: the two memory files, editable by the user, and what the last background review saved
+  const isTarget = (x: unknown): x is MemoryTarget => x === 'memory' || x === 'user'
+  ipcMain.handle('memory:get', () => ({
+    memory: memory.text('memory'),
+    user: memory.text('user'),
+    limits: MEMORY_LIMITS,
+    last: JSON.parse(db.getSetting('learning:last') ?? 'null') as { at: number; summary: string } | null,
+    skills: skills.list().map((s) => ({ name: s.name, recipe: s.recipe, description: s.description, origin: s.origin }))
   }))
-  // Hourly check; relearns at most every 6 hours and only after enough new activity
-  setInterval(() => {
-    const s = settings.get()
-    if (s.learnFromActivity && Date.now() - s.interestUpdatedAt > 6 * 3_600_000 && db.activityCount(s.interestUpdatedAt) >= 20)
-      void learnInterests().catch((err) => console.warn('interest learning failed:', err instanceof Error ? err.message : err))
-  }, 3_600_000)
+  ipcMain.handle('memory:set', (_e, target: unknown, text: unknown) => {
+    if (!isTarget(target)) throw new Error(t('Kho bộ nhớ không hợp lệ'))
+    memory.setText(target, String(text ?? ''))
+  })
 
   ipcMain.handle('workspaces:list', () => db.listWorkspaces())
   ipcMain.handle('workspaces:add', (_e, name: string) => db.addWorkspace(String(name).trim() || 'Workspace'))
@@ -511,7 +483,7 @@ app.whenReady().then(async () => {
   // Dev only: run the skill benchmark on the real webviews once they have mounted, then quit
   if (process.env.UBOX_BENCH)
     setTimeout(() => {
-      void runBench(process.env.UBOX_BENCH!, { db, browser, llm: createLlm(settings) })
+      void runBench(process.env.UBOX_BENCH!, { ...agentCtx() })
         .catch((err) => console.error('[bench]', err))
         .finally(() => flushTraces().finally(() => app.exit(0)))
     }, 10_000)

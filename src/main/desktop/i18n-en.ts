@@ -469,5 +469,17 @@ export const EN: Record<string, string> = {
   "Vd. Nhắc tôi nộp báo cáo tuần.": "E.g. Remind me to hand in the weekly report.",
   "Chưa có tin hay thông báo nào.": "No messages or notifications yet.",
   "Tất cả dịch vụ": "All services",
-  "Xoá dịch vụ": "Remove service"
+  "Xoá dịch vụ": "Remove service",
+  "Kho bộ nhớ không hợp lệ": "Unknown memory store",
+  "Tạo cronjob": "Create a cron job",
+  "Mỗi lần chạy, agent làm nhiệm vụ với đủ công cụ, kể cả mở dịch vụ đã đăng nhập trong cửa sổ ẩn. Ghi rõ dịch vụ nào, làm gì, báo cáo gì.": "On each run the agent does the task with all its tools, including opening your logged-in services in a hidden window. Say which service, what to do and what to report.",
+  "Vd. Mở Gmail, đọc mail chưa đọc trong hộp thư đến và tóm tắt mail quan trọng.": "E.g. Open Gmail, read the unread mail in the inbox and summarize the important ones.",
+  "Chưa có cronjob nào.": "No cron jobs yet.",
+  "Lần học gần nhất": "Last learned",
+  "Ubox tự học": "learned by Ubox",
+  "có sẵn": "built in",
+  "USER.md: về bạn": "USER.md: about you",
+  "Vai trò, sở thích, cách bạn muốn được trả lời. Ubox tự ghi khi bạn dặn hoặc sửa cách nó làm; bạn sửa hoặc xoá dòng nào cũng được.": "Your role, preferences and how you like answers. Ubox writes here when you tell it something or correct how it works; edit or delete any line.",
+  "MEMORY.md: về môi trường": "MEMORY.md: about your setup",
+  "Dịch vụ, tài khoản nào dùng làm gì, đặc điểm của từng nền tảng. Mỗi mục cách nhau bằng một dòng chỉ có ký tự §.": "Services, what each account is for, quirks of each platform. Entries are separated by a line holding only §."
 }

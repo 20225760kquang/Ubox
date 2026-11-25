@@ -73,25 +73,25 @@ const api = {
     rename: (id: string, name: string) => invoke<void>('workspaces:rename', id, name),
     remove: (id: string) => invoke<void>('workspaces:remove', id)
   },
-  activity: {
-    log: (entry: { serviceId: string; url: string; title: string; dwellMs: number }) => invoke<void>('activity:log', entry),
-    learn: () => invoke<string>('activity:learn'),
-    clear: () => invoke<void>('activity:clear'),
-    stats: () =>
-      invoke<{ count: number; suggestions: { serviceId: string; service: string; url: string; title: string; days: number; visits: number }[] }>(
-        'activity:stats'
-      )
+  memory: {
+    get: () =>
+      invoke<{
+        memory: string
+        user: string
+        limits: { memory: number; user: number }
+        last: { at: number; summary: string } | null
+        skills: { name: string; recipe: string; description: string; origin: 'bundled' | 'user' }[]
+      }>('memory:get'),
+    set: (target: 'memory' | 'user', text: string) => invoke<void>('memory:set', target, text),
+    onChanged: (cb: () => void) => on('memory:changed', cb)
   },
   jobs: {
-    list: () => invoke<{ jobs: (Job & { running: boolean; feedbackPending: number })[]; lastTickAt: number }>('jobs:list'),
+    list: () => invoke<{ jobs: (Job & { running: boolean })[]; lastTickAt: number }>('jobs:list'),
     runs: (id: string) => invoke<JobRun[]>('jobs:runs', id),
     create: (input: JobInput) => invoke<Job>('jobs:create', input),
     update: (id: string, patch: Partial<JobInput>) => invoke<Job>('jobs:update', id, patch),
     remove: (id: string) => invoke<void>('jobs:remove', id),
     run: (id: string) => invoke<void>('jobs:run', id),
-    feedback: (runId: number, verdict: 1 | -1 | null, note: string) => invoke<void>('jobs:feedback', runId, verdict, note),
-    review: (id: string) => invoke<{ proposed: boolean; reason: string }>('jobs:review', id),
-    decide: (id: string, approve: boolean) => invoke<Job>('jobs:decide', id, approve),
     onChanged: (cb: () => void) => on('jobs:changed', cb)
   },
   downloads: {

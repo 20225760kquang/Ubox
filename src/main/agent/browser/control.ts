@@ -1,7 +1,8 @@
-import type { WebContents } from 'electron'
+import type { BrowserWindow, WebContents } from 'electron'
 import type { Db } from '../../desktop/db'
 import type { Webviews } from '../../desktop/connectors/social'
 import { recipeOf, sameSite, serviceUrl, type Service } from '../../desktop/recipes'
+import { EDITABLE_FOCUS_JS, FIND_JS, POINT_JS, READ_JS, SNAPSHOT_JS, type Locator, type SkillStep } from './dom'
 
 /** Our scripts run in their own JS world: the page cannot see or tamper with them, but they share its DOM. */
 const WORLD = 999
@@ -10,188 +11,48 @@ const LOAD_TIMEOUT_MS = 8000
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 
-/**
- * Page text for the model, as a JS function source shared by the snapshot and read scripts.
- * Feeds (article / role=article / aria-posinset, the ARIA feed pattern used by Facebook, Threads, LinkedIn, X)
- * come back one item per block from the current scroll position down, since offscreen items are often unloaded.
- * Consecutive duplicate lines are dropped: some sites pad text with repeated filler to defeat scraping.
- */
-const READER = `(max) => {
-  const lines = (t) => t.split('\\n').map((l) => l.replace(/\\s+/g, ' ').trim()).filter((l, i, a) => l && l !== a[i - 1])
-  const FEED = 'article, [role=article], [aria-posinset]'
-  const items = [...document.querySelectorAll(FEED)]
-    .filter((el) => !el.parentElement || !el.parentElement.closest(FEED))
-    .filter((el) => el.getBoundingClientRect().bottom > 0 && el.innerText.trim().length > 40)
-  if (items.length >= 2) {
-    const per = Math.max(400, Math.floor(max / Math.min(items.length, 8)))
-    return items.slice(0, 8).map((el, i) => '### Mục ' + (i + 1) + '\\n' + lines(el.innerText).join('\\n').slice(0, per)).join('\\n\\n')
-  }
-  const main = document.querySelector('main, [role=main]') || document.body
-  return lines(main.innerText).join('\\n').slice(0, max)
-}`
-
-/** Shared by the snapshot and the skill locator, so a skill names elements exactly as the snapshot shows them. */
-const HELPERS = `
-  const SEL = 'a[href],button,input:not([type=hidden]),textarea,select,summary,[role=button],[role=link],[role=textbox],' +
-    '[role=searchbox],[role=combobox],[role=tab],[role=menuitem],[role=option],[role=checkbox],[role=switch],' +
-    '[role=treeitem],[role=gridcell],[contenteditable=""],[contenteditable=true],[onclick],[tabindex]:not([tabindex="-1"])'
-  const found = []
-  const walk = (root) => {
-    for (const el of root.querySelectorAll('*')) {
-      if (el.matches(SEL)) found.push(el)
-      if (el.shadowRoot) walk(el.shadowRoot)
-    }
-  }
-  walk(document)
-  const vw = innerWidth, vh = innerHeight
-  const visible = (el) => {
-    const r = el.getBoundingClientRect()
-    if (r.width < 2 || r.height < 2 || r.bottom < 0 || r.top > vh || r.right < 0 || r.left > vw) return false
-    const s = getComputedStyle(el)
-    return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05
-  }
-  const clean = (t) => (t || '').replace(/\\s+/g, ' ').trim()
-  const nameOf = (el) => {
-    const by = el.getAttribute('aria-labelledby')
-    const labelled = by && by.split(' ').map((id) => document.getElementById(id)?.innerText).join(' ')
-    return clean(el.getAttribute('aria-label') || labelled || el.labels?.[0]?.innerText || el.getAttribute('placeholder') ||
-      el.getAttribute('title') || el.querySelector?.('img[alt]')?.alt || el.innerText || el.getAttribute('name')).slice(0, 80)
-  }
-  const roleOf = (el) => {
-    const r = el.getAttribute('role')
-    if (r) return r
-    const t = el.tagName.toLowerCase()
-    if (t === 'a') return 'link'
-    if (t === 'input') {
-      const type = (el.type || 'text').toLowerCase()
-      return ['checkbox', 'radio', 'submit', 'button'].includes(type) ? (type === 'submit' ? 'button' : type) : 'textbox'
-    }
-    if (t === 'textarea' || el.isContentEditable) return 'textbox'
-    if (t === 'select') return 'combobox'
-    return t === 'button' || t === 'summary' ? 'button' : 'clickable'
-  }
-`
-
-/**
- * Lists visible interactive elements as `[ref] role "name"` lines and remembers them by ref,
- * the same text-snapshot approach browser-automation harnesses (Playwright MCP, Claude in Chrome) use.
- * Same-document only: cross-origin iframes are not reached.
- */
-const SNAPSHOT_JS = `(() => {
-  ${HELPERS}
-  const refs = []
-  const lines = []
-  for (const el of found) {
-    if (refs.length >= 150) break
-    if (!visible(el)) continue
-    // Skip wrappers whose only purpose is a focusable child already listed
-    if (refs.some((p) => p.contains(el) && roleOf(p) !== 'clickable')) continue
-    const role = roleOf(el)
-    const name = nameOf(el)
-    if (!name && role === 'clickable') continue
-    let extra = ''
-    if ('value' in el && role === 'textbox' && el.value) extra = ' value="' + clean(el.value).slice(0, 40) + '"'
-    if ('checked' in el && (role === 'checkbox' || role === 'radio')) extra = el.checked ? ' [x]' : ' [ ]'
-    if (el.isContentEditable && clean(el.innerText)) extra = ' value="' + clean(el.innerText).slice(0, 40) + '"'
-    refs.push(el)
-    lines.push('[' + refs.length + '] ' + role + ' "' + name + '"' + extra)
-  }
-  window.__agentRefs = refs
-  return {
-    title: document.title,
-    url: location.href,
-    elements: lines.join('\\n'),
-    text: (${READER})(3000)
-  }
-})()`
-
-const POINT_JS = (ref: number): string => `(() => {
-  const el = window.__agentRefs && window.__agentRefs[${ref - 1}]
-  if (!el || !el.isConnected) return null
-  el.scrollIntoView({ block: 'center', inline: 'center' })
-  const r = el.getBoundingClientRect()
-  return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }
-})()`
-
-const READ_JS = `(${READER})(12000)`
-
-/** Finds an element by role and name, as the snapshot shows them. */
-export interface Locator {
-  role?: string
-  /** Whole-name patterns, any of which may match; `*` is a wildcard, case is ignored (list VI and EN names) */
-  name: string | string[]
-  /** Clicks only if the element shows up shortly, e.g. a leftover "discard draft?" prompt; never fails the action */
-  optional?: boolean
-}
-
-/** One step of a skill action. Strings may hold `$param`, filled from the action's args. */
-export type SkillStep =
-  | { navigate: string }
-  /** `until`: what the click should bring up; clicked again (3 tries) while it does not show, as sites drop clicks that land while they lazy-load */
-  | { click: Locator & { until?: Locator } }
-  | { type: Locator & { text: string; submit?: boolean } }
-  | { press: string }
-  | { wait: Locator }
-  | { waitGone: Locator }
-  /** A read-only script of the skill, `async (args) => result`, run in the isolated world; its result ends the action */
-  | { read: string }
-
-const glob = (p: string): string => '^' + p.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$'
-
-/**
- * Center of the first element matching the locator, looking inside the topmost dialog when one is open.
- * Unlike the snapshot it ignores opacity, since sites hide native radios and checkboxes under their own drawing.
- */
-const FIND_JS = (loc: Locator): string => `(() => {
-  ${HELPERS}
-  const names = ${JSON.stringify([loc.name].flat().map(glob))}.map((p) => new RegExp(p, 'i'))
-  const role = ${JSON.stringify(loc.role ?? null)}
-  const dialogs = [...document.querySelectorAll('[role=dialog]')].filter((d) => d.getBoundingClientRect().height > 2)
-  const scope = dialogs[dialogs.length - 1]
-  const shown = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width >= 2 && r.height >= 2 && s.visibility !== 'hidden' && s.display !== 'none' }
-  const match = (el) => (!role || roleOf(el) === role) && names.some((re) => re.test(nameOf(el))) && shown(el)
-  const el = (scope && found.find((e) => scope.contains(e) && match(e))) || found.find(match)
-  if (!el) return null
-  el.scrollIntoView({ block: 'center', inline: 'center' })
-  const r = el.getBoundingClientRect()
-  return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }
-})()`
+export type { Locator, SkillStep }
 
 const STEP_TIMEOUT_MS = 8000
 const OPTIONAL_TIMEOUT_MS = 1500
 const UNTIL_TIMEOUT_MS = 3000
 const MAX_READ_CHARS = 8000
-
 const fill = (s: string, args: Record<string, string>): string => s.replace(/\$(\w+)/g, (m, k: string) => args[k] ?? m)
 
-/** True when keyboard focus sits in something typeable (looking through open shadow roots). */
-const EDITABLE_FOCUS_JS = `(() => {
-  let a = document.activeElement
-  while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement
-  if (!a) return false
-  if (a.isContentEditable || a.tagName === 'TEXTAREA') return true
-  return a.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'image'].includes(a.type)
-})()`
-
-/** Lets the AI agent drive the <webview> of any service the user added, with real input events. */
+/**
+ * Lets the AI agent drive the pages of the services the user added, with real input events. In the chat it drives
+ * the visible <webview>; for cron jobs (`show` null) each service opens in a hidden window with the same login, so a
+ * job never takes over the user's screen. Call `dispose()` when such a run ends.
+ */
 export class BrowserControl {
   /** Set when a run used the browser, so the UI can return to the chat afterwards. */
   touched = false
+  private hidden = new Map<string, BrowserWindow>()
 
   constructor(
     private webviews: Webviews,
     private db: Db,
-    /** Brings the service's webview on screen: hidden webviews have no layout, so clicks would miss */
-    private show: (serviceId: string) => void
+    /** Brings the service's webview on screen (hidden webviews have no layout, so clicks would miss); null = hidden windows */
+    private show: ((serviceId: string) => void) | null
   ) {}
+
+  dispose(): void {
+    for (const w of this.hidden.values()) if (!w.isDestroyed()) w.destroy()
+    this.hidden.clear()
+  }
+
+  /** The page the tools act on: the visible webview, or this run's hidden window for the service. */
+  private page(svc: Service): WebContents | undefined {
+    return this.show ? this.webviews.guest(svc.id) : this.hidden.get(svc.id)?.webContents
+  }
 
   listServices(): string {
     const lines = this.db
       .listServices()
       .filter((s) => s.enabled)
       .map((s) => {
-        const guest = this.webviews.guest(s.id)
-        return `- id=${s.id} · "${s.name}" (${recipeOf(s.recipe).name}) · ${guest ? guest.getURL() : 'chưa tải'}`
+        const guest = this.page(s)
+        return `- id=${s.id} · "${s.name}" (${recipeOf(s.recipe).name}) · ${guest ? guest.getURL() : this.show ? 'chưa tải' : 'chưa mở'}`
       })
     return lines.length ? lines.join('\n') : 'Người dùng chưa thêm dịch vụ nào.'
   }
@@ -203,17 +64,19 @@ export class BrowserControl {
 
   async click(service: string, ref: number): Promise<string> {
     const { svc, guest } = await this.open(service)
-    await this.clickPoint(guest, await this.refPoint(guest, ref))
+    const at = await this.refPoint(guest, ref)
+    await this.clickPoint(guest, at)
     await this.settle(guest)
-    return `Đã click [${ref}].\n\n${await this.describe(svc, guest)}`
+    return `Đã click [${ref}] ${at.label}.\n\n${await this.describe(svc, guest)}`
   }
 
   async type(service: string, ref: number, text: string, submit: boolean): Promise<string> {
     const { svc, guest } = await this.open(service)
-    if (!(await this.typeAt(guest, await this.refPoint(guest, ref), text, submit)))
+    const at = await this.refPoint(guest, ref)
+    if (!(await this.typeAt(guest, at, text, submit)))
       return `Không gõ: [${ref}] không phải ô nhập (sau khi click, con trỏ không nằm trong ô nào). Hãy snapshot lại và chọn đúng ô.\n\n${await this.describe(svc, guest)}`
     await this.settle(guest)
-    return `Đã nhập vào [${ref}]${submit ? ' và nhấn Enter' : ''}.\n\n${await this.describe(svc, guest)}`
+    return `Đã nhập vào [${ref}] ${at.label}${submit ? ' và nhấn Enter' : ''}.\n\n${await this.describe(svc, guest)}`
   }
 
   async press(service: string, key: string): Promise<string> {
@@ -345,13 +208,22 @@ export class BrowserControl {
     const q = service.trim().toLowerCase()
     const svc = all.find((s) => s.id === service) ?? all.find((s) => s.name.toLowerCase() === q)
     if (!svc) throw new Error(`Không tìm thấy dịch vụ "${service}". Gọi browser_list_services để xem danh sách.`)
-    this.touched = true
-    this.show(svc.id) // also wakes a hibernated service, whose webview only exists after this
-    let guest = this.webviews.guest(svc.id)
-    for (let waited = 0; !guest && waited < LOAD_TIMEOUT_MS; waited += 250) {
-      await sleep(250)
+    let guest: WebContents | undefined
+    if (this.show) {
+      this.touched = true
+      this.show(svc.id) // also wakes a hibernated service, whose webview only exists after this
       guest = this.webviews.guest(svc.id)
-    }
+      for (let waited = 0; !guest && waited < LOAD_TIMEOUT_MS; waited += 250) {
+        await sleep(250)
+        guest = this.webviews.guest(svc.id)
+      }
+    } else if (!this.hidden.has(svc.id)) {
+      const win = this.webviews.readerWindow(svc.id)
+      this.hidden.set(svc.id, win)
+      guest = win.webContents
+      await guest.loadURL(serviceUrl(svc)).catch(() => {}) // redirects reject with ERR_ABORTED but still land somewhere
+      await this.settle(guest)
+    } else guest = this.page(svc)
     if (!guest) throw new Error(`Dịch vụ "${svc.name}" chưa tải xong, thử lại sau.`)
     await sleep(300)
     if (guest.isLoading()) await this.settle(guest)
@@ -384,8 +256,9 @@ export class BrowserControl {
     ].join('\n')
   }
 
-  private async refPoint(guest: WebContents, ref: number): Promise<{ x: number; y: number }> {
-    const p = (await guest.executeJavaScriptInIsolatedWorld(WORLD, [{ code: POINT_JS(ref) }])) as { x: number; y: number } | null
+  /** Where to click for `ref`, and what it is (`button "Đăng"`), so the step log says what was clicked. */
+  private async refPoint(guest: WebContents, ref: number): Promise<{ x: number; y: number; label: string }> {
+    const p = (await guest.executeJavaScriptInIsolatedWorld(WORLD, [{ code: POINT_JS(ref) }])) as { x: number; y: number; label: string } | null
     if (!p) throw new Error(`Ref [${ref}] không còn trên trang; gọi browser_snapshot để lấy ref mới.`)
     await sleep(150) // let scrollIntoView finish
     return p

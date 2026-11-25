@@ -12,8 +12,6 @@ export function badgeFromTitle(title: string): number {
 
 /** Chromium's code for a navigation replaced by another one, which is not a failure. */
 const ERR_ABORTED = -3
-/** Shorter looks are scrolling past, not interest */
-const MIN_DWELL_MS = 5000
 
 export default function SocialView({
   service,
@@ -56,57 +54,6 @@ export default function SocialView({
       cb.current.onRef(null)
     }
   }, [attempt, service.id])
-
-  // Behaviour learning: how long each page stays on screen (metadata only; main drops it when learning is off)
-  const page = useRef<{ url: string; title: string; start: number } | null>(null)
-  const shown = useRef(visible)
-  const flush = useCallback((): void => {
-    const p = page.current
-    page.current = null
-    if (p && Date.now() - p.start >= MIN_DWELL_MS)
-      void window.api.activity.log({ serviceId: service.id, url: p.url, title: p.title, dwellMs: Date.now() - p.start })
-  }, [service.id])
-  const begin = useCallback((): void => {
-    flush()
-    const el = ref.current as unknown as WebviewTag | null
-    if (!el || !shown.current || document.hidden) return
-    try {
-      page.current = { url: el.getURL(), title: el.getTitle().replace(/^\(\d+\+?\)\s*/, ''), start: Date.now() }
-    } catch {
-      // not attached yet
-    }
-  }, [flush])
-  useEffect(() => {
-    shown.current = visible
-    if (visible) begin()
-    else flush()
-  }, [visible, begin, flush])
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const onNav = (e: Event): void => {
-      if ((e as Event & { isMainFrame?: boolean }).isMainFrame === false) return
-      begin()
-    }
-    const onTitle = (e: Event): void => {
-      if (page.current) page.current.title = (e as Event & { title: string }).title.replace(/^\(\d+\+?\)\s*/, '')
-    }
-    const onVisibility = (): void => {
-      if (document.hidden) flush()
-      else if (shown.current) begin()
-    }
-    el.addEventListener('did-navigate', onNav)
-    el.addEventListener('did-navigate-in-page', onNav)
-    el.addEventListener('page-title-updated', onTitle)
-    document.addEventListener('visibilitychange', onVisibility)
-    return () => {
-      el.removeEventListener('did-navigate', onNav)
-      el.removeEventListener('did-navigate-in-page', onNav)
-      el.removeEventListener('page-title-updated', onTitle)
-      document.removeEventListener('visibilitychange', onVisibility)
-      flush()
-    }
-  }, [attempt, begin, flush])
 
   const retry = (): void => {
     setFailure(null)
