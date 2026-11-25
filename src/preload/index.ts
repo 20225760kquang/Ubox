@@ -1,12 +1,12 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { Source } from '../main/connectors/types'
-import type { ChatMessage, Conversation, Job, JobRun } from '../main/db'
-import type { JobInput } from '../main/agent/scheduler'
-import type { AppSettings } from '../main/settings'
-import type { AgentStep } from '../main/ai/assistant'
-import type { CustomApp, Service, ServicePatch, Workspace } from '../main/recipes'
-import type { Download } from '../main/downloads'
-import type { BotStatus } from '../main/channels/telegram-bot'
+import type { Source } from '../main/desktop/connectors/types'
+import type { ChatMessage, Conversation, Job, JobRun } from '../main/desktop/db'
+import type { JobInput } from '../main/agent/cron/scheduler'
+import type { AppSettings } from '../main/desktop/settings'
+import type { AgentStep } from '../main/agent/core/runner'
+import type { CustomApp, Service, ServicePatch, Workspace } from '../main/desktop/recipes'
+import type { Download } from '../main/desktop/downloads'
+import type { BotStatus } from '../main/agent/channels/telegram-bot'
 
 type Unsubscribe = () => void
 

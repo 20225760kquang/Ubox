@@ -1,7 +1,7 @@
-import { t } from '../../../../main/i18n'
+import { t } from '../../../../main/desktop/i18n'
 import { useEffect, useState } from 'react'
-import type { Job } from '../../../../main/db'
-import { MAX_INTEREST_CHARS, MAX_PROFILE_CHARS } from '../../../../main/recipes'
+import type { Job } from '../../../../main/desktop/db'
+import { MAX_INTEREST_CHARS, MAX_PROFILE_CHARS } from '../../../../main/desktop/recipes'
 import { Button, inputClass } from '../../ui'
 import { Card, errorText, Page, SaveBar, useSettingsForm } from '../form'
 

@@ -1,6 +1,6 @@
-import { t } from '../i18n'
+import { t } from '../desktop/i18n'
 import { createHash } from 'node:crypto'
-import type { Webviews } from '../connectors/social'
+import type { Webviews } from '../desktop/connectors/social'
 
 /** Same isolated world as the chat agent's browser tools: the page cannot see or alter the script. */
 const WORLD = 999

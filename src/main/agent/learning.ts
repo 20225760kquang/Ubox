@@ -1,5 +1,5 @@
-import { outputLanguage } from '../i18n'
-import { extractJson } from '../ai/client'
+import { outputLanguage } from '../desktop/i18n'
+import { extractJson } from './core/llm'
 import { MAX_PLAYBOOK_CHARS } from './filter'
 
 /**

@@ -1,5 +1,5 @@
-import { t } from '../i18n'
-import type { AgentStep } from './assistant'
+import { t } from '../../desktop/i18n'
+import type { AgentStep } from './runner'
 
 /** How a tool call reads to the user, in the chat UI and in Telegram. No Node imports: the renderer uses it too. */
 const STEP_LABEL: Record<string, string> = {

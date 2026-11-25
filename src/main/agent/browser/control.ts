@@ -1,7 +1,7 @@
 import type { WebContents } from 'electron'
-import type { Db } from './db'
-import type { Webviews } from './connectors/social'
-import { recipeOf, sameSite, serviceUrl, type Service } from './recipes'
+import type { Db } from '../../desktop/db'
+import type { Webviews } from '../../desktop/connectors/social'
+import { recipeOf, sameSite, serviceUrl, type Service } from '../../desktop/recipes'
 
 /** Our scripts run in their own JS world: the page cannot see or tamper with them, but they share its DOM. */
 const WORLD = 999

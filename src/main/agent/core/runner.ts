@@ -1,4 +1,4 @@
-import { locale, outputLanguage, t } from '../i18n'
+import { locale, outputLanguage, t } from '../../desktop/i18n'
 import {
   Agent,
   MaxTurnsExceededError,
@@ -10,8 +10,8 @@ import {
   user,
   type Usage
 } from '@openai/agents'
-import { runTool, toolSpecs, type ToolContext } from './tools'
-import { RECIPES } from '../recipes'
+import { runTool, toolSpecs, type ToolContext } from '../tools/index'
+import { RECIPES } from '../../desktop/recipes'
 import { skillsPrompt } from '../skills'
 import { traced, type TraceInfo } from './trace'
 

@@ -1,7 +1,7 @@
-import { t } from '../../../main/i18n'
+import { t } from '../../../main/desktop/i18n'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DidFailLoadEvent, WebviewTag } from 'electron'
-import { partitionFor, serviceUrl, type Service } from '../../../main/recipes'
+import { partitionFor, serviceUrl, type Service } from '../../../main/desktop/recipes'
 import { Button } from '../ui'
 
 /** Parses the unread count sites put in the tab title, e.g. "(3) Facebook". */

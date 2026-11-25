@@ -1,4 +1,4 @@
-import type { Llm } from './client'
+import type { Llm } from './llm'
 
 export const TITLE_SYSTEM = `Đặt tiêu đề ngắn (3–8 từ) cho cuộc trò chuyện bắt đầu bằng tin nhắn của người dùng dưới đây.
 Viết đúng ngôn ngữ người dùng dùng, nêu chủ đề chính, không dấu câu ở cuối, không ngoặc kép, không giải thích.

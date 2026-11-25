@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Db } from '../src/main/db'
+import { Db } from '../src/main/desktop/db'
 import { buildInterestsPrompt, cleanActivityUrl, parseInterests } from '../src/main/agent/interests'
 
 const DAY = 86_400_000

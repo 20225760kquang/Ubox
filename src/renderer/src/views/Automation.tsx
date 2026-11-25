@@ -1,8 +1,8 @@
-import { locale, t } from '../../../main/i18n'
+import { locale, t } from '../../../main/desktop/i18n'
 import { useCallback, useEffect, useState } from 'react'
-import type { Delivery, Job, JobKind, JobRun, JobStatus } from '../../../main/db'
-import type { JobInput } from '../../../main/agent/scheduler'
-import { MAX_PLAYBOOK_CHARS, type Service } from '../../../main/recipes'
+import type { Delivery, Job, JobKind, JobRun, JobStatus } from '../../../main/desktop/db'
+import type { JobInput } from '../../../main/agent/cron/scheduler'
+import { MAX_PLAYBOOK_CHARS, type Service } from '../../../main/desktop/recipes'
 import { Button, inputClass } from '../ui'
 
 type JobView = Job & { running: boolean; feedbackPending: number }

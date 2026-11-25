@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { Db } from '../src/main/db'
-import { chat, runAssistant, sdkTools, validateImages, type AgentStep } from '../src/main/ai/assistant'
-import type { ToolContext } from '../src/main/ai/tools'
+import { Db } from '../src/main/desktop/db'
+import { chat, runAssistant, sdkTools, validateImages, type AgentStep } from '../src/main/agent/core/runner'
+import type { ToolContext } from '../src/main/agent/tools/index'
 
 describe('chat', () => {
   it('persists both turns and continues the same conversation with its history', async () => {

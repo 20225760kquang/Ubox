@@ -1,7 +1,7 @@
-import { outputLanguage } from '../i18n'
-import { extractJson } from '../ai/client'
-import type { ActivitySummary } from '../db'
-import { MAX_INTEREST_CHARS } from '../recipes'
+import { outputLanguage } from '../desktop/i18n'
+import { extractJson } from './core/llm'
+import type { ActivitySummary } from '../desktop/db'
+import { MAX_INTEREST_CHARS } from '../desktop/recipes'
 
 const MAX_LINES = 12
 const MAX_LINE = 80

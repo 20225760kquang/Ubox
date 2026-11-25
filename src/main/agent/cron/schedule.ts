@@ -1,4 +1,4 @@
-import { t } from '../i18n'
+import { t } from '../../desktop/i18n'
 
 /**
  * Schedules for agent jobs. Ported from Hermes Agent (MIT, Nous Research) `cron/jobs.py`:

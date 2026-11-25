@@ -1,9 +1,9 @@
 import { z } from 'zod'
 import type OpenAI from 'openai'
-import type { Db, Delivery } from '../db'
-import type { Llm } from './client'
-import type { BrowserControl } from '../browser'
-import type { Scheduler } from '../agent/scheduler'
+import type { Db, Delivery } from '../../desktop/db'
+import type { Llm } from '../core/llm'
+import type { BrowserControl } from '../browser/control'
+import type { Scheduler } from '../cron/scheduler'
 import { runSkill } from '../skills'
 
 export interface ToolContext {

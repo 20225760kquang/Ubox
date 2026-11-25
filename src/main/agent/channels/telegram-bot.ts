@@ -1,6 +1,6 @@
-import { t } from '../i18n'
-import type { AgentStep } from '../ai/assistant'
-import { describeStep } from '../ai/steps'
+import { t } from '../../desktop/i18n'
+import type { AgentStep } from '../core/runner'
+import { describeStep } from '../core/steps'
 import { escapeHtml, MAX_CHUNK, splitMarkdown, toTelegramHtml } from './telegram-format'
 
 /**

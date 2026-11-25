@@ -1,11 +1,11 @@
-import type { BrowserControl, SkillStep } from '../browser'
+import type { BrowserControl, SkillStep } from '../browser/control'
 
 /**
  * Skills: per-site workflows packaged as SKILL.md (what the model reads) plus `actions/*.json` step lists and
  * read-only `actions/*.js` scripts that run without the model in the loop. Bundled with the app, read-only.
  * shortcut: no learned updates yet; a failed step hands the page back to the model, see .docs/implement/feat-skills.md.
  */
-const FILES = import.meta.glob('./*/**/*.{md,json,js}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+const FILES = import.meta.glob('./bundled/*/**/*.{md,json,js}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 
 export interface Skill {
   name: string
@@ -20,7 +20,7 @@ export interface Skill {
 export function parseSkills(files: Record<string, string>): Skill[] {
   const byDir = new Map<string, Record<string, string>>()
   for (const [path, text] of Object.entries(files)) {
-    const [, dir, rest] = path.match(/^\.\/([^/]+)\/(.+)$/) ?? []
+    const [, dir, rest] = path.match(/^\.\/bundled\/([^/]+)\/(.+)$/) ?? []
     if (!dir) continue
     byDir.set(dir, { ...byDir.get(dir), [rest]: text })
   }

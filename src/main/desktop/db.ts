@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3'
 import { randomUUID } from 'node:crypto'
 import type { Source } from './connectors/types'
-import type { Schedule } from './agent/schedule'
+import type { Schedule } from '../agent/cron/schedule'
 import { DEFAULT_SERVICE_OPTIONS, type CustomApp, type Service, type ServicePatch, type Workspace } from './recipes'
 
 const SCHEMA = `

@@ -1,6 +1,6 @@
-import { t } from '../../../main/i18n'
+import { t } from '../../../main/desktop/i18n'
 import { useState } from 'react'
-import type { Service, Workspace } from '../../../main/recipes'
+import type { Service, Workspace } from '../../../main/desktop/recipes'
 import { EditWorkspace, WorkspaceList } from './WorkspaceDialog'
 
 /** The workspaces, a create box, and each one's settings in a dialog. */

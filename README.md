@@ -18,13 +18,20 @@ Dịch vụ được thêm qua UI (thêm cùng nền tảng nhiều lần = nhi�
 
 ```
 src/main/            tiến trình chính (Electron)
-  recipes.ts         catalog 12 nền tảng, kiểu Service/Workspace, danh sách nhà cung cấp AI
-  connectors/        Telegram, webview (phiên theo dịch vụ), registry, kiểu Item chung
-  ai/                client LLM, phân loại, soạn nháp; trợ lý = harness OpenAI Agents SDK + tools
-  browser.ts         agent điều khiển <webview> của dịch vụ: snapshot có ref, click/gõ bằng sự kiện input thật
-  db.ts              SQLite + FTS5 (tìm kiếm không dấu); dịch vụ, workspace, lịch sử chat
-  settings.ts        cài đặt; secret mã hoá bằng keyring hệ điều hành
-  reminders.ts       nhắc tin cần trả lời
+  index.ts           điểm vào: nối desktop + agent, IPC
+  desktop/           phần không liên quan AI
+    recipes.ts       catalog nền tảng, kiểu Service/Workspace, danh sách nhà cung cấp AI
+    connectors/      webview (phiên theo dịch vụ, cửa sổ ẩn), avatar
+    db.ts            SQLite + FTS5 (tìm kiếm không dấu); dịch vụ, workspace, lịch sử chat, job
+    settings.ts      cài đặt; secret mã hoá bằng keyring hệ điều hành
+  agent/             trợ lý AI (harness OpenAI Agents SDK)
+    core/            vòng lặp agent, client LLM, tracing, đặt tiêu đề
+    tools/           định nghĩa tool
+    browser/         điều khiển <webview>: snapshot có ref, click/gõ bằng sự kiện input thật, chạy bước skill
+    skills/          skill theo web app (bundled/)
+    cron/            cronjob
+    channels/        Telegram
+    eval/            benchmark
 src/preload/         cầu nối IPC cho UI; hook thông báo cho webview
 src/renderer/        giao diện React + Tailwind
 ```

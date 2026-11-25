@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { Db } from '../src/main/db'
-import { runTool, toolSpecs, type ToolContext } from '../src/main/ai/tools'
+import { Db } from '../src/main/desktop/db'
+import { runTool, toolSpecs, type ToolContext } from '../src/main/agent/tools/index'
 
 let ctx: ToolContext
 
@@ -22,7 +22,7 @@ describe('assistant tools', () => {
   })
 
   it('manage_jobs creates, finds by name, pauses and removes jobs; refuses in background runs', async () => {
-    const { Scheduler } = await import('../src/main/agent/scheduler')
+    const { Scheduler } = await import('../src/main/agent/cron/scheduler')
     const noop = async (): Promise<never> => Promise.reject(new Error('unused'))
     const jobs = new Scheduler({ db: ctx.db, runAgent: noop, summarize: noop, read: noop, readPost: noop, notify: () => {}, changed: () => {} })
     expect(await runTool('manage_jobs', JSON.stringify({ action: 'list' }), ctx)).toMatch(/Không khả dụng/)
@@ -40,7 +40,7 @@ describe('assistant tools', () => {
     expect(ctx.db.listJobs()).toEqual([])
   })
   it('a job made in a chat reports back there (Hermes origin), and the choice can change or fall back to the app', async () => {
-    const { Scheduler } = await import('../src/main/agent/scheduler')
+    const { Scheduler } = await import('../src/main/agent/cron/scheduler')
     const noop = async (): Promise<never> => Promise.reject(new Error('unused'))
     const jobs = new Scheduler({ db: ctx.db, runAgent: noop, summarize: noop, read: noop, readPost: noop, notify: () => {}, changed: () => {} })
     const create = (origin?: { channel: 'chat' | 'telegram'; conversationId: string | null }) =>

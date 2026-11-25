@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { Db, toFtsQuery } from '../src/main/db'
+import { Db, toFtsQuery } from '../src/main/desktop/db'
 
 let db: Db
 beforeEach(() => {

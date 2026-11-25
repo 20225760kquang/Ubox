@@ -1,6 +1,6 @@
-import { LANGUAGES, t } from '../../../main/i18n'
+import { LANGUAGES, t } from '../../../main/desktop/i18n'
 import { useEffect, useState } from 'react'
-import type { AppSettings } from '../../../main/settings'
+import type { AppSettings } from '../../../main/desktop/settings'
 import { RecoveryCode } from './LockScreen'
 import { Button, inputClass } from '../ui'
 import { Field, SaveBar, useSettingsForm } from './form'

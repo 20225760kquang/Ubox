@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseSkills, SKILLS, skillsPrompt } from '../src/main/skills'
+import { parseSkills, SKILLS, skillsPrompt } from '../src/main/agent/skills'
 
 describe('skills', () => {
   it('loads bundled skills with valid action steps and their read scripts', () => {
@@ -15,7 +15,7 @@ describe('skills', () => {
   })
 
   it('rejects a skill whose name differs from its folder', () => {
-    expect(() => parseSkills({ './a/SKILL.md': '---\nname: b\nrecipe: facebook\n---\nx' })).toThrow()
-    expect(parseSkills({ './a/notes.md': 'x' })).toEqual([])
+    expect(() => parseSkills({ './bundled/a/SKILL.md': '---\nname: b\nrecipe: facebook\n---\nx' })).toThrow()
+    expect(parseSkills({ './bundled/a/notes.md': 'x' })).toEqual([])
   })
 })

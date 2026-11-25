@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { describe, expect, it } from 'vitest'
-import { Db } from '../src/main/db'
+import { Db } from '../src/main/desktop/db'
 import { buildFilterPrompt, MAX_PLAYBOOK_CHARS, parseFilter } from '../src/main/agent/filter'
 import { buildReviewPrompt, parseReview } from '../src/main/agent/learning'
 

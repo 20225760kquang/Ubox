@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { escapeHtml, splitMarkdown, toTelegramHtml } from '../src/main/channels/telegram-format'
+import { escapeHtml, splitMarkdown, toTelegramHtml } from '../src/main/agent/channels/telegram-format'
 
 describe('toTelegramHtml', () => {
   it('maps the agent Markdown to Telegram HTML', () => {

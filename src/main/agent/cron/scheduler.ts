@@ -1,11 +1,11 @@
-import { locale, outputLanguage, t } from '../i18n'
+import { locale, outputLanguage, t } from '../../desktop/i18n'
 import { randomUUID } from 'node:crypto'
-import type { Db, Delivery, Job, JobKind, JobStatus, PostState } from '../db'
-import { isHttpsUrl, sameSite, serviceUrl } from '../recipes'
+import type { Db, Delivery, Job, JobKind, JobStatus, PostState } from '../../desktop/db'
+import { isHttpsUrl, sameSite, serviceUrl } from '../../desktop/recipes'
 import { nextRun, parseDuration, parseSchedule, planDue } from './schedule'
-import { itemKey, type PostSnapshot } from './reader'
-import { buildFilterPrompt, buildPostPrompt, FILTER_SYSTEM, MAX_PLAYBOOK_CHARS, parseFilter, POST_SYSTEM } from './filter'
-import { buildReviewPrompt, parseReview, REVIEW_SYSTEM } from './learning'
+import { itemKey, type PostSnapshot } from '../reader'
+import { buildFilterPrompt, buildPostPrompt, FILTER_SYSTEM, MAX_PLAYBOOK_CHARS, parseFilter, POST_SYSTEM } from '../filter'
+import { buildReviewPrompt, parseReview, REVIEW_SYSTEM } from '../learning'
 
 const TICK_MS = 60_000
 /** Watches start up to this much later than scheduled, so reads never look like clockwork to the site */

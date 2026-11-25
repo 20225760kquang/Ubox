@@ -1,4 +1,4 @@
-import { setLang } from '../../main/i18n'
+import { setLang } from '../../main/desktop/i18n'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'

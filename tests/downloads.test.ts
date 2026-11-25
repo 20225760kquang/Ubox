@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { safeFilename, uniquePath } from '../src/main/downloads'
+import { safeFilename, uniquePath } from '../src/main/desktop/downloads'
 
 describe('safeFilename', () => {
   it('strips directories and rejects dot names', () => {

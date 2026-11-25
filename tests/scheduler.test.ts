@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Db } from '../src/main/db'
-import { Scheduler, type SchedulerDeps } from '../src/main/agent/scheduler'
+import { Db } from '../src/main/desktop/db'
+import { Scheduler, type SchedulerDeps } from '../src/main/agent/cron/scheduler'
 import type { PostSnapshot } from '../src/main/agent/reader'
 
 const MIN = 60_000

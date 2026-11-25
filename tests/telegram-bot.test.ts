@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { parseAllowedUsers, TelegramBot, type BotDeps, type BotStatus } from '../src/main/channels/telegram-bot'
+import { parseAllowedUsers, TelegramBot, type BotDeps, type BotStatus } from '../src/main/agent/channels/telegram-bot'
 
 const OWNER = 111
 const STRANGER = 999

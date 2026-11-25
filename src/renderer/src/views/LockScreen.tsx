@@ -1,4 +1,4 @@
-import { t } from '../../../main/i18n'
+import { t } from '../../../main/desktop/i18n'
 import { useState } from 'react'
 import { Button, inputClass } from '../ui'
 import uboxLogo from '../assets/ubox.svg'

@@ -1,6 +1,6 @@
-import { t } from '../../../main/i18n'
+import { t } from '../../../main/desktop/i18n'
 import { useState } from 'react'
-import { MAX_ICON_CHARS, recipeOf, type Service, type ServiceOptions, type Workspace } from '../../../main/recipes'
+import { MAX_ICON_CHARS, recipeOf, type Service, type ServiceOptions, type Workspace } from '../../../main/desktop/recipes'
 import { Button, Dialog, inputClass, ServiceIcon, Switch } from '../ui'
 import { errorText } from './form'
 

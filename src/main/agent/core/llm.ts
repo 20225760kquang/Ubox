@@ -1,8 +1,8 @@
-import { t } from '../i18n'
+import { t } from '../../desktop/i18n'
 import OpenAI from 'openai'
-import type { SettingsStore } from '../settings'
-import { makeFetch } from '../net'
-import { PROVIDERS } from '../recipes'
+import type { SettingsStore } from '../../desktop/settings'
+import { makeFetch } from '../../desktop/net'
+import { PROVIDERS } from '../../desktop/recipes'
 
 export interface Llm {
   client: OpenAI
