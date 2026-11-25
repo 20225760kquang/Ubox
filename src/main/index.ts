@@ -173,7 +173,9 @@ app.whenReady().then(async () => {
           extraInstructions: cronPrompt(),
           trace: { workflow: 'Ubox cron', tags: ['cron'] },
           tools: CRON_RUN_TOOLS,
-          signal: AbortSignal.timeout(10 * 60_000)
+          // Unattended jobs get twice the chat's step budget, and the time to spend it
+          maxTurns: 60,
+          signal: AbortSignal.timeout(20 * 60_000)
         })
       } finally {
         hidden.dispose()
