@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { runSkill } from '../skills'
+import { runSkill, STEP_EXAMPLE } from '../skills'
 import { service, tool } from './define'
 
 export const SKILL_TOOLS = {
@@ -31,8 +31,9 @@ export const SKILL_TOOLS = {
     description:
       'Tạo hoặc sửa skill để lần sau làm nhanh và đúng hơn. action: create (name, recipe = id nền tảng vd. "gmail", ' +
       'description một dòng, content = thân SKILL.md: quy trình, quy tắc, tham số các action) | patch (name, old_text, new_text: ' +
-      'thay đúng một đoạn của SKILL.md) | write_action (name, action_name, steps: mảng bước navigate/click/type/press/wait/waitGone, ' +
-      'phần tử tìm theo {role, name} như nhãn trong snapshot, không dùng số ref) | delete (name; chuyển vào lưu trữ). ' +
+      'thay đúng một đoạn của SKILL.md) | write_action (name, action_name, steps: mảng bước, mỗi bước một object có đúng một khoá ' +
+      `navigate/click/type/press/wait/waitGone, phần tử tìm theo {role, name} như nhãn trong snapshot, không dùng số ref; vd. ${STEP_EXAMPLE}) | ` +
+      'delete (name; chuyển vào lưu trữ). ' +
       'patch, delete và ghi đè action có sẵn cần skill_view skill đó trước trong cùng lượt.',
     schema: z.object({
       action: z.enum(['create', 'patch', 'write_action', 'delete']),

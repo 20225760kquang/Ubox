@@ -63,6 +63,11 @@ const STEPS = z
   .min(1)
   .max(30)
 
+/** The exact shape of an action, shown to the model in the tool description and in every rejection */
+export const STEP_EXAMPLE =
+  '[{"navigate":"https://mail.google.com/"},{"click":{"role":"button","name":["Soạn thư","Compose"],"until":{"role":"textbox","name":"Tiêu đề*"}}},' +
+  '{"type":{"role":"textbox","name":["Tiêu đề*","Subject*"],"text":"$subject"}},{"press":"Escape"},{"wait":{"role":"dialog","name":"*"}}]'
+
 const NAME = /^[a-z0-9-]{3,40}$/
 const MAX_BODY = 6000
 
@@ -158,7 +163,8 @@ export class SkillLibrary {
     if (!/^[a-z0-9_]{2,40}$/.test(action)) throw new Error('Tên action: 2–40 ký tự a-z, 0-9, gạch dưới (vd. read_inbox).')
     const parsed = STEPS.safeParse(steps)
     // The schema has no `read` step, so an agent-written action can never run code
-    if (!parsed.success) throw new Error(`Bước không hợp lệ (chỉ navigate, click, type, press, wait, waitGone): ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`)
+    if (!parsed.success)
+      throw new Error(`Bước không hợp lệ (chỉ navigate, click, type, press, wait, waitGone): ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}. Mỗi bước là một object có đúng một khoá là tên bước, vd. ${STEP_EXAMPLE}`)
     const bad = scanContent(JSON.stringify(parsed.data))
     if (bad) throw new Error(`Không lưu: nội dung ${bad}.`)
     this.own(s)
