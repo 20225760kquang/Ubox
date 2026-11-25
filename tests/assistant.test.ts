@@ -5,7 +5,7 @@ import { MemoryStore } from '../src/main/agent/memory/store'
 import { SkillLibrary } from '../src/main/agent/skills'
 import { describe, expect, it, vi } from 'vitest'
 import { Db } from '../src/main/desktop/db'
-import { chat, runAssistant, sdkTools, validateImages, type AgentStep } from '../src/main/agent/core/runner'
+import { chat, runAssistant, sdkTools, validateImages, type AgentStep } from '../src/main/agent/core/agent_loop'
 import type { ToolContext } from '../src/main/agent/tools/index'
 
 describe('chat', () => {

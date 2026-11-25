@@ -1,5 +1,5 @@
 import type { ChatMessage, Db } from '../../desktop/db'
-import type { ChatTurn } from '../core/runner'
+import type { ChatTurn } from '../core/agent_loop'
 import { reviewPrompt } from '../instructions/build'
 
 /**

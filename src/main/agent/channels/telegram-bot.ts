@@ -1,5 +1,5 @@
 import { t } from '../../desktop/i18n'
-import type { AgentStep } from '../core/runner'
+import type { AgentStep } from '../core/agent_loop'
 import { describeStep } from '../core/steps'
 import { escapeHtml, MAX_CHUNK, splitMarkdown, toTelegramHtml } from './telegram-format'
 

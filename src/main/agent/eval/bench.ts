@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs'
-import { runAssistant, type AgentStep, type RunStats } from '../core/runner'
+import { runAssistant, type AgentStep, type RunStats } from '../core/agent_loop'
 import { TOOLS, type ToolContext } from '../tools/index'
 import type { SkillStep } from '../browser/control'
 

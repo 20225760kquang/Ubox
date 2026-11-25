@@ -5,7 +5,7 @@ import { moveTo, recipeOf, serviceUrl, type Service, type Workspace } from '../.
 import Assistant, { type AgentTarget } from './views/Assistant'
 import { describeStep } from '../../main/agent/core/steps'
 import { ServiceMenu } from './views/ServiceMenu'
-import type { AgentStep } from '../../main/agent/core/runner'
+import type { AgentStep } from '../../main/agent/core/agent_loop'
 import Settings from './views/Settings'
 import Services from './views/Services'
 import Workspaces from './views/Workspaces'

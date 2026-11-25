@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { cleanTitle, generateTitle } from '../src/main/agent/core/title'
+import { cleanTitle, generateTitle } from '../src/main/agent/core/build_session_title'
 import type { Llm } from '../src/main/agent/core/llm'
 
 const llm = (create: (...a: unknown[]) => unknown): Llm => ({ client: { chat: { completions: { create } } }, model: 'chat-model' }) as unknown as Llm
