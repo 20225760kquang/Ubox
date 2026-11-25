@@ -1,7 +1,7 @@
 import type { BrowserWindow, WebContents } from 'electron'
 import type { Db } from '../../desktop/db'
 import type { Webviews } from '../../desktop/connectors/social'
-import { recipeOf, sameSite, serviceUrl, type Service } from '../../desktop/recipes'
+import { isHttpsUrl, recipeOf, sameSite, serviceUrl, type Service } from '../../desktop/recipes'
 import { EDITABLE_FOCUS_JS, FIND_JS, FOCUS_JS, POINT_JS, READ_JS, REF_LABEL_JS, SNAPSHOT_JS, type Locator, type SkillStep } from './dom'
 
 /** Our scripts run in their own JS world: the page cannot see or tamper with them, but they share its DOM. */
@@ -33,7 +33,9 @@ export class BrowserControl {
     private webviews: Webviews,
     private db: Db,
     /** Brings the service's webview on screen (hidden webviews have no layout, so clicks would miss); null = hidden windows */
-    private show: ((serviceId: string) => void) | null
+    private show: ((serviceId: string) => void) | null,
+    /** Hidden windows open on the page the user has open in that service (chat: "this post"), not its home page */
+    private fromVisible = false
   ) {}
 
   dispose(): void {
@@ -52,7 +54,9 @@ export class BrowserControl {
       .filter((s) => s.enabled)
       .map((s) => {
         const guest = this.page(s)
-        return `- id=${s.id} · "${s.name}" (${recipeOf(s.recipe).name}) · ${guest ? guest.getURL() : this.show ? 'chưa tải' : 'chưa mở'}`
+        const seen = !this.show && this.fromVisible ? this.webviews.guest(s.id)?.getURL() : undefined
+        const at = guest ? guest.getURL() : this.show ? 'chưa tải' : seen ? `chưa mở; người dùng đang xem ${seen}` : 'chưa mở'
+        return `- id=${s.id} · "${s.name}" (${recipeOf(s.recipe).name}) · ${at}`
       })
     return lines.length ? lines.join('\n') : 'Người dùng chưa thêm dịch vụ nào.'
   }
@@ -233,7 +237,9 @@ export class BrowserControl {
       const win = this.webviews.readerWindow(svc.id)
       this.hidden.set(svc.id, win)
       guest = win.webContents
-      await guest.loadURL(serviceUrl(svc)).catch(() => {}) // redirects reject with ERR_ABORTED but still land somewhere
+      const seen = this.fromVisible ? this.webviews.guest(svc.id)?.getURL() : undefined
+      const start = seen && isHttpsUrl(seen) && sameSite(seen, serviceUrl(svc)) ? seen : serviceUrl(svc)
+      await guest.loadURL(start).catch(() => {}) // redirects reject with ERR_ABORTED but still land somewhere
       await this.settle(guest)
     } else guest = this.page(svc)
     if (!guest) throw new Error(`Dịch vụ "${svc.name}" chưa tải xong, thử lại sau.`)

@@ -203,8 +203,6 @@ app.whenReady().then(async () => {
           extraInstructions: cronPrompt(),
           trace: { workflow: 'Ubox cron', tags: ['cron'] },
           tools: CRON_RUN_TOOLS,
-          // Unattended jobs get twice the chat's step budget, and the time to spend it
-          maxTurns: 60,
           signal: deadline.signal,
           approve
         })
@@ -284,7 +282,10 @@ app.whenReady().then(async () => {
     db.renameConversation(String(id), name, true)
   })
   ipcMain.handle('chat:get', (_e, id: string) => db.getChat(String(id)))
-  ipcMain.handle('chat:delete', (_e, id: string) => db.deleteConversation(String(id)))
+  ipcMain.handle('chat:delete', (_e, id: string) => {
+    releaseChatBrowser(String(id), 0)
+    db.deleteConversation(String(id))
+  })
   // One agent run at a time; the chat UI disables sending while busy
   let running: AbortController | null = null
   /**
@@ -307,6 +308,28 @@ app.whenReady().then(async () => {
     }
     db.addChatMessage(id, 'assistant', `**${title}** · ${new Date().toLocaleString(locale())}\n\n${text}`)
     send('chat:updated', { conversationId: id })
+  }
+
+  /**
+   * Hidden windows of one app conversation. They outlive the turn by CHAT_BROWSER_IDLE_MS, so a follow-up such as
+   * "now send it" finds the page as the last turn left it; then they close.
+   */
+  const CHAT_BROWSER_IDLE_MS = 15 * 60_000
+  const chatBrowsers = new Map<string, { browser: BrowserControl; timer?: NodeJS.Timeout }>()
+  const holdChatBrowser = (conversationId: string): BrowserControl => {
+    let e = chatBrowsers.get(conversationId)
+    if (!e) chatBrowsers.set(conversationId, (e = { browser: new BrowserControl(webviews, db, null, true) }))
+    clearTimeout(e.timer)
+    return e.browser
+  }
+  const releaseChatBrowser = (conversationId: string, after = CHAT_BROWSER_IDLE_MS): void => {
+    const e = chatBrowsers.get(conversationId)
+    if (!e) return
+    clearTimeout(e.timer)
+    e.timer = setTimeout(() => {
+      e.browser.dispose()
+      chatBrowsers.delete(conversationId)
+    }, after)
   }
 
   /** One chat turn, from the app or the Telegram bot: a new conversation is named in parallel with the answer. */
@@ -337,9 +360,15 @@ app.whenReady().then(async () => {
     const approve = (req: WriteRequest): Promise<Decision> =>
       approvals.request(req, { kind: 'chat', id: conv, label, ...(h.telegramChatId !== undefined && { telegram: h.telegramChatId }) })
     h.signal.addEventListener('abort', () => approvals.cancel(conv), { once: true })
-    const turn = await chat(id, text, { ...ctx, origin }, { ...h, approve, effort: settings.get().llmEffort || undefined }, pictures)
-    learning.afterTurn(turn.conversationId)
-    return turn
+    // App chats work in hidden windows, so the user keeps their view; the Telegram bot still drives the visible webview
+    const hidden = channel === 'telegram' ? undefined : holdChatBrowser(conv)
+    try {
+      const turn = await chat(id, text, { ...ctx, origin, ...(hidden && { browser: hidden }) }, { ...h, approve, effort: settings.get().llmEffort || undefined }, pictures)
+      learning.afterTurn(turn.conversationId)
+      return turn
+    } finally {
+      if (hidden) releaseChatBrowser(conv)
+    }
   }
 
   ipcMain.handle('chat:send', async (_e, conversationId: string | null, text: string, images?: unknown) => {

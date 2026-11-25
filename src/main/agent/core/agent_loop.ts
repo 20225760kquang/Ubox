@@ -18,8 +18,8 @@ import { classify, type WriteRequest } from '../permissions/classify'
 import type { Decision } from '../permissions/approvals'
 import { traced, type TraceInfo } from './trace'
 
-/** Browser tasks take many small steps (snapshot → click → type → check). */
-const MAX_TURNS = 30
+/** Browser tasks take many small steps (snapshot → click → type → check); 30 was not enough for some chat tasks */
+const MAX_TURNS = 60
 
 // Traces would be uploaded to OpenAI by default
 setTracingDisabled(true)
@@ -77,7 +77,7 @@ export interface RunOptions {
   extraInstructions?: string
   /** Only these tools; default all. Without skill_run the prompt leaves skills out too (benchmark baseline) */
   tools?: string[]
-  /** Default 30: browser tasks take many small steps (snapshot → click → type → check) */
+  /** Default 60 (MAX_TURNS) */
   maxTurns?: number
   /** Streams the reply: `fresh` marks the start of each model call, so text written before a tool call can be set aside */
   onText?: (delta: string, fresh: boolean) => void

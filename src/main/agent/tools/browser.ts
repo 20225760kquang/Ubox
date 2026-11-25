@@ -11,7 +11,7 @@ export const BROWSER_TOOLS = {
 
   browser_snapshot: tool({
     description:
-      'Mở dịch vụ trên màn hình và chụp snapshot dạng text: các phần tử tương tác được đánh số [ref] và nội dung rút gọn.',
+      'Mở trang của dịch vụ và chụp snapshot dạng text: các phần tử tương tác được đánh số [ref] và nội dung rút gọn.',
     schema: z.object({ service }),
     run: (a, { browser }) => browser.snapshot(a.service)
   }),
