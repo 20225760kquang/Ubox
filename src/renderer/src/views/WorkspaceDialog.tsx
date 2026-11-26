@@ -1,7 +1,7 @@
 import { t } from '../../../main/desktop/i18n'
 import { useState } from 'react'
-import { MAX_ICON_CHARS, type Service, type Workspace } from '../../../main/desktop/recipes'
-import { Button, Dialog, inputClass, ServiceIcon, Switch, WorkspaceMark } from '../ui'
+import type { Service, Workspace } from '../../../main/desktop/recipes'
+import { Button, Dialog, ICON_ACCEPT, inputClass, readIcon, ServiceIcon, Switch, WorkspaceMark } from '../ui'
 import { AddServiceDialog } from './AddService'
 import { errorText } from './form'
 
@@ -128,10 +128,8 @@ export function EditWorkspace({
   const [icon, setIcon] = useState(ws.icon)
   const chooseIcon = (file: File | undefined): void => {
     if (!file) return
-    if (file.size * 1.4 > MAX_ICON_CHARS) return setError(t('Icon phải nhỏ hơn 200 KB'))
-    const reader = new FileReader()
-    reader.onload = () => setIcon(String(reader.result))
-    reader.readAsDataURL(file)
+    setError(null)
+    readIcon(file).then(setIcon, (e) => setError(errorText(e)))
   }
   // Only the switches the user flipped; the rest follow the stored services, including ones added meanwhile
   const [flipped, setFlipped] = useState<Record<string, boolean>>({})
@@ -195,7 +193,7 @@ export function EditWorkspace({
             <WorkspaceMark name={name} icon={icon} size="size-10" />
             <label className="cursor-pointer rounded-md px-3 py-1.5 text-sm font-medium text-slate-700 ring-1 ring-slate-300 focus-within:ring-2 focus-within:ring-indigo-500 hover:bg-slate-50">
               {t('Đổi icon')}
-              <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only" onChange={(e) => chooseIcon(e.target.files?.[0])} />
+              <input type="file" accept={ICON_ACCEPT} className="sr-only" onChange={(e) => chooseIcon(e.target.files?.[0])} />
             </label>
             {icon && (
               <button className="text-sm text-slate-500 hover:text-slate-800" onClick={() => setIcon('')}>

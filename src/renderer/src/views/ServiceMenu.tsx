@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { t } from '../../../main/desktop/i18n'
-import { MAX_ICON_CHARS, serviceUrl, type Service } from '../../../main/desktop/recipes'
-import { Icon, Switch } from '../ui'
+import { serviceUrl, type Service } from '../../../main/desktop/recipes'
+import { Icon, ICON_ACCEPT, readIcon, Switch } from '../ui'
 
 /**
  * Right-click menu of a service in the rail (Rambox's quick panel): wake or hibernate it, sound, notifications,
@@ -46,11 +46,7 @@ export function ServiceMenu({
   const setOption = (patch: Partial<Service['options']>): void => void window.api.services.update(service.id, { options: patch }).then(onChanged)
   const avatar = service.options.avatar || service.options.avatarAuto
   const chooseAvatar = (file: File | undefined): void => {
-    if (!file) return
-    if (file.size * 1.4 > MAX_ICON_CHARS) return alert(t('Icon phải nhỏ hơn 200 KB'))
-    const reader = new FileReader()
-    reader.onload = () => setOption({ avatar: String(reader.result) })
-    reader.readAsDataURL(file)
+    if (file) readIcon(file).then((avatar) => setOption({ avatar }), (e: Error) => alert(e.message))
   }
   let host = ''
   try {
@@ -88,7 +84,7 @@ export function ServiceMenu({
         <span className="min-w-0 flex-1 truncate whitespace-nowrap">{t('Ảnh tài khoản')}</span>
         <label className="cursor-pointer rounded px-1.5 py-0.5 text-xs font-medium text-indigo-600 focus-within:ring-2 focus-within:ring-indigo-500 hover:bg-indigo-50">
           {t('Đổi')}
-          <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only" onChange={(e) => chooseAvatar(e.target.files?.[0])} />
+          <input type="file" accept={ICON_ACCEPT} className="sr-only" onChange={(e) => chooseAvatar(e.target.files?.[0])} />
         </label>
         {service.options.avatar && (
           <button onClick={() => setOption({ avatar: '' })} className="rounded px-1.5 py-0.5 text-xs text-slate-500 hover:bg-slate-100">

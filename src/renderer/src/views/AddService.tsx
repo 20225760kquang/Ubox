@@ -1,7 +1,7 @@
 import { t } from '../../../main/desktop/i18n'
 import { useCallback, useEffect, useState } from 'react'
-import { CATEGORY_LABEL, MAX_ICON_CHARS, RECIPES, type CustomApp, type Recipe, type Service } from '../../../main/desktop/recipes'
-import { Button, Dialog, Icon, inputClass, ServiceIcon } from '../ui'
+import { CATEGORY_LABEL, RECIPES, type CustomApp, type Recipe, type Service } from '../../../main/desktop/recipes'
+import { Button, Dialog, Icon, ICON_ACCEPT, inputClass, readIcon, ServiceIcon } from '../ui'
 import { errorText } from './form'
 
 const CATEGORIES = (Object.keys(CATEGORY_LABEL) as Recipe['category'][]).filter((c) => c !== 'custom')
@@ -114,11 +114,8 @@ function CustomAppDialog({ onCreated, onClose }: { onCreated: (a: CustomApp) => 
 
   const chooseLogo = (file: File | undefined): void => {
     if (!file) return
-    if (file.size * 1.4 > MAX_ICON_CHARS) return setError(t('Icon phải nhỏ hơn 200 KB'))
     setError(null)
-    const reader = new FileReader()
-    reader.onload = () => setIcon(String(reader.result))
-    reader.readAsDataURL(file)
+    readIcon(file).then(setIcon, (e) => setError(errorText(e)))
   }
 
   const submit = async (): Promise<void> => {
@@ -161,7 +158,7 @@ function CustomAppDialog({ onCreated, onClose }: { onCreated: (a: CustomApp) => 
             <ServiceIcon source="custom" name={name || '?'} icon={icon} size="size-10" />
             <label className="cursor-pointer rounded-md px-3 py-1.5 text-sm font-medium text-slate-700 ring-1 ring-slate-300 focus-within:ring-2 focus-within:ring-indigo-500 hover:bg-slate-50">
               {t('Chọn ảnh')}
-              <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only" onChange={(e) => chooseLogo(e.target.files?.[0])} />
+              <input type="file" accept={ICON_ACCEPT} className="sr-only" onChange={(e) => chooseLogo(e.target.files?.[0])} />
             </label>
             {icon && (
               <button type="button" className="text-sm text-slate-500 hover:text-slate-800" onClick={() => setIcon('')}>

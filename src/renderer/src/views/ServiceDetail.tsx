@@ -1,7 +1,7 @@
 import { t } from '../../../main/desktop/i18n'
 import { useState } from 'react'
-import { MAX_ICON_CHARS, recipeOf, type Service, type ServiceOptions, type Workspace } from '../../../main/desktop/recipes'
-import { Button, Dialog, inputClass, ServiceIcon, Switch } from '../ui'
+import { recipeOf, type Service, type ServiceOptions, type Workspace } from '../../../main/desktop/recipes'
+import { Button, Dialog, ICON_ACCEPT, inputClass, readIcon, ServiceIcon, Switch } from '../ui'
 import { errorText } from './form'
 
 const SWITCHES = [
@@ -33,10 +33,8 @@ export function ServiceDetail({
 
   const chooseIcon = (file: File | undefined): void => {
     if (!file) return
-    if (file.size * 1.4 > MAX_ICON_CHARS) return setError(t('Icon phải nhỏ hơn 200 KB'))
-    const reader = new FileReader()
-    reader.onload = () => set('icon', String(reader.result))
-    reader.readAsDataURL(file)
+    setError(null)
+    readIcon(file).then((icon) => set('icon', icon), (e) => setError(errorText(e)))
   }
 
   const run = async (fn: () => Promise<unknown>): Promise<void> => {
@@ -119,7 +117,7 @@ export function ServiceDetail({
             <ServiceIcon source={s.recipe} name={name} icon={options.icon} size="size-10" />
             <label className="cursor-pointer rounded-md px-3 py-1.5 text-sm font-medium text-slate-700 ring-1 ring-slate-300 focus-within:ring-2 focus-within:ring-indigo-500 hover:bg-slate-50">
               {t('Đổi icon')}
-              <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only" onChange={(e) => chooseIcon(e.target.files?.[0])} />
+              <input type="file" accept={ICON_ACCEPT} className="sr-only" onChange={(e) => chooseIcon(e.target.files?.[0])} />
             </label>
             {options.icon && (
               <button className="text-sm text-slate-500 hover:text-slate-800" onClick={() => set('icon', '')}>

@@ -1,7 +1,7 @@
 import { locale, t } from '../../main/desktop/i18n'
 import { useEffect, useRef, type ReactNode } from 'react'
 import type { Source } from '../../main/desktop/connectors/types'
-import { recipeOf } from '../../main/desktop/recipes'
+import { MAX_ICON_CHARS, recipeOf } from '../../main/desktop/recipes'
 
 
 const LOGOS = import.meta.glob<string>('./assets/logos/*.png', { eager: true, import: 'default' })
@@ -199,4 +199,44 @@ export function WorkspaceMark({ name, icon, size = 'size-7' }: { name: string; i
       {name.trim().charAt(0).toUpperCase() || 'W'}
     </span>
   )
+}
+
+/** File types an icon or account picture can be chosen from. */
+export const ICON_ACCEPT = 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml,.svg'
+const SVG_PX = 256
+
+/**
+ * A chosen icon as a data: URL. SVG is drawn into a PNG first: an SVG file can carry scripts, so it is never
+ * stored as SVG (and the OS notifications that show these icons cannot read SVG anyway).
+ */
+export async function readIcon(file: File): Promise<string> {
+  const tooBig = new Error(t('Icon phải nhỏ hơn 200 KB'))
+  if (file.type !== 'image/svg+xml' && !/\.svg$/i.test(file.name)) {
+    if (file.size * 1.4 > MAX_ICON_CHARS) throw tooBig
+    return new Promise((resolve, reject) => {
+      const r = new FileReader()
+      r.onload = () => resolve(String(r.result))
+      r.onerror = () => reject(r.error)
+      r.readAsDataURL(file)
+    })
+  }
+  if (file.size > 1_000_000) throw tooBig
+  try {
+    const img = new Image()
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(await file.text())}`
+    await img.decode()
+    // An SVG without width/height has no natural size: fill the square
+    const w = img.naturalWidth || SVG_PX
+    const h = img.naturalHeight || SVG_PX
+    const scale = SVG_PX / Math.max(w, h)
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = SVG_PX
+    canvas.getContext('2d')!.drawImage(img, (SVG_PX - w * scale) / 2, (SVG_PX - h * scale) / 2, w * scale, h * scale)
+    const png = canvas.toDataURL('image/png')
+    if (png.length > MAX_ICON_CHARS) throw tooBig
+    return png
+  } catch (e) {
+    if (e === tooBig) throw e
+    throw new Error(t('Không đọc được ảnh SVG này'))
+  }
 }
