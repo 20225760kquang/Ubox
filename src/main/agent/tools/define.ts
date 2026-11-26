@@ -37,4 +37,4 @@ export interface ToolDef<S extends z.ZodType> {
 export const tool = <S extends z.ZodType>(d: ToolDef<S>): ToolDef<S> => d
 
 export const service = z.string().describe('id của dịch vụ (từ browser_list_services) hoặc tên dịch vụ')
-export const ref = z.number().int().min(1).describe('số ref trong snapshot gần nhất')
+export const ref = z.number().int().min(1).describe('số [id] của dòng trong snapshot gần nhất')

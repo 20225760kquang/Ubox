@@ -52,6 +52,8 @@ describe('Markdown underscores', () => {
     expect(escapeIntrawordUnderscores('dùng `no_change` hoặc ``a_b``')).toBe('dùng `no_change` hoặc ``a_b``')
     expect(escapeIntrawordUnderscores('```\nx_y\n```\nx_y')).toBe('```\nx_y\n```\nx\\_y')
     expect(escapeIntrawordUnderscores('đã có no\\_change')).toBe('đã có no\\_change')
+    const url = 'https://www.threads.com/@dng_o.km/post/X'
+    expect(escapeIntrawordUnderscores(`[bài của dng_o](${url}) và ${url} a_b`)).toBe(`[bài của dng\\_o](${url}) và ${url} a\\_b`)
   })
 
   it('still renders asterisk and underscore emphasis and inline code', () => {
