@@ -11,13 +11,14 @@ export const BROWSER_TOOLS = {
 
   browser_snapshot: tool({
     description:
-      'Mở trang của dịch vụ và chụp snapshot dạng text: các phần tử tương tác được đánh số [ref] và nội dung rút gọn.',
+      'Mở trang của dịch vụ và chụp snapshot dạng text theo cây trợ năng của trình duyệt: mỗi dòng [id] là một phần tử hoặc đoạn chữ theo thứ tự trang, link kèm → url.',
     schema: z.object({ service }),
     run: (a, { browser }) => browser.snapshot(a.service)
   }),
 
   browser_click: tool({
-    description: 'Click vào phần tử theo ref. Trả về snapshot mới sau khi click.',
+    description:
+      'Click vào phần tử hoặc dòng chữ theo id. Không bấm nếu nó bị che hoặc disabled (báo lý do). Trả về trang có thay đổi không, kèm snapshot mới.',
     schema: z.object({ service, ref }),
     run: (a, { browser }) => browser.click(a.service, a.ref)
   }),
