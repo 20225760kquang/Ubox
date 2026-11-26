@@ -142,7 +142,6 @@ export const EN: Record<string, string> = {
   "Tài khoản": "Accounts",
   "Cài đặt": "Settings",
   "Trợ lý Ubox": "Ubox assistant",
-  "Agent đang chạy": "Agent is working",
   "đang ngủ đông": "hibernating",
   "Có thông báo mới": "New notifications",
   "Thêm dịch vụ": "Add service",
