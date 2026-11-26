@@ -23,6 +23,13 @@ describe('Db', () => {
     expect(db.getService(a.id)).toBeUndefined()
   })
 
+  it('stores a workspace icon, empty by default', () => {
+    const w = db.addWorkspace('Học tập')
+    expect(db.listWorkspaces()[0].icon).toBe('')
+    db.setWorkspaceIcon(w.id, 'data:image/png;base64,AA==')
+    expect(db.listWorkspaces()[0]).toMatchObject({ name: 'Học tập', icon: 'data:image/png;base64,AA==' })
+  })
+
   it('moves services to every workspace when theirs is deleted', () => {
     const w = db.addWorkspace('Công việc')
     const s = db.addService({ recipe: 'slack', name: 'Slack', workspaceId: w.id })

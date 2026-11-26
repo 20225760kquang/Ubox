@@ -72,6 +72,7 @@ const api = {
     list: () => invoke<Workspace[]>('workspaces:list'),
     add: (name: string) => invoke<Workspace>('workspaces:add', name),
     rename: (id: string, name: string) => invoke<void>('workspaces:rename', id, name),
+    setIcon: (id: string, icon: string) => invoke<void>('workspaces:setIcon', id, icon),
     remove: (id: string) => invoke<void>('workspaces:remove', id)
   },
   approvals: {

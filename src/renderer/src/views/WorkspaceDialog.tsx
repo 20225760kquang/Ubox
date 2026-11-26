@@ -1,7 +1,7 @@
 import { t } from '../../../main/desktop/i18n'
 import { useState } from 'react'
-import type { Service, Workspace } from '../../../main/desktop/recipes'
-import { Button, Dialog, inputClass, ServiceIcon, Switch } from '../ui'
+import { MAX_ICON_CHARS, type Service, type Workspace } from '../../../main/desktop/recipes'
+import { Button, Dialog, inputClass, ServiceIcon, Switch, WorkspaceMark } from '../ui'
 import { AddServiceDialog } from './AddService'
 import { errorText } from './form'
 
@@ -98,9 +98,7 @@ export function WorkspaceList({
         {workspaces.map((w) => (
           <li key={w.id}>
             <button onClick={() => onOpen(w.id)} className="flex w-full items-center gap-3 rounded-md px-2 py-2.5 text-left text-sm hover:bg-slate-50">
-              <span className="flex size-7 items-center justify-center rounded-md bg-slate-100 text-xs font-semibold text-slate-600">
-                {w.name.trim().charAt(0).toUpperCase() || 'W'}
-              </span>
+              <WorkspaceMark name={w.name} icon={w.icon} />
               <span className="flex-1">{w.name}</span>
               <span className="text-xs text-slate-500">{t('{n} dịch vụ', { n: services.filter((s) => s.workspaceId === w.id).length })}</span>
             </button>
@@ -127,6 +125,14 @@ export function EditWorkspace({
   onClose: () => void
 }): React.ReactNode {
   const [name, setName] = useState(ws.name)
+  const [icon, setIcon] = useState(ws.icon)
+  const chooseIcon = (file: File | undefined): void => {
+    if (!file) return
+    if (file.size * 1.4 > MAX_ICON_CHARS) return setError(t('Icon phải nhỏ hơn 200 KB'))
+    const reader = new FileReader()
+    reader.onload = () => setIcon(String(reader.result))
+    reader.readAsDataURL(file)
+  }
   // Only the switches the user flipped; the rest follow the stored services, including ones added meanwhile
   const [flipped, setFlipped] = useState<Record<string, boolean>>({})
   const [adding, setAdding] = useState(false)
@@ -148,6 +154,7 @@ export function EditWorkspace({
   const save = (): Promise<void> =>
     run(async () => {
       if (name.trim() && name.trim() !== ws.name) await window.api.workspaces.rename(ws.id, name.trim())
+      if (icon !== ws.icon) await window.api.workspaces.setIcon(ws.id, icon)
       for (const s of services) {
         const want = inWs(s) ? ws.id : s.workspaceId === ws.id ? null : s.workspaceId
         if (want !== s.workspaceId) await window.api.services.update(s.id, { workspaceId: want })
@@ -182,6 +189,21 @@ export function EditWorkspace({
           {t('Tên')}
           <input className={`${inputClass} mt-1`} maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
         </label>
+        <div className="mt-4">
+          <div className="text-sm font-medium text-slate-700">Icon</div>
+          <div className="mt-1 flex items-center gap-3">
+            <WorkspaceMark name={name} icon={icon} size="size-10" />
+            <label className="cursor-pointer rounded-md px-3 py-1.5 text-sm font-medium text-slate-700 ring-1 ring-slate-300 focus-within:ring-2 focus-within:ring-indigo-500 hover:bg-slate-50">
+              {t('Đổi icon')}
+              <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only" onChange={(e) => chooseIcon(e.target.files?.[0])} />
+            </label>
+            {icon && (
+              <button className="text-sm text-slate-500 hover:text-slate-800" onClick={() => setIcon('')}>
+                {t('Bỏ icon')}
+              </button>
+            )}
+          </div>
+        </div>
         <div className="mt-5 flex items-center">
           <h3 className="flex-1 text-sm font-medium text-slate-700">{t('Dịch vụ trong workspace này')}</h3>
           <Button variant="secondary" onClick={() => setAdding(true)}>

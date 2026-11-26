@@ -190,3 +190,13 @@ export function Dialog({ title, onClose, children, footer }: { title: ReactNode;
     </dialog>
   )
 }
+
+/** A workspace's own icon, or the first letter of its name. */
+export function WorkspaceMark({ name, icon, size = 'size-7' }: { name: string; icon?: string; size?: string }): ReactNode {
+  if (icon) return <img src={icon} alt="" className={`${size} shrink-0 rounded-md object-cover`} />
+  return (
+    <span aria-hidden className={`${size} flex shrink-0 items-center justify-center rounded-md bg-slate-100 text-xs font-semibold text-slate-600`}>
+      {name.trim().charAt(0).toUpperCase() || 'W'}
+    </span>
+  )
+}

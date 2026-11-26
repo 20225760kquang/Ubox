@@ -168,6 +168,7 @@ export class Db {
     addColumn('conversations', 'channel', 'TEXT')
     addColumn('jobs', 'deliver_channel', "TEXT NOT NULL DEFAULT 'chat'")
     addColumn('jobs', 'deliver_conversation', 'TEXT')
+    addColumn('workspaces', 'icon', "TEXT NOT NULL DEFAULT ''")
     // The inbox was removed (2026-11-19): drop its tables and the "On new messages" jobs, which can no longer run
     this.db.exec("DELETE FROM jobs WHERE kind = 'event'; DELETE FROM activity WHERE kind = 'read'; DROP TABLE IF EXISTS items_fts; DROP TABLE IF EXISTS items;")
     this.cronOnly()
@@ -246,13 +247,17 @@ export class Db {
   }
 
   addWorkspace(name: string): Workspace {
-    const w: Workspace = { id: randomUUID(), name, position: this.nextPosition('workspaces') }
+    const w: Workspace = { id: randomUUID(), name, icon: '', position: this.nextPosition('workspaces') }
     this.db.prepare('INSERT INTO workspaces (id, name, position) VALUES (@id, @name, @position)').run(w)
     return w
   }
 
   renameWorkspace(id: string, name: string): void {
     this.db.prepare('UPDATE workspaces SET name = ? WHERE id = ?').run(name, id)
+  }
+
+  setWorkspaceIcon(id: string, icon: string): void {
+    this.db.prepare('UPDATE workspaces SET icon = ? WHERE id = ?').run(icon, id)
   }
 
   /** Services in it fall back to "every workspace" (ON DELETE SET NULL). */

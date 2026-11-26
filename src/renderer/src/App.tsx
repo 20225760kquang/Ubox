@@ -17,7 +17,7 @@ import { AddServiceDialog } from './views/AddService'
 import { WorkspaceDialog } from './views/WorkspaceDialog'
 import QuickSwitcher from './views/QuickSwitcher'
 import LockScreen from './views/LockScreen'
-import { Icon, ServiceIcon } from './ui'
+import { Icon, ServiceIcon, WorkspaceMark } from './ui'
 import googleMark from './assets/google.svg'
 import uboxLogo from './assets/ubox.svg'
 
@@ -288,7 +288,7 @@ export default function App(): React.ReactNode {
             ...workspaces.map((w) => ({
               id: w.id,
               name: w.name,
-              mark: <span className="text-sm font-semibold text-slate-600">{w.name.trim().charAt(0).toUpperCase() || 'W'}</span>
+              mark: <WorkspaceMark name={w.name} icon={w.icon} size="size-6" />
             }))
           ].map((w) => (
             <button

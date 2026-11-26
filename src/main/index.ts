@@ -558,6 +558,10 @@ app.whenReady().then(async () => {
   ipcMain.handle('workspaces:list', () => db.listWorkspaces())
   ipcMain.handle('workspaces:add', (_e, name: string) => db.addWorkspace(String(name).trim() || 'Workspace'))
   ipcMain.handle('workspaces:rename', (_e, id: string, name: string) => db.renameWorkspace(String(id), String(name)))
+  ipcMain.handle('workspaces:setIcon', (_e, id: string, icon: string) => {
+    checkOptions({ icon: String(icon) })
+    db.setWorkspaceIcon(String(id), String(icon))
+  })
   ipcMain.handle('workspaces:remove', (_e, id: string) => db.removeWorkspace(String(id)))
 
   webviewsRef = webviews

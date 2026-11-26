@@ -85,6 +85,8 @@ export interface CustomApp {
 export interface Workspace {
   id: string
   name: string
+  /** data: URL; empty = first letter of the name */
+  icon: string
   position: number
 }
 
