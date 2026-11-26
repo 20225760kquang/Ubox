@@ -3,9 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { WebviewTag } from 'electron'
 import { moveTo, recipeOf, serviceUrl, type Service, type Workspace } from '../../main/desktop/recipes'
 import Assistant, { type AgentTarget } from './views/Assistant'
-import { describeStep } from '../../main/agent/core/steps'
 import { ServiceMenu } from './views/ServiceMenu'
-import type { AgentStep } from '../../main/agent/core/agent_loop'
 import Settings from './views/Settings'
 import Services from './views/Services'
 import Workspaces from './views/Workspaces'
@@ -100,7 +98,6 @@ export default function App(): React.ReactNode {
   const [savedWorkspace, setWorkspace] = useState(loadWorkspace)
   const [badges, setBadges] = useState<Record<string, number>>({})
   // Last browser step of a running agent turn, shown over the webview it is driving
-  const [agentStep, setAgentStep] = useState<AgentStep | null>(null)
   // Hibernated services have no webview at all, which is what frees their memory; the session stays on disk
   const [sleeping, setSleeping] = useState<ReadonlySet<string>>(new Set())
   /** Right-click panel of a service in the rail */
@@ -174,9 +171,7 @@ export default function App(): React.ReactNode {
         // Cron now lives in the assistant's area
         if (t.view === 'automation') return openAgent('cron', t.itemId)
         setView(t.view as View)
-        if (t.view === 'assistant') setAgentStep(null)
-      }),
-      window.api.chat.onStep((s) => s.tool.startsWith('browser_') && setAgentStep(s))
+      })
     ]
     return () => offs.forEach((off) => off())
   }, [])
@@ -276,9 +271,6 @@ export default function App(): React.ReactNode {
             }`}
           >
             <img src={uboxLogo} alt="" className="size-8 rounded-lg" />
-            {agentStep && (
-              <span className="absolute top-0 right-0 size-2.5 animate-pulse rounded-full bg-amber-400 ring-2 ring-white" aria-label={t('Agent đang chạy')} />
-            )}
           </button>
           <div className="h-px w-8 shrink-0 bg-slate-200" />
           {[
@@ -420,14 +412,6 @@ export default function App(): React.ReactNode {
               />
             ))}
             {finding && currentView && <FindBar view={currentView} onClose={() => setFinding(false)} />}
-            {agentStep && view.startsWith('service:') && (
-              <div className="absolute inset-x-0 bottom-4 z-10 mx-auto flex w-fit max-w-[90%] items-center gap-3 rounded-full bg-indigo-600 px-4 py-2 text-sm text-white shadow-lg">
-                <span className="truncate">🤖 Agent: {describeStep(agentStep)}</span>
-                <button className="rounded-full bg-white/20 px-2 hover:bg-white/30" onClick={() => void window.api.chat.stop()}>
-                  {t('Dừng')}
-                </button>
-              </div>
-            )}
           </div>
         </main>
       </div>
