@@ -31,7 +31,7 @@ export function WorkspaceDialog({
 
   if (ws)
     return (
-      <EditWorkspace key={ws.id} ws={ws} workspaces={workspaces} services={services} onChanged={onChanged} onBack={() => setEditing(null)} onClose={onClose} />
+      <EditWorkspace key={ws.id} ws={ws} workspaces={workspaces} services={services} onChanged={onChanged} onBack={initial ? undefined : () => setEditing(null)} onClose={onClose} />
     )
 
   return (
@@ -121,7 +121,8 @@ export function EditWorkspace({
   workspaces: Workspace[]
   services: Service[]
   onChanged: () => Promise<void>
-  onBack: () => void
+  /** Back to the workspace list it was opened from; none = opened directly, so saving closes the dialog */
+  onBack?: () => void
   onClose: () => void
 }): React.ReactNode {
   const [name, setName] = useState(ws.name)
@@ -143,7 +144,7 @@ export function EditWorkspace({
     try {
       await fn()
       await onChanged()
-      onBack()
+      ;(onBack ?? onClose)()
     } catch (e) {
       setError(errorText(e))
     }
@@ -167,9 +168,13 @@ export function EditWorkspace({
     <>
       <Dialog
         title={
-          <button onClick={onBack} className="rounded text-slate-500 hover:text-slate-900">
-            {t('Workspace của bạn')} <span className="text-slate-400">/</span> <span className="text-slate-900">{ws.name}</span>
-          </button>
+          onBack ? (
+            <button onClick={onBack} className="rounded text-slate-500 hover:text-slate-900">
+              {t('Workspace của bạn')} <span className="text-slate-400">/</span> <span className="text-slate-900">{ws.name}</span>
+            </button>
+          ) : (
+            ws.name
+          )
         }
         onClose={onClose}
         footer={

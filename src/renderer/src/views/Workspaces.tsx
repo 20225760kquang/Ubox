@@ -26,7 +26,7 @@ export default function Workspaces({
         </section>
       </div>
       {ws && (
-        <EditWorkspace key={ws.id} ws={ws} workspaces={workspaces} services={services} onChanged={onChanged} onBack={() => setOpen(null)} onClose={() => setOpen(null)} />
+        <EditWorkspace key={ws.id} ws={ws} workspaces={workspaces} services={services} onChanged={onChanged} onClose={() => setOpen(null)} />
       )}
     </div>
   )
