@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, nativeImage, Notification, session, type DownloadItem, type IpcMainEvent, type Session, type WebContents } from 'electron'
+import { app, BrowserWindow, ipcMain, nativeImage, Notification, session, shell, type DownloadItem, type IpcMainEvent, type Session, type WebContents } from 'electron'
 import { partitionFor, type Service } from '../recipes'
 import type { AppSettings } from '../settings'
 import { attachContextMenu } from '../menu'
@@ -38,6 +38,8 @@ export class Webviews {
     private appSettings: () => Pick<AppSettings, 'soundMuted'>,
     private onDownload: (item: DownloadItem, service: string) => void
   ) {
+    // Every window starts with a plain Chrome UA, including sign-in popups whose first request Google checks
+    app.userAgentFallback = this.ua
     ipcMain.on('social:notify', (e: IpcMainEvent, n: unknown) => void this.notify(e.sender, n).catch(() => {}))
   }
 
@@ -176,7 +178,8 @@ export class Webviews {
       prefs.preload = this.preloadPath
       prefs.nodeIntegration = false
       prefs.contextIsolation = true
-      prefs.sandbox = false
+      // Sandboxed: an unsandboxed guest loses window.opener in its popups, which breaks "Continue with Google" sign-in
+      prefs.sandbox = true
       // Pages must keep raising notifications while the window sits hidden in the tray
       prefs.backgroundThrottling = false
     })
@@ -202,7 +205,25 @@ export class Webviews {
         const custom = this.bySession.get(guest.session)?.options.userAgent
         guest.setUserAgent(custom || (url.startsWith('https://accounts.google.com') ? chromeless : this.ua))
       })
-      guest.setWindowOpenHandler(({ url }) => (/^https?:/.test(url) ? { action: 'allow' } : { action: 'deny' }))
+      guest.setWindowOpenHandler(({ url, disposition }) => {
+        if (!/^https?:/.test(url)) return { action: 'deny' }
+        // A window the page asked for (window.open with a name or size): sign-in popups such as "Continue with Google".
+        // It must run on the service's session and keep window.opener, or the page never receives the result.
+        if (disposition === 'new-window')
+          return {
+            action: 'allow',
+            outlivesOpener: false,
+            overrideBrowserWindowOptions: { autoHideMenuBar: true, webPreferences: { session: guest.session, contextIsolation: true, sandbox: true } }
+          }
+        // Plain target=_blank links: the user's browser, like Ferdium
+        void shell.openExternal(url)
+        return { action: 'deny' }
+      })
+      // Popups keep the plain Chrome UA from app.userAgentFallback: Electron ignores setUserAgent for window.open children
+      guest.on('did-create-window', (child) => {
+        child.setMenu(null)
+        attachContextMenu(child.webContents)
+      })
     })
   }
 }
