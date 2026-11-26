@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, session, type DownloadItem, type IpcMainEvent, type Session, type WebContents } from 'electron'
+import { app, BrowserWindow, ipcMain, nativeImage, Notification, session, type DownloadItem, type IpcMainEvent, type Session, type WebContents } from 'electron'
 import { partitionFor, type Service } from '../recipes'
 import type { AppSettings } from '../settings'
 import { attachContextMenu } from '../menu'
@@ -14,7 +14,7 @@ function browserUserAgent(): string {
 
 /**
  * Web services run in <webview>s with one persistent session per service instance.
- * Notifications the page raises are shown or silenced per the service's switches; nothing is recorded.
+ * Notifications the page raises come here and are shown as the app's own, per the service's switches; nothing is recorded.
  */
 export class Webviews {
   private bySession = new Map<Session, Service>()
@@ -28,16 +28,54 @@ export class Webviews {
   /** Set by the app to store the signed-in account's picture read from a service's page. */
   onAvatar: (serviceId: string, dataUrl: string) => void = () => {}
   private avatarSrc = new Map<string, string>()
+  /** Set by the app: a notification was clicked, bring up the window on this service. */
+  onOpen: (serviceId: string) => void = () => {}
+  /** Shown notifications, by service and tag: held so their click handlers live, replaced when a tag repeats */
+  private shown = new Map<string, Notification>()
+
   constructor(
     private preloadPath: string,
     private appSettings: () => Pick<AppSettings, 'soundMuted'>,
     private onDownload: (item: DownloadItem, service: string) => void
   ) {
-    // Synchronous: the page's Notification constructor has to decide before it returns
-    ipcMain.on('social:notify-policy', (e: IpcMainEvent) => {
-      const svc = this.bySession.get(e.sender.session)
-      e.returnValue = svc ? this.policy(svc) : { show: false, silent: true }
+    ipcMain.on('social:notify', (e: IpcMainEvent, n: unknown) => void this.notify(e.sender, n).catch(() => {}))
+  }
+
+  /** One notification from a service page; the payload comes from the page, so only its strings are used. */
+  private async notify(sender: WebContents, raw: unknown): Promise<void> {
+    const svc = this.bySession.get(sender.session)
+    if (!svc || this.readers.has(sender) || !Notification.isSupported() || typeof raw !== 'object' || !raw) return
+    const policy = this.policy(svc)
+    if (!policy.show) return
+    const str = (k: string, max: number): string => {
+      const v = (raw as Record<string, unknown>)[k]
+      return typeof v === 'string' ? v.slice(0, max) : ''
+    }
+    const id = str('id', 40)
+    const tag = str('tag', 200)
+    const src = str('icon', 2000)
+    // The page's picture (the sender's avatar), else the account's, else none
+    const icon =
+      (/^(https:|data:image\/)/.test(src) && (await avatarDataUrl(sender.session, src).catch(() => null))) || svc.options.avatar || svc.options.avatarAuto
+    const n = new Notification({
+      title: [svc.name, str('title', 200)].filter(Boolean).join(' · '),
+      body: str('body', 500),
+      silent: policy.silent || (raw as { silent?: unknown }).silent === true,
+      ...(icon && { icon: nativeImage.createFromDataURL(icon) })
     })
+    const key = `${svc.id}\n${tag || id}`
+    this.shown.get(key)?.close()
+    this.shown.set(key, n)
+    const forget = (): void => void (this.shown.get(key) === n && this.shown.delete(key))
+    n.on('close', forget)
+    n.on('click', () => {
+      forget()
+      this.onOpen(svc.id)
+      if (!sender.isDestroyed()) sender.send('social:notify-click', id)
+    })
+    n.show()
+    // shortcut: notifications nobody closes stay referenced until replaced; cap so the map cannot grow without end
+    if (this.shown.size > 100) this.shown.delete(this.shown.keys().next().value!)
   }
 
   private policy(svc: Service): { show: boolean; silent: boolean } {
