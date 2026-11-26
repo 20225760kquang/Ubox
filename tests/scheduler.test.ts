@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Db } from '../src/main/desktop/db'
-import { Scheduler, type SchedulerDeps } from '../src/main/agent/cron/scheduler'
+import { Scheduler, type AgentRun, type SchedulerDeps } from '../src/main/agent/cron/scheduler'
 
 const MIN = 60_000
 
@@ -10,7 +10,7 @@ function setup(over: Partial<SchedulerDeps> = {}) {
   const deps = {
     db,
     now: () => now,
-    runAgent: vi.fn(async (_task: string) => 'Báo cáo của agent'),
+    runAgent: vi.fn(async (_task: string): Promise<AgentRun> => ({ reply: 'Báo cáo của agent' })),
     notify: vi.fn(),
     changed: vi.fn(),
     ...over
@@ -38,7 +38,7 @@ describe('Scheduler', () => {
   })
 
   it('treats [SILENT] as nothing to deliver and finishes one-shot jobs', async () => {
-    const t = setup({ runAgent: vi.fn(async () => ' [SILENT] ') })
+    const t = setup({ runAgent: vi.fn(async () => ({ reply: ' [SILENT] ' })) })
     const job = t.s.create({ prompt: 'Nhắc họp', schedule: 'in 10m' })
     t.advance(10 * MIN)
     t.s.tick()
@@ -57,6 +57,16 @@ describe('Scheduler', () => {
     await t.s.runNow(job.id)
     expect(t.db.getJob(job.id)).toMatchObject({ lastStatus: 'error', lastError: 'Hết hạn mức' })
     expect(t.deps.notify).toHaveBeenCalledTimes(2) // the report, then one alert for two failures
+  })
+
+  it('delivers what a run out of steps gathered, marked unfinished, and keeps its steps', async () => {
+    const steps = [{ tool: 'browser_scroll', args: { direction: 'down' }, result: 'Đã cuộn xuống.' }]
+    const t = setup({ runAgent: vi.fn(async () => ({ reply: 'Đọc được 6 bài; trang không tải thêm.', partial: true, steps })) })
+    const job = t.s.create({ prompt: 'Tổng hợp group', schedule: 'every day at 9am' })
+    await t.s.runNow(job.id)
+    expect(t.db.getJob(job.id)).toMatchObject({ lastStatus: 'partial', lastError: null })
+    expect(t.db.listJobRuns(job.id)[0]).toMatchObject({ status: 'partial', output: 'Đọc được 6 bài; trang không tải thêm.', steps })
+    expect(t.deps.notify).toHaveBeenCalledWith(expect.objectContaining({ id: job.id }), expect.stringMatching(/^Chưa xong \(hết số bước\)\n\nĐọc được 6 bài/), false)
   })
 
   it('stops after its duration and skips a slot that came due after the end', async () => {

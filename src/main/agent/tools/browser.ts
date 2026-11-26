@@ -42,6 +42,22 @@ export const BROWSER_TOOLS = {
     run: (a, { browser }) => browser.scroll(a.service, a.direction, a.ref)
   }),
 
+  browser_screenshot: tool({
+    description:
+      'Chụp ảnh trang đang mở làm bằng chứng cho người dùng kiểm chứng; truyền ref của một mục (bài viết, tin nhắn, mail) để ' +
+      'chụp đúng mục đó. Ảnh hiện dưới câu trả lời kèm link nguồn, không gửi lại cho bạn. Chỉ chụp kết quả chính, ít ảnh.',
+    schema: z.object({ service, ref: ref.optional() }),
+    run: async (a, { browser, attach }) => {
+      if (!attach) return 'Lần chạy này không đính kèm được ảnh; dẫn link nguồn trong câu trả lời.'
+      const { text, ...shot } = await browser.screenshot(a.service, a.ref)
+      const n = attach(shot)
+      return n
+        ? `Đã đính kèm ảnh ${n}: ${shot.url}\nẢnh chụp vùng bắt đầu bằng: "${text}". Sai mục thì chụp lại đúng ref. ` +
+            `Ảnh tự hiện dưới câu trả lời; ghi "(ảnh ${n})" cạnh ý nó chứng minh.`
+        : 'Đã đủ số ảnh cho lượt này, không đính kèm thêm; dẫn link nguồn trong câu trả lời.'
+    }
+  }),
+
   browser_navigate: tool({
     description: 'Mở một địa chỉ https:// trong dịch vụ (vd. trang tìm kiếm của nền tảng).',
     schema: z.object({ service, url: z.string() }),

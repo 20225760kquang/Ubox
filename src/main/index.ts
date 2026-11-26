@@ -198,14 +198,19 @@ app.whenReady().then(async () => {
           deadline.resume()
         }
       }
+      const steps: AgentStep[] = []
+      let partial = false
       try {
-        return await runAssistant([{ role: 'user', content: task }], { ...agentCtx(), browser: hidden }, {
+        const reply = await runAssistant([{ role: 'user', content: task }], { ...agentCtx(), browser: hidden }, {
           extraInstructions: cronPrompt(),
-          trace: { workflow: 'Ubox cron', tags: ['cron'] },
+          trace: { workflow: 'Ubox cron', sessionId: `cron-${job.id}`, tags: ['cron'], metadata: { job: job.name } },
           tools: CRON_RUN_TOOLS,
           signal: deadline.signal,
-          approve
+          approve,
+          onStep: (s) => steps.push(s),
+          onUsage: (s) => (partial = s.limited)
         })
+        return { reply, partial, steps }
       } finally {
         deadline.clear()
         hidden.dispose()

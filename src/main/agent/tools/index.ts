@@ -13,8 +13,11 @@ export const TOOLS = { ...MEMORY_TOOLS, ...CRON_TOOLS, ...BROWSER_TOOLS, ...SKIL
 
 export type ToolName = keyof typeof TOOLS
 
-/** Tools of a scheduled run: everything but managing jobs, so a job cannot reschedule itself. */
-export const CRON_RUN_TOOLS: ToolName[] = (Object.keys(TOOLS) as ToolName[]).filter((n) => n !== 'manage_jobs')
+/**
+ * Tools of a scheduled run: everything but managing jobs, so a job cannot reschedule itself. No screenshots either:
+ * reports go out as text. shortcut: cron reports cite links only; send screenshots once deliveries carry images.
+ */
+export const CRON_RUN_TOOLS: ToolName[] = (Object.keys(TOOLS) as ToolName[]).filter((n) => n !== 'manage_jobs' && n !== 'browser_screenshot')
 
 /** Tools of the background review: it can only write memory and skills. */
 export const REVIEW_TOOLS: ToolName[] = ['memory', 'skill_view', 'skill_manage']

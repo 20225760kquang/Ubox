@@ -9,6 +9,7 @@ export const CRON_TOOLS = {
       'action: create | list | update | pause | resume | run | remove. ' +
       'prompt: nhiệm vụ cho mỗi lần chạy, phải tự đủ vì mỗi lần là phiên mới không có lịch sử chat: dịch vụ nào (tên như browser_list_services), ' +
       'địa chỉ nếu có, làm gì, báo cáo gì (vd. "Mở Gmail 2, đọc mail chưa đọc trong hộp thư đến, tóm tắt mail quan trọng"). ' +
+      'Prompt phải nêu khi nào dừng đọc, đo được trên trang (vd. "tối đa 10 bài mới nhất", "bài trong 24 giờ qua"), không dùng "kể từ lần trước". ' +
       'schedule: "every 2h", "30m" (lặp), "in 30m" (một lần), "every monday 9am", "weekdays at 9am", cron "0 9 * * *". ' +
       'duration: tự dừng sau khoảng này, vd. "6h", "2d". Chỉ tạo job khi người dùng yêu cầu.',
     schema: z.object({

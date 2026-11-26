@@ -102,12 +102,32 @@ export class TelegramBot {
 
   /** Bot API call. Errors never include the URL, which holds the token. */
   async call<T>(method: string, params: Record<string, unknown> = {}, signal?: AbortSignal): Promise<T> {
+    return this.post<T>(method, 'application/json', JSON.stringify(params), signal)
+  }
+
+  /**
+   * Uploads a screenshot the agent attached, captioned with its link. The multipart body is built by hand: the
+   * proxy-aware undici fetch need not recognise Electron's own FormData class.
+   */
+  async sendPhoto(chatId: number, dataUrl: string, caption: string): Promise<void> {
+    const b = `ubox${Date.now()}`
+    const field = (name: string, value: string): string => `--${b}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`
+    const body = Buffer.concat([
+      Buffer.from(field('chat_id', String(chatId)) + field('caption', caption.slice(0, 1024))),
+      Buffer.from(`--${b}\r\nContent-Disposition: form-data; name="photo"; filename="evidence.jpg"\r\nContent-Type: image/jpeg\r\n\r\n`),
+      Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64'),
+      Buffer.from(`\r\n--${b}--\r\n`)
+    ])
+    await this.post('sendPhoto', `multipart/form-data; boundary=${b}`, body)
+  }
+
+  private async post<T>(method: string, type: string, payload: string | Buffer, signal?: AbortSignal): Promise<T> {
     let res: Response
     try {
       res = await this.d.fetch(`${API}/bot${this.d.token}/${method}`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(params),
+        headers: { 'content-type': type },
+        body: payload as never, // a Buffer is a valid body for undici; the DOM typings only list the browser shapes
         signal: signal ?? AbortSignal.timeout(30_000)
       })
     } catch (err) {
@@ -225,14 +245,21 @@ export class TelegramBot {
     const live = new LiveReply(this, chatId)
     try {
       await live.begin()
+      const steps: AgentStep[] = []
       const { conversationId, reply } = await this.d.chat(this.d.conversationOf(chatId), text, images, {
         signal: stop.signal,
-        onStep: (s) => live.step(describeStep(s)),
+        onStep: (s) => {
+          steps.push(s) // the same object the loop fills in, evidence included, once the call returns
+          live.step(describeStep(s))
+        },
         onText: (delta, fresh) => live.text(delta, fresh),
         telegramChatId: chatId
       })
       this.d.bindConversation(chatId, conversationId)
       await live.finish(reply || t('(Không có nội dung trả lời)'))
+      const shots = steps.flatMap((s) => (s.evidence ? [s.evidence] : []))
+      for (const [i, e] of shots.entries())
+        await this.sendPhoto(chatId, e.image, `${t('Ảnh {n}', { n: i + 1 })} · ${e.url}`).catch((err) => console.warn('telegram photo:', err))
     } catch (err) {
       if (stop.signal.aborted) await live.finish(live.partial(), t('⏹ Bạn đã dừng câu trả lời.'))
       else await live.finish('', `⚠️ ${t('Lỗi')}: ${err instanceof Error ? err.message : String(err)}`)

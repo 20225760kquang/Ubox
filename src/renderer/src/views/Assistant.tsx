@@ -8,7 +8,7 @@ import Automation from './Automation'
 import ChannelsPage from './agent/ChannelsPage'
 import MemoryPage from './agent/MemoryPage'
 import ModelPage from './agent/ModelPage'
-import { Markdown } from './Markdown'
+import { isSafeHref, Markdown } from './Markdown'
 import { Composer } from './Composer'
 import Approvals from './agent/Approvals'
 import { AllConversations, ConversationRow, SIDEBAR_CONVERSATIONS } from './Conversations'
@@ -39,12 +39,61 @@ function Activity({ steps, live }: { steps: AgentStep[]; live: boolean }): React
       </summary>
       <ul className="mt-1.5 space-y-0.5 border-l-2 border-slate-200 pl-3">
         {steps.map((s, i) => (
-          <li key={i} className="truncate">
-            {describeStep(s)}
+          <li key={i}>
+            <div className="truncate">{describeStep(s)}</div>
+            {s.view?.startsWith('data:image/') && <View src={s.view} />}
           </li>
         ))}
       </ul>
     </details>
+  )
+}
+
+/** The page as the agent saw it after a step; click to enlarge */
+function View({ src }: { src: string }): React.ReactNode {
+  const [big, setBig] = useState(false)
+  const label = t('Ảnh trang trợ lý đã nhìn')
+  return (
+    <button type="button" onClick={() => setBig(!big)} className={`mt-1 mb-1.5 block ${big ? 'w-full cursor-zoom-out' : 'w-48 cursor-zoom-in'}`} aria-label={label}>
+      <img src={src} alt={label} className={`w-full rounded ring-1 ring-slate-200 ${big ? '' : 'h-28 object-cover object-top'}`} />
+    </button>
+  )
+}
+
+/** Screenshots the agent attached, each with the link it came from, so the user can check the answer at a glance. */
+function Evidence({ steps }: { steps: AgentStep[] }): React.ReactNode {
+  const [open, setOpen] = useState<number | null>(null)
+  const shots = steps.flatMap((s) => (s.evidence?.image.startsWith('data:image/') ? [s.evidence] : []))
+  if (!shots.length) return null
+  return (
+    <div className="mt-2 flex flex-wrap gap-2">
+      {shots.map((e, i) => {
+        const big = open === i
+        const where = e.url.replace(/^https?:\/\/(www\.)?/, '')
+        return (
+          <figure key={i} className={`overflow-hidden rounded-lg bg-white ring-1 ring-slate-200 ${big ? 'w-full' : 'w-56'}`}>
+            <button
+              type="button"
+              onClick={() => setOpen(big ? null : i)}
+              className={`block w-full ${big ? 'cursor-zoom-out' : 'cursor-zoom-in'}`}
+              aria-label={big ? t('Thu nhỏ ảnh {n}', { n: i + 1 }) : t('Phóng to ảnh {n}', { n: i + 1 })}
+            >
+              <img src={e.image} alt={t('Ảnh {n}', { n: i + 1 })} className={big ? 'w-full' : 'h-32 w-full object-cover object-top'} />
+            </button>
+            <figcaption className="truncate px-2 py-1 text-xs text-slate-500" title={e.url}>
+              {`${t('Ảnh {n}', { n: i + 1 })} · `}
+              {isSafeHref(e.url) ? (
+                <a href={e.url} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline">
+                  {where}
+                </a>
+              ) : (
+                where
+              )}
+            </figcaption>
+          </figure>
+        )
+      })}
+    </div>
   )
 }
 
@@ -299,6 +348,7 @@ export default function Assistant({ target }: { target: AgentTarget | null }): R
               <div key={i} className="group">
                 <Activity steps={m.steps ?? []} live={false} />
                 {m.content && <Markdown text={m.content} done />}
+                <Evidence steps={m.steps ?? []} />
                 {m.stopped ? (
                   <p className="mt-1.5 text-sm text-slate-400">{t('Bạn đã dừng câu trả lời.')}</p>
                 ) : (

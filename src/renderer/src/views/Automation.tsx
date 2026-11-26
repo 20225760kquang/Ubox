@@ -9,6 +9,7 @@ type JobView = Job & { running: boolean }
 const STATUS: Record<JobStatus, [string, string]> = {
   ok: ['Đã báo cáo', 'bg-green-100 text-green-700'],
   silent: ['Không có gì đáng báo', 'bg-slate-100 text-slate-600'],
+  partial: ['Chưa xong', 'bg-amber-100 text-amber-700'],
   no_change: ['Không có bài mới', 'bg-slate-100 text-slate-600'],
   error: ['Lỗi', 'bg-red-100 text-red-700']
 }

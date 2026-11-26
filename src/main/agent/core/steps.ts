@@ -11,6 +11,7 @@ const STEP_LABEL: Record<string, string> = {
   browser_type: '⌨️ Gõ',
   browser_press: '⌨️ Nhấn phím',
   browser_scroll: '↕️ Cuộn',
+  browser_screenshot: '📸 Chụp ảnh bằng chứng',
   browser_navigate: '🌐 Mở địa chỉ',
   browser_back: '↩️ Quay lại',
   browser_read_text: '📖 Đọc nội dung trang',

@@ -28,7 +28,6 @@ export class Webviews {
   /** Set by the app to store the signed-in account's picture read from a service's page. */
   onAvatar: (serviceId: string, dataUrl: string) => void = () => {}
   private avatarSrc = new Map<string, string>()
-
   constructor(
     private preloadPath: string,
     private appSettings: () => Pick<AppSettings, 'soundMuted'>,
@@ -110,9 +109,12 @@ export class Webviews {
         contextIsolation: true,
         nodeIntegration: false,
         // Hidden windows are throttled by default and lazy feeds would not load
-        backgroundThrottling: false
+        backgroundThrottling: false,
+        // A plain hidden window paints once, so every screenshot after the first hung; offscreen ones keep painting
+        offscreen: true
       }
     })
+    win.webContents.setFrameRate(15) // enough for screenshots and rAF-driven feeds, at a quarter of the default cost
     this.readers.add(win.webContents)
     win.webContents.setAudioMuted(true)
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))

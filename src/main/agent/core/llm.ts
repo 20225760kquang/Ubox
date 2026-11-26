@@ -7,6 +7,8 @@ import { PROVIDERS } from '../../desktop/recipes'
 export interface Llm {
   client: OpenAI
   model: string
+  /** The model reads images: browser calls show it the page as well as the text snapshot */
+  vision?: boolean
 }
 
 /** Builds an OpenAI-compatible client for the provider chosen in settings. */
@@ -23,7 +25,7 @@ export function createLlm(settings: SettingsStore): Llm {
     timeout: 60_000,
     maxRetries: 2
   })
-  return { client, model: s.llmModel }
+  return { client, model: s.llmModel, vision: s.llmVision }
 }
 
 /** Pulls the first JSON object out of a model reply that may be wrapped in prose or code fences. */

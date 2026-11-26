@@ -6,6 +6,7 @@ import { SkillLibrary } from '../src/main/agent/skills'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { Db } from '../src/main/desktop/db'
 import { runTool, toolSpecs, type ToolContext } from '../src/main/agent/tools/index'
+import { CAPTURE_JS, ITEM_LINK, LINK_OF, POINT_JS, READ_JS, SNAPSHOT_JS } from '../src/main/agent/browser/dom'
 
 let ctx: ToolContext
 
@@ -69,5 +70,30 @@ describe('assistant tools', () => {
     expect(jobs.update(first.id, { deliver: { channel: 'telegram', conversationId: 'conv-9' } }).deliver).toEqual({ channel: 'telegram', conversationId: 'conv-9' })
     // anything unexpected from the renderer falls back to the app
     expect(jobs.update(first.id, { deliver: { channel: 'sms', conversationId: 42 } as never }).deliver).toEqual({ channel: 'chat', conversationId: null })
+  })
+})
+
+describe('browser scripts', () => {
+  it('locates a ref for the wheel without scrolling it back into view', () => {
+    // Re-centering the ref before each wheel undid the scroll: a feed stayed put for 40 calls in a row
+    expect(POINT_JS(5)).toContain('scrollIntoView')
+    expect(POINT_JS(5, false)).not.toContain('scrollIntoView')
+    expect(() => new Function(`return ${POINT_JS(5, false)}`)).not.toThrow() // still valid JS
+  })
+
+  it('cites links without per-view tracking, and tells a post link from a profile', () => {
+    const linkOf = new Function(`return ${LINK_OF}`)() as (a: unknown) => string
+    const a = (href: string) => ({ href: new URL(href, 'https://www.facebook.com/').href, getAttribute: () => href })
+    const post = 'https://www.facebook.com/groups/dhbachkhoahn/posts/123/'
+    expect(linkOf(a(`${post}?__cft__[0]=AZX&__tn__=%2CO%2CP-R#?eef`))).toBe(post)
+    expect(linkOf(a('https://mail.google.com/mail/u/0/#inbox/FMfcg'))).toBe('https://mail.google.com/mail/u/0/#inbox/FMfcg')
+    expect(linkOf(a('https://www.youtube.com/watch?v=abc&utm_source=x'))).toBe('https://www.youtube.com/watch?v=abc')
+    expect(linkOf(a('#'))).toBe('')
+    expect(linkOf(a('javascript:void(0)'))).toBe('')
+    const item = new Function(`return ${ITEM_LINK}`)() as RegExp
+    expect([post, 'https://www.facebook.com/permalink.php?story_fbid=1&id=2', 'https://x.com/a/status/9'].every((u) => item.test(u))).toBe(true)
+    expect(item.test('https://www.facebook.com/profile.php?id=100')).toBe(false)
+    expect(item.test('https://www.facebook.com/groups/dhbachkhoahn/')).toBe(false)
+    for (const js of [SNAPSHOT_JS, READ_JS, CAPTURE_JS(3), CAPTURE_JS(undefined)]) expect(() => new Function(`return ${js}`)).not.toThrow()
   })
 })

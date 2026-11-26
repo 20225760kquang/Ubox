@@ -9,6 +9,8 @@ export interface AppSettings {
   llmModel: string
   /** Reasoning effort for chat; empty = do not send the parameter (the provider's default) */
   llmEffort: '' | 'low' | 'medium' | 'high'
+  /** The model reads images, so the agent also looks at the page; off for text-only models, which reject images */
+  llmVision: boolean
   /** HTTP(S) proxy for LLM calls; empty = use HTTPS_PROXY env, "direct" = none */
   httpProxy: string
   /** Chat with the agent from a Telegram bot (token in secrets) */
@@ -36,6 +38,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   llmProvider: 'together',
   llmModel: process.env.TOGETHER_DEFAULT_MODEL || PROVIDERS.find((p) => p.id === 'together')!.defaultModel,
   llmEffort: '',
+  llmVision: true,
   httpProxy: '',
   telegramBotEnabled: false,
   telegramBotUsers: '',

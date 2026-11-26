@@ -18,6 +18,14 @@ export interface ToolContext {
   origin?: Delivery
   /** Skills read with skill_view during this run: skill_manage only changes what was just read (Hermes' read-before-write) */
   viewedSkills?: Set<string>
+  /** Hands a screenshot to the chat as evidence for this call; returns its number, or 0 when the run has enough */
+  attach?: (evidence: Evidence) => number
+}
+
+/** A screenshot shown under the reply so the user can check it, with the link it came from */
+export interface Evidence {
+  image: string
+  url: string
 }
 
 export interface ToolDef<S extends z.ZodType> {

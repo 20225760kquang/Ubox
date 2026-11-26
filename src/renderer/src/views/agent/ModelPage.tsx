@@ -69,6 +69,10 @@ export default function ModelPage(): React.ReactNode {
             ))}
           </select>
         </Field>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={s.llmVision} onChange={(e) => set('llmVision', e.target.checked)} />
+          {t('Model đọc được ảnh: trợ lý nhìn ảnh trang khi thao tác trình duyệt (tắt với model chỉ nhận chữ)')}
+        </label>
       </Card>
       <Card title={t('Kết nối')}>
         <Field

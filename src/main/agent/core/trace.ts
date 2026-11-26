@@ -22,6 +22,9 @@ export function enableTracing(env: NodeJS.ProcessEnv = process.env): string[] {
   const on: string[] = []
   if (env.LANGFUSE_PUBLIC_KEY && env.LANGFUSE_SECRET_KEY && env.LANGFUSE_BASE_URL) {
     otel = new NodeTracerProvider({
+      // OpenInference stores each input message as attributes; past OTel's default of 128 per span the rest,
+      // token usage included, is dropped, so long runs showed no usage in Langfuse
+      spanLimits: { attributeCountLimit: 20_000 },
       spanProcessors: [
         new LangfuseSpanProcessor({
           publicKey: env.LANGFUSE_PUBLIC_KEY,

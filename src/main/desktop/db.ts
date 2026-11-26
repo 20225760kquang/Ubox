@@ -160,6 +160,7 @@ export class Db {
     addColumn('job_runs', 'feedback_note', "TEXT NOT NULL DEFAULT ''")
     addColumn('job_runs', 'feedback_at', 'INTEGER')
     addColumn('job_runs', 'reviewed', 'INTEGER NOT NULL DEFAULT 0')
+    addColumn('job_runs', 'steps', 'TEXT')
     addColumn('chat_messages', 'steps', 'TEXT')
     addColumn('chat_messages', 'images', 'TEXT')
     addColumn('conversations', 'title_manual', 'INTEGER NOT NULL DEFAULT 0')
@@ -363,8 +364,8 @@ export class Db {
   addJobRun(r: Omit<JobRun, 'id'>): void {
     this.db.transaction(() => {
       this.db
-        .prepare('INSERT INTO job_runs (job_id, started_at, finished_at, status, output, note) VALUES (@jobId, @startedAt, @finishedAt, @status, @output, @note)')
-        .run(r)
+        .prepare('INSERT INTO job_runs (job_id, started_at, finished_at, status, output, note, steps) VALUES (@jobId, @startedAt, @finishedAt, @status, @output, @note, @steps)')
+        .run({ ...r, steps: r.steps?.length ? JSON.stringify(r.steps) : null })
       this.db
         .prepare('DELETE FROM job_runs WHERE job_id = ? AND id NOT IN (SELECT id FROM job_runs WHERE job_id = ? ORDER BY id DESC LIMIT 50)')
         .run(r.jobId, r.jobId)
@@ -372,12 +373,13 @@ export class Db {
   }
 
   listJobRuns(jobId: string, limit = 20): JobRun[] {
-    return this.db
+    const rows = this.db
       .prepare(
-        `SELECT id, job_id AS jobId, started_at AS startedAt, finished_at AS finishedAt, status, output, note
+        `SELECT id, job_id AS jobId, started_at AS startedAt, finished_at AS finishedAt, status, output, note, steps
          FROM job_runs WHERE job_id = ? ORDER BY id DESC LIMIT ?`
       )
-      .all(jobId, clampLimit(limit, 20)) as JobRun[]
+      .all(jobId, clampLimit(limit, 20)) as (Omit<JobRun, 'steps'> & { steps: string | null })[]
+    return rows.map(({ steps, ...r }) => ({ ...r, ...(steps && { steps: JSON.parse(steps) as ChatStep[] }) }))
   }
 
   /** Past reports and chat messages matching a query, newest first. */
@@ -487,8 +489,11 @@ const toService = (r: ServiceRow): Service => ({
   options: { ...DEFAULT_SERVICE_OPTIONS, ...(JSON.parse(r.options) as Partial<Service['options']>) }
 })
 
-/** ok = reported; silent = ran, nothing worth saying; no_change = (older versions) a watch found nothing new */
-export type JobStatus = 'ok' | 'silent' | 'no_change' | 'error'
+/**
+ * ok = reported; silent = ran, nothing worth saying; partial = used up its steps, reported what it had;
+ * no_change = (older versions) a watch found nothing new
+ */
+export type JobStatus = 'ok' | 'silent' | 'partial' | 'no_change' | 'error'
 
 export interface Job {
   id: string
@@ -526,6 +531,8 @@ export interface JobRun {
   status: JobStatus
   output: string
   note: string | null
+  /** The run's tool calls, so a failed or partial run can be looked into without tracing */
+  steps?: ChatStep[]
 }
 
 interface JobRow {

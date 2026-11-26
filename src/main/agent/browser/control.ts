@@ -2,7 +2,7 @@ import type { BrowserWindow, WebContents } from 'electron'
 import type { Db } from '../../desktop/db'
 import type { Webviews } from '../../desktop/connectors/social'
 import { isHttpsUrl, recipeOf, sameSite, serviceUrl, type Service } from '../../desktop/recipes'
-import { EDITABLE_FOCUS_JS, FIND_JS, FOCUS_JS, POINT_JS, READ_JS, REF_LABEL_JS, SNAPSHOT_JS, type Locator, type SkillStep } from './dom'
+import { CAPTURE_JS, EDITABLE_FOCUS_JS, FIND_JS, FOCUS_JS, POINT_JS, READ_JS, REF_LABEL_JS, SNAPSHOT_JS, type Locator, type SkillStep } from './dom'
 
 /** Our scripts run in their own JS world: the page cannot see or tamper with them, but they share its DOM. */
 const WORLD = 999
@@ -17,6 +17,11 @@ const STEP_TIMEOUT_MS = 8000
 const OPTIONAL_TIMEOUT_MS = 1500
 const UNTIL_TIMEOUT_MS = 3000
 const MAX_READ_CHARS = 8000
+/** Evidence images: wide enough to read a post, small enough to keep in the chat history */
+const SHOT_WIDTH = 900
+/** The model's view of the page: wide enough to read labels, small enough to cost about a thousand tokens */
+const VIEW_WIDTH = 1024
+const THUMB_WIDTH = 480
 const fill = (s: string, args: Record<string, string>): string => s.replace(/\$(\w+)/g, (m, k: string) => args[k] ?? m)
 
 /**
@@ -94,7 +99,7 @@ export class BrowserControl {
   async scroll(service: string, direction: 'up' | 'down', ref?: number): Promise<string> {
     const { svc, guest } = await this.open(service)
     let at: { x: number; y: number } | null = null
-    if (ref) at = (await guest.executeJavaScriptInIsolatedWorld(WORLD, [{ code: POINT_JS(ref) }])) as typeof at
+    if (ref) at = (await guest.executeJavaScriptInIsolatedWorld(WORLD, [{ code: POINT_JS(ref, false) }])) as typeof at
     if (!at) {
       const [w, h] = (await guest.executeJavaScriptInIsolatedWorld(WORLD, [{ code: '[innerWidth, innerHeight]' }])) as number[]
       at = { x: Math.round(w / 2), y: Math.round(h / 2) }
@@ -103,6 +108,40 @@ export class BrowserControl {
     guest.sendInputEvent({ type: 'mouseWheel', ...at, deltaX: 0, deltaY: direction === 'down' ? -600 : 600 })
     await this.settle(guest)
     return `Đã cuộn ${direction === 'down' ? 'xuống' : 'lên'}.\n\n${await this.describe(svc, guest)}`
+  }
+
+  /**
+   * A JPEG of the page, or of the post or message `ref` is in, as evidence for the user; `url` is the link to cite
+   * with it. The image goes to the chat, not back to the model.
+   */
+  async screenshot(service: string, ref?: number): Promise<{ image: string; url: string; text: string }> {
+    const { guest } = await this.open(service)
+    const at = (await guest.executeJavaScriptInIsolatedWorld(WORLD, [{ code: CAPTURE_JS(ref) }])) as {
+      url: string
+      text: string
+      rect: { x: number; y: number; width: number; height: number } | null
+    } | null
+    if (!at) throw new Error(`Ref [${ref}] không còn trên trang; gọi browser_snapshot để lấy ref mới.`)
+    await sleep(300) // let scrollIntoView and lazy images finish
+    const usable = at.rect && at.rect.width > 20 && at.rect.height > 20 ? at.rect : undefined
+    let shot = await guest.capturePage(usable)
+    if (shot.isEmpty()) throw new Error('Không chụp được trang (cửa sổ chưa hiển thị nội dung).')
+    if (shot.getSize().width > SHOT_WIDTH) shot = shot.resize({ width: SHOT_WIDTH, quality: 'good' })
+    return { image: `data:image/jpeg;base64,${shot.toJPEG(72).toString('base64')}`, url: at.url, text: at.text }
+  }
+
+  /**
+   * What the page looks like right now, for the model to check the text snapshot against (popups, icon-only buttons,
+   * what a click really did), plus a small copy for the steps list. Null when the page paints nothing: a webview in
+   * a hidden or minimized window, where clicks land nowhere either.
+   */
+  async view(service: string): Promise<{ image: string; thumb: string } | null> {
+    const { guest } = await this.open(service)
+    const shot = await guest.capturePage()
+    if (shot.isEmpty()) return null
+    const jpeg = (width: number, q: number): string =>
+      `data:image/jpeg;base64,${(shot.getSize().width > width ? shot.resize({ width, quality: 'good' }) : shot).toJPEG(q).toString('base64')}`
+    return { image: jpeg(VIEW_WIDTH, 60), thumb: jpeg(THUMB_WIDTH, 50) }
   }
 
   async navigate(service: string, url: string): Promise<string> {

@@ -1,6 +1,6 @@
 import { locale, outputLanguage, t } from '../../desktop/i18n'
 import { randomUUID } from 'node:crypto'
-import type { Db, Delivery, Job, JobStatus } from '../../desktop/db'
+import type { ChatStep, Db, Delivery, Job, JobStatus } from '../../desktop/db'
 import { nextRun, parseDuration, parseSchedule, planDue } from './schedule'
 
 const TICK_MS = 60_000
@@ -18,11 +18,18 @@ export interface JobInput {
   deliver?: Delivery
 }
 
+export interface AgentRun {
+  reply: string
+  /** Ran out of steps: `reply` is a wrap-up of what was gathered */
+  partial?: boolean
+  steps?: ChatStep[]
+}
+
 export interface SchedulerDeps {
   db: Db
   now?: () => number
   /** Runs the agent with the cron prompt and every tool but job management, on one self-contained task */
-  runAgent: (task: string, job: Job) => Promise<string>
+  runAgent: (task: string, job: Job) => Promise<AgentRun>
   /** Tells the user about a report or a failure */
   notify: (job: Job, text: string, isError: boolean) => void
   changed: () => void
@@ -114,16 +121,19 @@ export class Scheduler {
     let status: JobStatus = 'ok'
     let output = ''
     let error: string | null = null
+    let steps: ChatStep[] | undefined
     try {
-      const reply = await this.d.runAgent(this.agentPrompt(job, note), job)
-      if (isSilent(reply)) status = 'silent'
-      else output = reply.trim()
+      const run = await this.d.runAgent(this.agentPrompt(job, note), job)
+      steps = run.steps
+      if (run.partial) status = 'partial'
+      else if (isSilent(run.reply)) status = 'silent'
+      if (status !== 'silent') output = run.reply.trim()
     } catch (err) {
       status = 'error'
       error = err instanceof Error ? err.message : String(err)
     }
     const finishedAt = this.now()
-    this.d.db.addJobRun({ jobId: id, startedAt, finishedAt, status, output: output || error || '', note })
+    this.d.db.addJobRun({ jobId: id, startedAt, finishedAt, status, output: output || error || '', note, steps })
     // Re-read: the user may have edited or removed the job while it ran
     const latest = this.d.db.getJob(id)
     if (latest) {
@@ -138,6 +148,8 @@ export class Scheduler {
       // Like Hermes' failure incidents: say it once when a job starts failing, not on every retry
       if (status === 'error' && job.lastStatus !== 'error') this.d.notify(latest, `${t('Lỗi')}: ${error}`, true)
       if (status === 'ok') this.d.notify(latest, output, false)
+      // What it gathered still goes out, marked as unfinished, so the run's work is not lost
+      if (status === 'partial') this.d.notify(latest, `${t('Chưa xong (hết số bước)')}\n\n${output}`, false)
     }
   }
 
