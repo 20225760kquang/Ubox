@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { t } from '../../../main/i18n'
-import { MAX_ICON_CHARS, serviceUrl, type Service } from '../../../main/recipes'
+import { t } from '../../../main/desktop/i18n'
+import { MAX_ICON_CHARS, serviceUrl, type Service } from '../../../main/desktop/recipes'
 import { Icon, Switch } from '../ui'
 
 /**

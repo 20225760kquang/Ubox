@@ -1,29 +1,33 @@
-import { locale, setLang, t } from './i18n'
-import './env'
+import { locale, setLang, t } from './desktop/i18n'
+import './desktop/env'
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, safeStorage, shell, Tray } from 'electron'
-import { Db, type Delivery, type Job } from './db'
-import { SettingsStore, type AppSettings, type SecretCodec } from './settings'
-import { Webviews } from './connectors/social'
-import { SOURCES, type Source } from './connectors/types'
-import { checkOptions, isHttpsUrl, PROVIDERS, RECIPES, type ServicePatch } from './recipes'
-import { createLlm, listModels } from './ai/client'
-import { enableTracing, flushTraces } from './ai/trace'
-import { runBench } from './bench'
-import { generateTitle } from './ai/title'
-import { parseAllowedUsers, TelegramBot, type BotStatus } from './channels/telegram-bot'
-import { makeFetch } from './net'
-import { chat, validateImages, runAssistant, type AgentStep } from './ai/assistant'
-import { BrowserControl } from './browser'
-import { HIDDEN_ARG, setAutoStart } from './autostart'
-import { setAppMenu } from './menu'
-import { Downloads } from './downloads'
-import { AppLock } from './lock'
-import { backgroundInstructions, BACKGROUND_TOOLS, Scheduler, type JobInput } from './agent/scheduler'
-import { readPage, readPost } from './agent/reader'
-import { MAX_PROFILE_CHARS } from './agent/filter'
-import { buildInterestsPrompt, cleanActivityUrl, INTERESTS_SYSTEM, parseInterests } from './agent/interests'
-import { MAX_INTEREST_CHARS } from './recipes'
+import { Db, type Delivery, type Job } from './desktop/db'
+import { SettingsStore, type AppSettings, type SecretCodec } from './desktop/settings'
+import { Webviews } from './desktop/connectors/social'
+import { SOURCES, type Source } from './desktop/connectors/types'
+import { checkOptions, isHttpsUrl, PROVIDERS, RECIPES, type ServicePatch } from './desktop/recipes'
+import { createLlm, listModels } from './agent/core/llm'
+import { enableTracing, flushTraces } from './agent/core/trace'
+import { runBench } from './agent/eval/bench'
+import { generateTitle } from './agent/core/build_session_title'
+import { parseAllowedUsers, TelegramBot, type BotStatus } from './agent/channels/telegram-bot'
+import { makeFetch } from './desktop/net'
+import { chat, validateImages, runAssistant, type AgentStep } from './agent/core/agent_loop'
+import { BrowserControl } from './agent/browser/control'
+import { HIDDEN_ARG, setAutoStart } from './desktop/autostart'
+import { setAppMenu } from './desktop/menu'
+import { Downloads } from './desktop/downloads'
+import { AppLock } from './desktop/lock'
+import { Scheduler, type JobInput } from './agent/cron/scheduler'
+import { MemoryStore, MEMORY_LIMITS, type MemoryTarget } from './agent/memory/store'
+import { SkillLibrary } from './agent/skills'
+import { Learning, REVIEW_MAX_TURNS } from './agent/learning/review'
+import { cronPrompt } from './agent/instructions/build'
+import { CRON_RUN_TOOLS, REVIEW_TOOLS } from './agent/tools'
+import { Approvals, type Decision } from './agent/permissions/approvals'
+import type { WriteRequest } from './agent/permissions/classify'
+import { pausableDeadline } from './agent/cron/deadline'
 import trayIcon from '../../build/icon.png?asset'
 
 const here = import.meta.dirname
@@ -155,38 +159,63 @@ app.whenReady().then(async () => {
   await Promise.all(db.listServices().map((svc) => webviews.configure(svc)))
   const browser = new BrowserControl(webviews, db, (id) => send('navigate', { view: `service:${id}` }))
 
-  // What the user wrote about themselves plus what Ubox learned from their behaviour
-  const profileText = (): string => {
-    const s = settings.get()
-    return [s.userProfile, s.interestProfile && `Sở thích học từ thói quen dùng app (tự động, chỉ để tham khảo):\n${s.interestProfile}`]
-      .filter(Boolean)
-      .join('\n\n')
-  }
+  // The agent's lasting context (Hermes' MEMORY.md / USER.md and skills), plain files the user can read and edit
+  const memory = new MemoryStore(join(app.getPath('userData'), 'memory'))
+  const old = JSON.parse(db.getSetting('app') ?? '{}') as { userProfile?: string; interestProfile?: string }
+  memory.seed('user', [old.userProfile ?? '', ...(old.interestProfile ?? '').split('\n').map((l) => l.replace(/^[-•*\s]+/, ''))])
+  const skills = new SkillLibrary(join(app.getPath('userData'), 'skills'))
+  const agentCtx = () => ({ db, browser, llm: createLlm(settings), memory, skills })
+
+  // Every write on the user's accounts waits here for their answer; cron requests go out as notifications
+  const CRON_APPROVAL_MS = Number(process.env.UBOX_APPROVAL_TTL_MS) || 30 * 60_000
+  const approvals = new Approvals((added) => {
+    send('approvals:changed')
+    if (!added) return
+    if (added.origin.telegram !== undefined) void telegramBot?.askApproval(added.origin.telegram, added).catch(() => {})
+    if (added.origin.kind === 'cron' && Notification.isSupported()) {
+      const n = new Notification({ title: `🔐 ${t('Cần duyệt')}: ${added.origin.label}`, body: `${added.request.label} · ${added.request.service}`, silent: settings.get().soundMuted })
+      n.on('click', () => {
+        showWindow()
+        send('navigate', { view: 'assistant' })
+      })
+      n.show()
+    }
+  })
 
   const scheduler = new Scheduler({
     db,
-    runAgent: (prompt) =>
-      runAssistant([{ role: 'user', content: prompt }], { db, browser, llm: createLlm(settings) }, {
-        instructions: backgroundInstructions(),
-        trace: { workflow: 'Ubox background', tags: ['background'] },
-        tools: BACKGROUND_TOOLS,
-        profile: profileText(),
-        signal: AbortSignal.timeout(5 * 60_000)
-      }),
-    summarize: async (system, userText) => {
-      const llm = createLlm(settings)
-      const res = await llm.client.chat.completions.create({
-        model: llm.model,
-        temperature: 0, // the same posts and feedback should give the same answer
-        messages: [
-          { role: 'system', content: system },
-          { role: 'user', content: userText }
-        ]
-      })
-      return res.choices[0]?.message?.content ?? ''
+    // Each run drives its own hidden windows, so a job never takes over the user's screen
+    runAgent: async (task, job) => {
+      const hidden = new BrowserControl(webviews, db, null)
+      // Waiting for the user's approval does not use up the job's working time
+      const deadline = pausableDeadline(20 * 60_000)
+      const approve = async (req: WriteRequest): Promise<Decision> => {
+        deadline.pause()
+        try {
+          const origin = { kind: 'cron' as const, id: job.id, label: job.name, ...(job.deliver.channel === 'telegram' && { telegram: null }) }
+          return await approvals.request(req, origin, CRON_APPROVAL_MS)
+        } finally {
+          deadline.resume()
+        }
+      }
+      const steps: AgentStep[] = []
+      let partial = false
+      try {
+        const reply = await runAssistant([{ role: 'user', content: task }], { ...agentCtx(), browser: hidden }, {
+          extraInstructions: cronPrompt(),
+          trace: { workflow: 'Ubox cron', sessionId: `cron-${job.id}`, tags: ['cron'], metadata: { job: job.name } },
+          tools: CRON_RUN_TOOLS,
+          signal: deadline.signal,
+          approve,
+          onStep: (s) => steps.push(s),
+          onUsage: (s) => (partial = s.limited)
+        })
+        return { reply, partial, steps }
+      } finally {
+        deadline.clear()
+        hidden.dispose()
+      }
     },
-    read: (serviceId, url) => readPage(webviews, serviceId, url),
-    readPost: (serviceId, url) => readPost(webviews, serviceId, url),
     notify: (job, text, isError) => {
       deliverReport(job, `${isError ? '⚠️' : '🤖'} ${job.name}`, text)
       const s = settings.get()
@@ -198,8 +227,23 @@ app.whenReady().then(async () => {
       })
       n.show()
     },
-    changed: () => send('jobs:changed'),
-    profile: profileText
+    changed: () => send('jobs:changed')
+  })
+
+  const learning = new Learning({
+    db,
+    run: (history, signal, conversationId) =>
+      runAssistant(history, agentCtx(), {
+        tools: REVIEW_TOOLS,
+        maxTurns: REVIEW_MAX_TURNS,
+        signal,
+        trace: { workflow: 'Ubox review', sessionId: conversationId, tags: ['review'] }
+      }),
+    onDone: (conversationId, summary) => {
+      db.setSetting('learning:last', JSON.stringify({ at: Date.now(), conversationId, summary }))
+      send('memory:changed')
+    },
+    every: Number(process.env.UBOX_REVIEW_EVERY) || undefined
   })
 
 
@@ -216,10 +260,6 @@ app.whenReady().then(async () => {
       if (patch.telegramBotUsers !== undefined && String(patch.telegramBotUsers).length > 200) throw new Error(t('Danh sách user ID quá dài'))
       if (secrets.telegramBotToken && !/^\d{5,15}:[\w-]{30,}$/.test(secrets.telegramBotToken.trim()))
         throw new Error(t('Bot token không đúng dạng 123456789:ABC… (lấy từ @BotFather)'))
-      if (patch.userProfile !== undefined && String(patch.userProfile).length > MAX_PROFILE_CHARS)
-        throw new Error(t('Hồ sơ tối đa {n} ký tự', { n: MAX_PROFILE_CHARS }))
-      if (patch.interestProfile !== undefined && String(patch.interestProfile).length > MAX_INTEREST_CHARS)
-        throw new Error(t('Sở thích tối đa {n} ký tự', { n: MAX_INTEREST_CHARS }))
       const next = settings.update(patch)
       if (patch.autoStart !== undefined) setAutoStart(next.autoStart)
       nativeTheme.themeSource = next.theme
@@ -247,7 +287,10 @@ app.whenReady().then(async () => {
     db.renameConversation(String(id), name, true)
   })
   ipcMain.handle('chat:get', (_e, id: string) => db.getChat(String(id)))
-  ipcMain.handle('chat:delete', (_e, id: string) => db.deleteConversation(String(id)))
+  ipcMain.handle('chat:delete', (_e, id: string) => {
+    releaseChatBrowser(String(id), 0)
+    db.deleteConversation(String(id))
+  })
   // One agent run at a time; the chat UI disables sending while busy
   let running: AbortController | null = null
   /**
@@ -272,15 +315,37 @@ app.whenReady().then(async () => {
     send('chat:updated', { conversationId: id })
   }
 
+  /**
+   * Hidden windows of one app conversation. They outlive the turn by CHAT_BROWSER_IDLE_MS, so a follow-up such as
+   * "now send it" finds the page as the last turn left it; then they close.
+   */
+  const CHAT_BROWSER_IDLE_MS = 15 * 60_000
+  const chatBrowsers = new Map<string, { browser: BrowserControl; timer?: NodeJS.Timeout }>()
+  const holdChatBrowser = (conversationId: string): BrowserControl => {
+    let e = chatBrowsers.get(conversationId)
+    if (!e) chatBrowsers.set(conversationId, (e = { browser: new BrowserControl(webviews, db, null, true) }))
+    clearTimeout(e.timer)
+    return e.browser
+  }
+  const releaseChatBrowser = (conversationId: string, after = CHAT_BROWSER_IDLE_MS): void => {
+    const e = chatBrowsers.get(conversationId)
+    if (!e) return
+    clearTimeout(e.timer)
+    e.timer = setTimeout(() => {
+      e.browser.dispose()
+      chatBrowsers.delete(conversationId)
+    }, after)
+  }
+
   /** One chat turn, from the app or the Telegram bot: a new conversation is named in parallel with the answer. */
-  const runConversation = (
+  const runConversation = async (
     conversationId: string | null,
     text: string,
     pictures: string[],
-    h: { signal: AbortSignal; onStep: (s: AgentStep) => void; onText: (t: string, fresh: boolean) => void },
+    h: { signal: AbortSignal; onStep: (s: AgentStep) => void; onText: (t: string, fresh: boolean) => void; telegramChatId?: number },
     channel?: string
   ): Promise<{ conversationId: string; reply: string }> => {
-    const ctx = { db, browser, llm: createLlm(settings), jobs: scheduler }
+    const ctx = { ...agentCtx(), jobs: scheduler }
     let id = conversationId
     if (!id) {
       // Created up front with a temporary title, so a generated one can replace it while the answer streams
@@ -293,7 +358,22 @@ app.whenReady().then(async () => {
     }
     // Jobs made in this chat report back here: to the bot for Telegram, into this conversation in the app
     const origin: Delivery = channel === 'telegram' ? { channel: 'telegram', conversationId: null } : { channel: 'chat', conversationId: id }
-    return chat(id, text, { ...ctx, origin }, { ...h, profile: profileText(), effort: settings.get().llmEffort || undefined }, pictures)
+    learning.beforeTurn(id)
+    const conv = id
+    const label = db.listConversations().find((c) => c.id === conv)?.title ?? ''
+    // Asked in the app, and in the Telegram chat when the turn came from the bot; Stop denies what is still waiting
+    const approve = (req: WriteRequest): Promise<Decision> =>
+      approvals.request(req, { kind: 'chat', id: conv, label, ...(h.telegramChatId !== undefined && { telegram: h.telegramChatId }) })
+    h.signal.addEventListener('abort', () => approvals.cancel(conv), { once: true })
+    // App chats work in hidden windows, so the user keeps their view; the Telegram bot still drives the visible webview
+    const hidden = channel === 'telegram' ? undefined : holdChatBrowser(conv)
+    try {
+      const turn = await chat(id, text, { ...ctx, origin, ...(hidden && { browser: hidden }) }, { ...h, approve, effort: settings.get().llmEffort || undefined }, pictures)
+      learning.afterTurn(turn.conversationId)
+      return turn
+    } finally {
+      if (hidden) releaseChatBrowser(conv)
+    }
   }
 
   ipcMain.handle('chat:send', async (_e, conversationId: string | null, text: string, images?: unknown) => {
@@ -340,6 +420,7 @@ app.whenReady().then(async () => {
         send('chat:updated', { conversationId: r.conversationId })
         return r
       },
+      decide: (approvalId, d) => approvals.decide(approvalId, d),
       conversationOf: (chatId) => {
         const id = db.getSetting(telegramChatKey(chatId))
         return id && db.conversationExists(id) ? id : null
@@ -436,65 +517,39 @@ app.whenReady().then(async () => {
     if (minutes > 0 && lock.enabled && !lock.locked && powerMonitor.getSystemIdleTime() >= minutes * 60) lockNow()
   }, 30_000)
 
-  const jobView = (j: ReturnType<typeof db.listJobs>[number]): typeof j & { running: boolean; feedbackPending: number } => ({
+  const jobView = (j: ReturnType<typeof db.listJobs>[number]): typeof j & { running: boolean } => ({
     ...j,
-    running: scheduler.isRunning(j.id),
-    feedbackPending: scheduler.pendingFeedbackCount(j.id)
+    running: scheduler.isRunning(j.id)
   })
   ipcMain.handle('jobs:list', () => ({ jobs: db.listJobs().map(jobView), lastTickAt: scheduler.lastTickAt }))
   ipcMain.handle('jobs:runs', (_e, id: string) => db.listJobRuns(String(id), 20))
   ipcMain.handle('jobs:create', (_e, input: JobInput) => jobView(scheduler.create(input)))
   ipcMain.handle('jobs:update', (_e, id: string, patch: Partial<JobInput>) => jobView(scheduler.update(String(id), patch)))
-  ipcMain.handle('jobs:remove', (_e, id: string) => scheduler.remove(String(id)))
+  ipcMain.handle('jobs:remove', (_e, id: string) => {
+    approvals.cancel(String(id))
+    scheduler.remove(String(id))
+  })
+  ipcMain.handle('approvals:list', () => approvals.list())
+  ipcMain.handle('approvals:decide', (_e, id: unknown, d: unknown) => {
+    const x = (d ?? {}) as Partial<Decision>
+    return approvals.decide(String(id), { allow: x.allow === true, session: x.session === true, note: typeof x.note === 'string' ? x.note : undefined })
+  })
   ipcMain.handle('jobs:run', (_e, id: string) => void scheduler.runNow(String(id)))
-  ipcMain.handle('jobs:feedback', (_e, runId: number, verdict: 1 | -1 | null, note: string) =>
-    scheduler.feedback(Number(runId), verdict === 1 || verdict === -1 ? verdict : null, String(note ?? ''))
-  )
-  ipcMain.handle('jobs:review', (_e, id: string) => scheduler.review(String(id)))
-  ipcMain.handle('jobs:decide', (_e, id: string, approve: boolean) => jobView(scheduler.decideProposal(String(id), approve === true)))
   powerMonitor.on('resume', () => scheduler.tick())
 
-  // Behaviour learning: metadata of what the user looks at, turned into an interest profile every few hours
-  ipcMain.handle('activity:log', (e, entry: { serviceId: string; url: string; title: string; dwellMs: number }) => {
-    if (e.sender !== win?.webContents || !settings.get().learnFromActivity) return
-    const svc = db.getService(String(entry?.serviceId))
-    const url = cleanActivityUrl(String(entry?.url ?? ''))
-    if (!svc || !url) return
-    const dwellMs = Math.min(Math.max(0, Number(entry.dwellMs) || 0), 6 * 3_600_000)
-    db.logActivity({ ts: Date.now(), kind: 'visit', serviceId: svc.id, source: svc.recipe, url, title: String(entry.title ?? '').slice(0, 200), dwellMs })
-  })
-  const learnInterests = async (): Promise<string> => {
-    const since = Date.now() - 14 * 86_400_000
-    const summary = db.activitySummary(since)
-    if (!summary.pages.length) throw new Error(t('Chưa có dữ liệu thói quen để học'))
-    const llm = createLlm(settings)
-    const res = await llm.client.chat.completions.create({
-      model: llm.model,
-      temperature: 0,
-      messages: [
-        { role: 'system', content: INTERESTS_SYSTEM },
-        { role: 'user', content: buildInterestsPrompt(summary, settings.get().interestProfile) }
-      ]
-    })
-    const interestProfile = parseInterests(res.choices[0]?.message?.content ?? '')
-    settings.update({ interestProfile, interestUpdatedAt: Date.now() })
-    return interestProfile
-  }
-  ipcMain.handle('activity:learn', () => learnInterests())
-  ipcMain.handle('activity:clear', () => {
-    db.clearActivity()
-    settings.update({ interestProfile: '', interestUpdatedAt: 0 })
-  })
-  ipcMain.handle('activity:stats', () => ({
-    count: db.activityCount(Date.now() - 30 * 86_400_000),
-    suggestions: db.frequentPages(Date.now() - 14 * 86_400_000).map((p) => ({ ...p, service: db.getService(p.serviceId)?.name ?? '' }))
+  // Memory page: the two memory files, editable by the user, and what the last background review saved
+  const isTarget = (x: unknown): x is MemoryTarget => x === 'memory' || x === 'user'
+  ipcMain.handle('memory:get', () => ({
+    memory: memory.text('memory'),
+    user: memory.text('user'),
+    limits: MEMORY_LIMITS,
+    last: JSON.parse(db.getSetting('learning:last') ?? 'null') as { at: number; summary: string } | null,
+    skills: skills.list().map((s) => ({ name: s.name, recipe: s.recipe, description: s.description, origin: s.origin }))
   }))
-  // Hourly check; relearns at most every 6 hours and only after enough new activity
-  setInterval(() => {
-    const s = settings.get()
-    if (s.learnFromActivity && Date.now() - s.interestUpdatedAt > 6 * 3_600_000 && db.activityCount(s.interestUpdatedAt) >= 20)
-      void learnInterests().catch((err) => console.warn('interest learning failed:', err instanceof Error ? err.message : err))
-  }, 3_600_000)
+  ipcMain.handle('memory:set', (_e, target: unknown, text: unknown) => {
+    if (!isTarget(target)) throw new Error(t('Kho bộ nhớ không hợp lệ'))
+    memory.setText(target, String(text ?? ''))
+  })
 
   ipcMain.handle('workspaces:list', () => db.listWorkspaces())
   ipcMain.handle('workspaces:add', (_e, name: string) => db.addWorkspace(String(name).trim() || 'Workspace'))
@@ -511,7 +566,7 @@ app.whenReady().then(async () => {
   // Dev only: run the skill benchmark on the real webviews once they have mounted, then quit
   if (process.env.UBOX_BENCH)
     setTimeout(() => {
-      void runBench(process.env.UBOX_BENCH!, { db, browser, llm: createLlm(settings) })
+      void runBench(process.env.UBOX_BENCH!, { ...agentCtx() })
         .catch((err) => console.error('[bench]', err))
         .finally(() => flushTraces().finally(() => app.exit(0)))
     }, 10_000)

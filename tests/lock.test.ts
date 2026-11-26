@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { Db } from '../src/main/db'
-import { AppLock } from '../src/main/lock'
+import { Db } from '../src/main/desktop/db'
+import { AppLock } from '../src/main/desktop/lock'
 
 describe('AppLock', () => {
   it('stays open and cannot lock without a password', () => {

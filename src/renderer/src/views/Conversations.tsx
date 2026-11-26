@@ -1,6 +1,6 @@
-import { t } from '../../../main/i18n'
+import { t } from '../../../main/desktop/i18n'
 import { useEffect, useRef, useState } from 'react'
-import type { Conversation } from '../../../main/db'
+import type { Conversation } from '../../../main/desktop/db'
 import { Button, timeAgo } from '../ui'
 
 /** The sidebar shows this many; older conversations are on the "all conversations" page, as in Claude. */

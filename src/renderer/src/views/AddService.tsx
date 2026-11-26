@@ -1,6 +1,6 @@
-import { t } from '../../../main/i18n'
+import { t } from '../../../main/desktop/i18n'
 import { useCallback, useEffect, useState } from 'react'
-import { CATEGORY_LABEL, MAX_ICON_CHARS, RECIPES, type CustomApp, type Recipe, type Service } from '../../../main/recipes'
+import { CATEGORY_LABEL, MAX_ICON_CHARS, RECIPES, type CustomApp, type Recipe, type Service } from '../../../main/desktop/recipes'
 import { Button, Dialog, Icon, inputClass, ServiceIcon } from '../ui'
 import { errorText } from './form'
 

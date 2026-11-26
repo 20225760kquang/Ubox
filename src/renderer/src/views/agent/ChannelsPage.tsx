@@ -1,6 +1,6 @@
-import { t } from '../../../../main/i18n'
+import { t } from '../../../../main/desktop/i18n'
 import { useEffect, useState } from 'react'
-import type { BotStatus } from '../../../../main/channels/telegram-bot'
+import type { BotStatus } from '../../../../main/agent/channels/telegram-bot'
 import { inputClass } from '../../ui'
 import { Card, Field, Page, SaveBar, useSettingsForm } from '../form'
 

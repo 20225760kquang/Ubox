@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { Db, toFtsQuery } from '../src/main/db'
+import { Db, toFtsQuery } from '../src/main/desktop/db'
 
 let db: Db
 beforeEach(() => {
@@ -92,11 +92,42 @@ describe('Db migration', () => {
     raw.close()
     const db = new Db(file)
     expect(db.listJobs().map((j) => j.id)).toEqual(['p'])
-    expect(db.activityCount()).toBe(1)
     db.close()
     const check = new Database(file)
     expect(check.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'items%'").all()).toEqual([])
+    expect(check.prepare('SELECT COUNT(*) AS n FROM activity').get()).toEqual({ n: 0 }) // nothing reads browsing metadata any more
     check.close()
+    rmSync(dir, { recursive: true, force: true })
+  })
+})
+
+describe('Db cron migration', () => {
+  it('turns page watches and post follows into cron jobs whose task says what they did, keeping taught criteria', async () => {
+    const { mkdtempSync, rmSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    const Database = (await import('better-sqlite3')).default
+    const dir = mkdtempSync(join(tmpdir(), 'ubox-db-'))
+    const file = join(dir, 'unify.db')
+    const first = new Db(file)
+    const svc = first.addService({ recipe: 'facebook', name: 'FB CLB' })
+    first.close()
+    const raw = new Database(file)
+    raw.prepare(
+      `INSERT INTO jobs (id, name, kind, schedule, service_id, url, topic, playbook, created_at) VALUES
+       ('w', 'Group', 'watch', '{"kind":"interval","minutes":120,"display":"every 2h"}', ?, 'https://www.facebook.com/groups/x', 'học bổng', '- Bỏ tin tuyển dụng', 0),
+       ('p', 'Bài', 'post', '{"kind":"interval","minutes":15,"display":"every 15m"}', ?, 'https://www.facebook.com/p/1', '', '', 0)`
+    ).run(svc.id, svc.id)
+    raw.close()
+    const db = new Db(file)
+    const [p, w] = db.listJobs().sort((a, b) => a.id.localeCompare(b.id))
+    expect(w.prompt).toContain('https://www.facebook.com/groups/x trên dịch vụ "FB CLB"')
+    expect(w.prompt).toContain('chủ đề "học bổng"')
+    expect(w.prompt).toContain('- Bỏ tin tuyển dụng')
+    expect(p.prompt).toMatch(/^Mở bài viết https:\/\/www\.facebook\.com\/p\/1/)
+    db.removeService(svc.id) // a cron job no longer belongs to one service
+    expect(db.listJobs()).toHaveLength(2)
+    db.close()
     rmSync(dir, { recursive: true, force: true })
   })
 })

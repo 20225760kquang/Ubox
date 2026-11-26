@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { Db } from '../src/main/db'
-import { DEFAULT_SETTINGS, SettingsStore, type SecretCodec } from '../src/main/settings'
+import { Db } from '../src/main/desktop/db'
+import { DEFAULT_SETTINGS, SettingsStore, type SecretCodec } from '../src/main/desktop/settings'
 
 const codec: SecretCodec = {
   encrypt: async (p) => 'x' + [...p].reverse().join(''),

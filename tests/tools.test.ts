@@ -1,11 +1,23 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { MemoryStore } from '../src/main/agent/memory/store'
+import { SkillLibrary } from '../src/main/agent/skills'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { Db } from '../src/main/db'
-import { runTool, toolSpecs, type ToolContext } from '../src/main/ai/tools'
+import { Db } from '../src/main/desktop/db'
+import { runTool, toolSpecs, type ToolContext } from '../src/main/agent/tools/index'
+import { CAPTURE_JS, ITEM_LINK, LINK_OF, POINT_JS, READ_JS, SNAPSHOT_JS } from '../src/main/agent/browser/dom'
 
 let ctx: ToolContext
 
 beforeEach(() => {
-  ctx = { db: new Db(':memory:'), llm: {} as ToolContext['llm'], browser: {} as ToolContext['browser'] }
+  ctx = {
+    db: new Db(':memory:'),
+    llm: {} as ToolContext['llm'],
+    browser: {} as ToolContext['browser'],
+    memory: new MemoryStore(mkdtempSync(join(tmpdir(), 'ubox-mem-'))),
+    skills: new SkillLibrary(null)
+  }
 })
 
 describe('assistant tools', () => {
@@ -22,29 +34,29 @@ describe('assistant tools', () => {
   })
 
   it('manage_jobs creates, finds by name, pauses and removes jobs; refuses in background runs', async () => {
-    const { Scheduler } = await import('../src/main/agent/scheduler')
+    const { Scheduler } = await import('../src/main/agent/cron/scheduler')
     const noop = async (): Promise<never> => Promise.reject(new Error('unused'))
-    const jobs = new Scheduler({ db: ctx.db, runAgent: noop, summarize: noop, read: noop, readPost: noop, notify: () => {}, changed: () => {} })
+    const jobs = new Scheduler({ db: ctx.db, runAgent: noop, notify: () => {}, changed: () => {} })
     expect(await runTool('manage_jobs', JSON.stringify({ action: 'list' }), ctx)).toMatch(/Không khả dụng/)
     ctx.jobs = jobs
     const created = await runTool(
       'manage_jobs',
-      JSON.stringify({ action: 'create', kind: 'prompt', name: 'Tóm tắt sáng', schedule: 'every day at 8am', prompt: 'Tóm tắt tin chưa đọc' }),
+      JSON.stringify({ action: 'create', name: 'Tóm tắt sáng', schedule: 'every day at 8am', prompt: 'Tóm tắt tin chưa đọc' }),
       ctx
     )
     expect(created).toMatch(/Đã tạo/)
     expect(await runTool('manage_jobs', JSON.stringify({ action: 'pause', job: 'tóm tắt sáng' }), ctx)).toMatch(/tạm dừng/)
     expect(ctx.db.listJobs()[0]).toMatchObject({ enabled: false, schedule: { kind: 'cron', expr: '0 8 * * *' } })
-    expect(await runTool('manage_jobs', JSON.stringify({ action: 'create', kind: 'prompt', schedule: 'khi nào rảnh', prompt: 'x' }), ctx)).toMatch(/Lỗi: Lịch/)
+    expect(await runTool('manage_jobs', JSON.stringify({ action: 'create', schedule: 'khi nào rảnh', prompt: 'x' }), ctx)).toMatch(/Lỗi: Lịch/)
     expect(await runTool('manage_jobs', JSON.stringify({ action: 'remove', job: 'Tóm tắt sáng' }), ctx)).toMatch(/Đã xoá/)
     expect(ctx.db.listJobs()).toEqual([])
   })
   it('a job made in a chat reports back there (Hermes origin), and the choice can change or fall back to the app', async () => {
-    const { Scheduler } = await import('../src/main/agent/scheduler')
+    const { Scheduler } = await import('../src/main/agent/cron/scheduler')
     const noop = async (): Promise<never> => Promise.reject(new Error('unused'))
-    const jobs = new Scheduler({ db: ctx.db, runAgent: noop, summarize: noop, read: noop, readPost: noop, notify: () => {}, changed: () => {} })
+    const jobs = new Scheduler({ db: ctx.db, runAgent: noop, notify: () => {}, changed: () => {} })
     const create = (origin?: { channel: 'chat' | 'telegram'; conversationId: string | null }) =>
-      runTool('manage_jobs', JSON.stringify({ action: 'create', kind: 'prompt', schedule: 'every 3h', prompt: 'x' }), { ...ctx, jobs, origin })
+      runTool('manage_jobs', JSON.stringify({ action: 'create', schedule: 'every 3h', prompt: 'x' }), { ...ctx, jobs, origin })
     await create({ channel: 'chat', conversationId: 'conv-9' })
     await create({ channel: 'telegram', conversationId: null })
     const out = await create()
@@ -58,5 +70,30 @@ describe('assistant tools', () => {
     expect(jobs.update(first.id, { deliver: { channel: 'telegram', conversationId: 'conv-9' } }).deliver).toEqual({ channel: 'telegram', conversationId: 'conv-9' })
     // anything unexpected from the renderer falls back to the app
     expect(jobs.update(first.id, { deliver: { channel: 'sms', conversationId: 42 } as never }).deliver).toEqual({ channel: 'chat', conversationId: null })
+  })
+})
+
+describe('browser scripts', () => {
+  it('locates a ref for the wheel without scrolling it back into view', () => {
+    // Re-centering the ref before each wheel undid the scroll: a feed stayed put for 40 calls in a row
+    expect(POINT_JS(5)).toContain('scrollIntoView')
+    expect(POINT_JS(5, false)).not.toContain('scrollIntoView')
+    expect(() => new Function(`return ${POINT_JS(5, false)}`)).not.toThrow() // still valid JS
+  })
+
+  it('cites links without per-view tracking, and tells a post link from a profile', () => {
+    const linkOf = new Function(`return ${LINK_OF}`)() as (a: unknown) => string
+    const a = (href: string) => ({ href: new URL(href, 'https://www.facebook.com/').href, getAttribute: () => href })
+    const post = 'https://www.facebook.com/groups/dhbachkhoahn/posts/123/'
+    expect(linkOf(a(`${post}?__cft__[0]=AZX&__tn__=%2CO%2CP-R#?eef`))).toBe(post)
+    expect(linkOf(a('https://mail.google.com/mail/u/0/#inbox/FMfcg'))).toBe('https://mail.google.com/mail/u/0/#inbox/FMfcg')
+    expect(linkOf(a('https://www.youtube.com/watch?v=abc&utm_source=x'))).toBe('https://www.youtube.com/watch?v=abc')
+    expect(linkOf(a('#'))).toBe('')
+    expect(linkOf(a('javascript:void(0)'))).toBe('')
+    const item = new Function(`return ${ITEM_LINK}`)() as RegExp
+    expect([post, 'https://www.facebook.com/permalink.php?story_fbid=1&id=2', 'https://x.com/a/status/9'].every((u) => item.test(u))).toBe(true)
+    expect(item.test('https://www.facebook.com/profile.php?id=100')).toBe(false)
+    expect(item.test('https://www.facebook.com/groups/dhbachkhoahn/')).toBe(false)
+    for (const js of [SNAPSHOT_JS, READ_JS, CAPTURE_JS(3), CAPTURE_JS(undefined)]) expect(() => new Function(`return ${js}`)).not.toThrow()
   })
 })

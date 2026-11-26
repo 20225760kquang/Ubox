@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Download } from '../../../main/downloads'
-import { t } from '../../../main/i18n'
+import type { Download } from '../../../main/desktop/downloads'
+import { t } from '../../../main/desktop/i18n'
 import { Icon } from '../ui'
 
 const SHOW_MS = 10_000

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { enableTracing, traced } from '../src/main/ai/trace'
+import { enableTracing, traced } from '../src/main/agent/core/trace'
 
 describe('trace', () => {
   it('stays off without the environment, and half a Langfuse config is not enough', async () => {

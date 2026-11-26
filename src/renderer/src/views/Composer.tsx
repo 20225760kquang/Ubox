@@ -1,6 +1,6 @@
-import { t } from '../../../main/i18n'
+import { t } from '../../../main/desktop/i18n'
 import { useEffect, useRef, useState } from 'react'
-import type { AppSettings } from '../../../main/settings'
+import type { AppSettings } from '../../../main/desktop/settings'
 
 const MAX_IMAGES = 4
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024

@@ -1,12 +1,13 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { Source } from '../main/connectors/types'
-import type { ChatMessage, Conversation, Job, JobRun } from '../main/db'
-import type { JobInput } from '../main/agent/scheduler'
-import type { AppSettings } from '../main/settings'
-import type { AgentStep } from '../main/ai/assistant'
-import type { CustomApp, Service, ServicePatch, Workspace } from '../main/recipes'
-import type { Download } from '../main/downloads'
-import type { BotStatus } from '../main/channels/telegram-bot'
+import type { Source } from '../main/desktop/connectors/types'
+import type { ChatMessage, Conversation, Job, JobRun } from '../main/desktop/db'
+import type { JobInput } from '../main/agent/cron/scheduler'
+import type { AppSettings } from '../main/desktop/settings'
+import type { AgentStep } from '../main/agent/core/agent_loop'
+import type { CustomApp, Service, ServicePatch, Workspace } from '../main/desktop/recipes'
+import type { Download } from '../main/desktop/downloads'
+import type { BotStatus } from '../main/agent/channels/telegram-bot'
+import type { Decision, PendingApproval } from '../main/agent/permissions/approvals'
 
 type Unsubscribe = () => void
 
@@ -73,25 +74,30 @@ const api = {
     rename: (id: string, name: string) => invoke<void>('workspaces:rename', id, name),
     remove: (id: string) => invoke<void>('workspaces:remove', id)
   },
-  activity: {
-    log: (entry: { serviceId: string; url: string; title: string; dwellMs: number }) => invoke<void>('activity:log', entry),
-    learn: () => invoke<string>('activity:learn'),
-    clear: () => invoke<void>('activity:clear'),
-    stats: () =>
-      invoke<{ count: number; suggestions: { serviceId: string; service: string; url: string; title: string; days: number; visits: number }[] }>(
-        'activity:stats'
-      )
+  approvals: {
+    list: () => invoke<PendingApproval[]>('approvals:list'),
+    decide: (id: string, d: Decision) => invoke<boolean>('approvals:decide', id, d),
+    onChanged: (cb: () => void) => on('approvals:changed', cb)
+  },
+  memory: {
+    get: () =>
+      invoke<{
+        memory: string
+        user: string
+        limits: { memory: number; user: number }
+        last: { at: number; summary: string } | null
+        skills: { name: string; recipe: string; description: string; origin: 'bundled' | 'user' }[]
+      }>('memory:get'),
+    set: (target: 'memory' | 'user', text: string) => invoke<void>('memory:set', target, text),
+    onChanged: (cb: () => void) => on('memory:changed', cb)
   },
   jobs: {
-    list: () => invoke<{ jobs: (Job & { running: boolean; feedbackPending: number })[]; lastTickAt: number }>('jobs:list'),
+    list: () => invoke<{ jobs: (Job & { running: boolean })[]; lastTickAt: number }>('jobs:list'),
     runs: (id: string) => invoke<JobRun[]>('jobs:runs', id),
     create: (input: JobInput) => invoke<Job>('jobs:create', input),
     update: (id: string, patch: Partial<JobInput>) => invoke<Job>('jobs:update', id, patch),
     remove: (id: string) => invoke<void>('jobs:remove', id),
     run: (id: string) => invoke<void>('jobs:run', id),
-    feedback: (runId: number, verdict: 1 | -1 | null, note: string) => invoke<void>('jobs:feedback', runId, verdict, note),
-    review: (id: string) => invoke<{ proposed: boolean; reason: string }>('jobs:review', id),
-    decide: (id: string, approve: boolean) => invoke<Job>('jobs:decide', id, approve),
     onChanged: (cb: () => void) => on('jobs:changed', cb)
   },
   downloads: {

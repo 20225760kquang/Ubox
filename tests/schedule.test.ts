@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countRuns, graceMs, nextRun, parseSchedule, planDue } from '../src/main/agent/schedule'
+import { countRuns, graceMs, nextRun, parseSchedule, planDue } from '../src/main/agent/cron/schedule'
 
 const at = (s: string): number => new Date(s).getTime()
 const NOW = at('2026-11-17T08:00:00') // a Tuesday, local time

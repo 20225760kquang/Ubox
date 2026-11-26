@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkOptions, isHttpsUrl, moveTo, sameSite } from '../src/main/recipes'
+import { checkOptions, isHttpsUrl, moveTo, sameSite } from '../src/main/desktop/recipes'
 
 describe('isHttpsUrl', () => {
   it('accepts only well-formed https addresses', () => {

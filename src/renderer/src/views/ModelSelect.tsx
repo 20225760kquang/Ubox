@@ -1,4 +1,4 @@
-import { t } from '../../../main/i18n'
+import { t } from '../../../main/desktop/i18n'
 import { useEffect, useId, useRef, useState } from 'react'
 import { inputClass } from '../ui'
 

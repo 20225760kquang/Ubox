@@ -1,7 +1,7 @@
-import { locale, t } from '../../main/i18n'
+import { locale, t } from '../../main/desktop/i18n'
 import { useEffect, useRef, type ReactNode } from 'react'
-import type { Source } from '../../main/connectors/types'
-import { recipeOf } from '../../main/recipes'
+import type { Source } from '../../main/desktop/connectors/types'
+import { recipeOf } from '../../main/desktop/recipes'
 
 
 const LOGOS = import.meta.glob<string>('./assets/logos/*.png', { eager: true, import: 'default' })

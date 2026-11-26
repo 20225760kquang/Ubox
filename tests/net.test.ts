@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { resolveProxy } from '../src/main/net'
+import { resolveProxy } from '../src/main/desktop/net'
 
 describe('resolveProxy', () => {
   const env = { HTTPS_PROXY: 'http://proxy.env:80' } as NodeJS.ProcessEnv
