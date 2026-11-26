@@ -148,6 +148,10 @@ app.whenReady().then(async () => {
     downloads.track(item, service)
   )
   webviews.onCrash = (id, reason) => send('service:crashed', id, reason)
+  webviews.onOpen = (id) => {
+    showWindow()
+    send('navigate', { view: `service:${id}` })
+  }
   webviews.onAvatar = (id, avatarAuto) => {
     db.updateService(id, { options: { avatarAuto } })
     const svc = db.getService(id)
