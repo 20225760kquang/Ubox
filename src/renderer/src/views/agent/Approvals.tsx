@@ -48,10 +48,13 @@ export default function Approvals(): React.ReactNode {
   }, [])
   if (!list.length) return null
   return (
-    <div className="space-y-2 px-6 pb-2">
-      {list.map((p) => (
-        <ApprovalCard key={p.id} p={p} />
-      ))}
+    // Same width as the composer below it (its form pads px-4, then centres max-w-3xl)
+    <div className="px-4">
+      <div className="mx-auto max-w-3xl space-y-2">
+        {list.map((p) => (
+          <ApprovalCard key={p.id} p={p} />
+        ))}
+      </div>
     </div>
   )
 }

@@ -4,8 +4,12 @@ import { default_renderer, HREF, parser, parser_end, parser_write, SRC, type Par
 /** Links in a reply may come from page text the agent read, so only web and mail links become clickable. */
 export const isSafeHref = (url: string): boolean => /^(https?:\/\/|mailto:)/i.test(url.trim())
 
-/** A code span (kept as is), an unclosed one up to the line end, or underscores between two letters/digits */
-const INTRAWORD_UNDERSCORE = /(`+)[^]*?\1|`+[^]*$|(?<=[\p{L}\p{N}])_+(?=[\p{L}\p{N}])/gu
+/**
+ * Kept as is: a code span, an unclosed one up to the line end, a link target `](...)` and a bare web address, since
+ * the parser does not unescape addresses (`dng\_o.km` reached the browser as `dng/_o.km`). Escaped: underscores
+ * between two letters/digits.
+ */
+const INTRAWORD_UNDERSCORE = /(`+)[^]*?\1|`+[^]*$|\]\([^)\s]*|https?:\/\/\S*|(?<=[\p{L}\p{N}])_+(?=[\p{L}\p{N}])/gu
 
 /**
  * streaming-markdown opens italics at any `_`, so `no_change` in a table cell swallowed the cell's `|` and broke
@@ -17,7 +21,7 @@ export function escapeIntrawordUnderscores(md: string): string {
     .split('\n')
     .map((line) => {
       if (/^\s{0,3}(```|~~~)/.test(line)) fence = !fence
-      else if (!fence) line = line.replace(INTRAWORD_UNDERSCORE, (m) => (m[0] === '`' ? m : '\\_'.repeat(m.length)))
+      else if (!fence) line = line.replace(INTRAWORD_UNDERSCORE, (m) => (m[0] === '_' ? '\\_'.repeat(m.length) : m))
       return line
     })
     .join('\n')
