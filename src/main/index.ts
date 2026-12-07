@@ -7,7 +7,11 @@ import { SettingsStore, type AppSettings, type SecretCodec } from './desktop/set
 import { Webviews } from './desktop/connectors/social'
 import { SOURCES, type Source } from './desktop/connectors/types'
 import { checkOptions, isHttpsUrl, PROVIDERS, RECIPES, type ServicePatch } from './desktop/recipes'
-import { createLlm, listModels } from './agent/core/llm'
+import { createLlm, fetchModels, listModels } from './agent/core/llm'
+import { costOf, Prices } from './agent/core/pricing'
+import { sample as systemSample } from './desktop/system-stats'
+import type { RunStats } from './agent/core/agent_loop'
+import type { UsageRow } from './desktop/db'
 import { enableTracing, flushTraces } from './agent/core/trace'
 import { runBench } from './agent/eval/bench'
 import { generateTitle } from './agent/core/build_session_title'
@@ -19,7 +23,7 @@ import { HIDDEN_ARG, setAutoStart } from './desktop/autostart'
 import { setAppMenu } from './desktop/menu'
 import { Downloads } from './desktop/downloads'
 import { AppLock } from './desktop/lock'
-import { Scheduler, type JobInput } from './agent/cron/scheduler'
+import { accountsUsed, Scheduler, type JobInput } from './agent/cron/scheduler'
 import { MemoryStore, MEMORY_LIMITS, type MemoryTarget } from './agent/memory/store'
 import { SkillLibrary } from './agent/skills'
 import { Learning, REVIEW_MAX_TURNS } from './agent/learning/review'
@@ -186,6 +190,35 @@ app.whenReady().then(async () => {
     }
   })
 
+  // What each agent run or title request cost, for the Dashboard; prices come from the provider's catalogue
+  const prices = new Prices((providerId) => fetchModels(settings, providerId))
+  const recordUsage = async (
+    kind: UsageRow['kind'],
+    ref: string | null,
+    label: string,
+    t: Pick<RunStats, 'inputTokens' | 'cachedTokens' | 'outputTokens' | 'ms'> & Partial<Pick<RunStats, 'requests' | 'toolCalls'>>,
+    status: UsageRow['status'] = 'ok'
+  ): Promise<void> => {
+    const { llmProvider: provider, llmModel: model } = settings.get()
+    const price = await prices.of(provider, model).catch(() => null)
+    db.addUsage({
+      ts: Date.now(),
+      kind,
+      ref,
+      label,
+      provider,
+      model,
+      requests: t.requests ?? 1,
+      inputTokens: t.inputTokens,
+      cachedTokens: t.cachedTokens,
+      outputTokens: t.outputTokens,
+      toolCalls: t.toolCalls ?? 0,
+      ms: t.ms,
+      status,
+      costUsd: price ? costOf(price, t) : null
+    })
+  }
+
   const scheduler = new Scheduler({
     db,
     // Each run drives its own hidden windows, so a job never takes over the user's screen
@@ -204,6 +237,8 @@ app.whenReady().then(async () => {
       }
       const steps: AgentStep[] = []
       let partial = false
+      let stats: RunStats | undefined
+      let status: UsageRow['status'] = 'error'
       try {
         const reply = await runAssistant([{ role: 'user', content: task }], { ...agentCtx(), browser: hidden }, {
           extraInstructions: cronPrompt(),
@@ -212,12 +247,17 @@ app.whenReady().then(async () => {
           signal: deadline.signal,
           approve,
           onStep: (s) => steps.push(s),
-          onUsage: (s) => (partial = s.limited)
+          onUsage: (s) => {
+            stats = s
+            partial = s.limited
+          }
         })
+        status = partial ? 'partial' : 'ok'
         return { reply, partial, steps }
       } finally {
         deadline.clear()
         hidden.dispose()
+        if (stats) void recordUsage('cron', job.id, job.name, stats, status)
       }
     },
     notify: (job, text, isError) => {
@@ -241,7 +281,8 @@ app.whenReady().then(async () => {
         tools: REVIEW_TOOLS,
         maxTurns: REVIEW_MAX_TURNS,
         signal,
-        trace: { workflow: 'Ubox review', sessionId: conversationId, tags: ['review'] }
+        trace: { workflow: 'Ubox review', sessionId: conversationId, tags: ['review'] },
+        onUsage: (s) => void recordUsage('review', conversationId, '', s, signal.aborted ? 'stopped' : 'ok')
       }),
     onDone: (conversationId, summary) => {
       db.setSetting('learning:last', JSON.stringify({ at: Date.now(), conversationId, summary }))
@@ -356,7 +397,7 @@ app.whenReady().then(async () => {
       const conversationId = db.createConversation(text.replace(/\s+/g, ' ').trim().slice(0, 60) || t('Ảnh'), channel).id
       id = conversationId
       send('chat:started', { conversationId, channel })
-      void generateTitle(ctx.llm, ctx.llm.model, text, pictures.length).then((title) => {
+      void generateTitle(ctx.llm, ctx.llm.model, text, pictures.length, (u) => void recordUsage('title', conversationId, '', u)).then((title) => {
         if (title && db.renameConversation(conversationId, title, false)) send('chat:titled', { conversationId, title })
       })
     }
@@ -371,12 +412,25 @@ app.whenReady().then(async () => {
     h.signal.addEventListener('abort', () => approvals.cancel(conv), { once: true })
     // App chats work in hidden windows, so the user keeps their view; the Telegram bot still drives the visible webview
     const hidden = channel === 'telegram' ? undefined : holdChatBrowser(conv)
+    let stats: RunStats | undefined
+    let status: UsageRow['status'] = 'error'
     try {
-      const turn = await chat(id, text, { ...ctx, origin, ...(hidden && { browser: hidden }) }, { ...h, approve, effort: settings.get().llmEffort || undefined }, pictures)
+      const turn = await chat(
+        id,
+        text,
+        { ...ctx, origin, ...(hidden && { browser: hidden }) },
+        { ...h, approve, effort: settings.get().llmEffort || undefined, onUsage: (s) => (stats = s) },
+        pictures
+      )
+      status = stats?.limited ? 'partial' : 'ok'
       learning.afterTurn(turn.conversationId)
       return turn
+    } catch (err) {
+      if (h.signal.aborted) status = 'stopped'
+      throw err
     } finally {
       if (hidden) releaseChatBrowser(conv)
+      if (stats) void recordUsage('chat', conv, label, stats, status)
     }
   }
 
@@ -533,6 +587,34 @@ app.whenReady().then(async () => {
     approvals.cancel(String(id))
     scheduler.remove(String(id))
   })
+  // Dashboard: resources, cron jobs, LLM usage and agent sessions
+  ipcMain.handle('dashboard:system', () => systemSample())
+  ipcMain.handle('dashboard:cron', () => {
+    const totals = db.jobTotals()
+    const services = db.listServices()
+    return db.listJobs().map((j) => ({
+      ...j,
+      running: scheduler.isRunning(j.id),
+      runCount: totals.get(j.id)?.runCount ?? 0,
+      firstRunAt: totals.get(j.id)?.firstRunAt ?? null,
+      accounts: accountsUsed(db.listJobRuns(j.id, 50), services)
+    }))
+  })
+  ipcMain.handle('dashboard:usage', () => {
+    const now = new Date()
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+    // Rows keep the label they had when recorded; show the current conversation title or job name instead
+    const titles = new Map<string, string>([...db.listConversations().map((c) => [c.id, c.title] as const), ...db.listJobs().map((j) => [j.id, j.name] as const)])
+    return {
+      provider: settings.get().llmProvider,
+      today: db.usageSince(today),
+      week: db.usageSince(Date.now() - 7 * 86_400_000),
+      month: db.usageSince(Date.now() - 30 * 86_400_000),
+      recent: db.recentUsage(50).map((r) => ({ ...r, label: (r.ref && titles.get(r.ref)) || r.label }))
+    }
+  })
+  ipcMain.handle('dashboard:searchReports', (_e, q: unknown) => db.searchMemory(String(q ?? '').slice(0, 200), 20).filter((h) => h.kind === 'report'))
+
   ipcMain.handle('approvals:list', () => approvals.list())
   ipcMain.handle('approvals:decide', (_e, id: unknown, d: unknown) => {
     const x = (d ?? {}) as Partial<Decision>

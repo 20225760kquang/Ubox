@@ -122,6 +122,7 @@ const ICONS = {
       <path d="M9 9h6v6H9zM9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3" />
     </>
   ),
+  chart: <path d="M3 3v18h18M7 16v-4M12 16V8M17 16v-7" />,
   book: <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" />,
   bell: (
     <>

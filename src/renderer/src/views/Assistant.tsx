@@ -7,6 +7,7 @@ import { Button, Icon } from '../ui'
 import Automation from './Automation'
 import ChannelsPage from './agent/ChannelsPage'
 import MemoryPage from './agent/MemoryPage'
+import DashboardPage from './agent/DashboardPage'
 import ModelPage from './agent/ModelPage'
 import { isSafeHref, Markdown } from './Markdown'
 import { Composer } from './Composer'
@@ -113,8 +114,7 @@ function CopyButton({ text }: { text: string }): React.ReactNode {
     </button>
   )
 }
-
-export type AgentSection = 'chat' | 'channels' | 'model' | 'memory' | 'cron'
+export type AgentSection = 'chat' | 'channels' | 'model' | 'memory' | 'cron' | 'dashboard'
 
 /** A request from outside (a notification click, the 👁 button) to show a section, optionally focused on a job */
 export interface AgentTarget {
@@ -127,7 +127,8 @@ const SECTIONS: { id: AgentSection; label: string; icon: Parameters<typeof Icon>
   { id: 'channels', label: 'Kênh', icon: 'channels' },
   { id: 'model', label: 'Model', icon: 'chip' },
   { id: 'memory', label: 'Bộ nhớ', icon: 'book' },
-  { id: 'cron', label: 'Cron', icon: 'clock' }
+  { id: 'cron', label: 'Cron', icon: 'clock' },
+  { id: 'dashboard', label: 'Dashboard', icon: 'chart' }
 ]
 
 /**
@@ -306,6 +307,14 @@ export default function Assistant({ target }: { target: AgentTarget | null }): R
 <MemoryPage />
         ) : view === 'cron' ? (
           <Automation key={cronFocus} focusJobId={cronFocus} onOpenConversation={(id) => void open(id)} />
+        ) : view === 'dashboard' ? (
+          <DashboardPage
+            onOpenConversation={(id) => void open(id)}
+            onOpenJob={(id) => {
+              setCronFocus(id)
+              setView('cron')
+            }}
+          />
         ) : (
           <>
         <div

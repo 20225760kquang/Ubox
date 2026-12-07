@@ -1,6 +1,9 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type { Source } from '../main/desktop/connectors/types'
-import type { ChatMessage, Conversation, Job, JobRun } from '../main/desktop/db'
+import type { ChatMessage, Conversation, Job, JobRun, UsageRow, UsageTotal } from '../main/desktop/db'
+import type { SystemSample } from '../main/desktop/system-stats'
+
+type UsageSummary = { total: UsageTotal; byModel: (UsageTotal & { provider: string; model: string })[] }
 import type { JobInput } from '../main/agent/cron/scheduler'
 import type { AppSettings } from '../main/desktop/settings'
 import type { AgentStep } from '../main/agent/core/agent_loop'
@@ -74,6 +77,19 @@ const api = {
     rename: (id: string, name: string) => invoke<void>('workspaces:rename', id, name),
     setIcon: (id: string, icon: string) => invoke<void>('workspaces:setIcon', id, icon),
     remove: (id: string) => invoke<void>('workspaces:remove', id)
+  },
+  dashboard: {
+    system: () => invoke<SystemSample>('dashboard:system'),
+    cron: () => invoke<(Job & { running: boolean; runCount: number; firstRunAt: number | null; accounts: string[] })[]>('dashboard:cron'),
+    usage: () =>
+      invoke<{
+        provider: string
+        today: UsageSummary
+        week: UsageSummary
+        month: UsageSummary
+        recent: UsageRow[]
+      }>('dashboard:usage'),
+    searchReports: (q: string) => invoke<{ kind: 'report' | 'chat'; title: string; text: string; ts: number }[]>('dashboard:searchReports', q)
   },
   approvals: {
     list: () => invoke<PendingApproval[]>('approvals:list'),

@@ -28,7 +28,15 @@ export function cleanTitle(reply: string): string {
  * Names a new conversation with one small request that runs beside the answer, so it never slows the chat.
  * Any failure or a slow model leaves the temporary title in place ('' returned).
  */
-export async function generateTitle(llm: Llm, model: string, firstMessage: string, imageCount = 0): Promise<string> {
+export async function generateTitle(
+  llm: Llm,
+  model: string,
+  firstMessage: string,
+  imageCount = 0,
+  /** The request's token counts, for the Dashboard */
+  onUsage?: (u: { inputTokens: number; cachedTokens: number; outputTokens: number; ms: number }) => void
+): Promise<string> {
+  const started = Date.now()
   const text = firstMessage.trim().slice(0, 2000) + (imageCount ? `\n[kèm ${imageCount} ảnh]` : '')
   try {
     const res = await llm.client.chat.completions.create(
@@ -45,6 +53,14 @@ export async function generateTitle(llm: Llm, model: string, firstMessage: strin
       },
       { signal: AbortSignal.timeout(TIMEOUT_MS), maxRetries: 0 }
     )
+    const u = res.usage
+    if (u)
+      onUsage?.({
+        inputTokens: u.prompt_tokens,
+        cachedTokens: u.prompt_tokens_details?.cached_tokens ?? 0,
+        outputTokens: u.completion_tokens,
+        ms: Date.now() - started
+      })
     return cleanTitle(res.choices[0]?.message?.content ?? '')
   } catch {
     return ''

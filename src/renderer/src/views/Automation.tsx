@@ -102,7 +102,7 @@ function CreateForm({ onCreated }: { onCreated: () => void }): React.ReactNode {
   )
 }
 
-function Runs({ jobId }: { jobId: string }): React.ReactNode {
+export function Runs({ jobId }: { jobId: string }): React.ReactNode {
   const [runs, setRuns] = useState<JobRun[] | null>(null)
   useEffect(() => {
     const load = (): void => void window.api.jobs.runs(jobId).then(setRuns)

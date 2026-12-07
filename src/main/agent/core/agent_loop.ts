@@ -118,6 +118,8 @@ export interface RunStats {
   inputTokens: number
   outputTokens: number
   totalTokens: number
+  /** Input tokens the provider served from its prompt cache (cheaper on most providers) */
+  cachedTokens: number
   toolCalls: number
   /** Characters of tool output, which is what fills the context on browser tasks */
   toolChars: number
@@ -321,7 +323,10 @@ async function runTurn(history: ChatTurn[], ctx: ToolContext, opts: RunOptions):
     throw err
   } finally {
     const sum = (k: 'requests' | 'inputTokens' | 'outputTokens' | 'totalTokens'): number => (usage?.[k] ?? 0) + (wrapUsage?.[k] ?? 0)
+    // Chat Completions report `cached_tokens` per request inside the input details
+    const cached = (u?: Usage): number => (u?.inputTokensDetails ?? []).reduce((n, d) => n + (typeof d.cached_tokens === 'number' ? d.cached_tokens : 0), 0)
     opts.onUsage?.({
+      cachedTokens: cached(usage) + cached(wrapUsage),
       requests: sum('requests'),
       inputTokens: sum('inputTokens'),
       outputTokens: sum('outputTokens'),

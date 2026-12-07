@@ -1,6 +1,6 @@
 import { locale, outputLanguage, t } from '../../desktop/i18n'
 import { randomUUID } from 'node:crypto'
-import type { ChatStep, Db, Delivery, Job, JobStatus } from '../../desktop/db'
+import type { ChatStep, Db, Delivery, Job, JobRun, JobStatus } from '../../desktop/db'
 import { nextRun, parseDuration, parseSchedule, planDue } from './schedule'
 
 const TICK_MS = 60_000
@@ -233,3 +233,17 @@ const toInput = (j: Job): JobInput => ({
   enabled: j.enabled,
   deliver: j.deliver
 })
+
+/** The services (accounts) a job's runs worked on, by name, from the steps each run stored. */
+export function accountsUsed(runs: JobRun[], services: { id: string; name: string }[]): string[] {
+  const named = new Set<string>()
+  for (const r of runs)
+    for (const s of r.steps ?? []) {
+      const v = s.args.service
+      if (typeof v !== 'string' || !v.trim()) continue
+      // Only real services: the model sometimes passes a platform name ("facebook") that is no account
+      const svc = services.find((x) => x.id === v || x.name.toLowerCase() === v.trim().toLowerCase())
+      if (svc) named.add(svc.name)
+    }
+  return [...named].sort((a, b) => a.localeCompare(b))
+}

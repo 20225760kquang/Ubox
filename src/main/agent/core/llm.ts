@@ -58,10 +58,10 @@ function escapeControlCharsInStrings(json: string): string {
 }
 
 /**
- * Model ids a provider lists. OpenRouter's catalogue is public; Together needs the saved key
- * and answers with a bare array instead of `{ data: [...] }`.
+ * A provider's model catalogue (`/models`). OpenRouter's is public; Together needs the saved key and answers with a
+ * bare array instead of `{ data: [...] }`. Used for the model list and for prices.
  */
-export async function listModels(settings: SettingsStore, providerId: string): Promise<string[]> {
+export async function fetchModels(settings: SettingsStore, providerId: string): Promise<Model[]> {
   const provider = PROVIDERS.find((p) => p.id === providerId && p.available)
   if (!provider) return []
   const key = settings.llmKey(provider.id)
@@ -70,10 +70,12 @@ export async function listModels(settings: SettingsStore, providerId: string): P
   })
   if (!res.ok) throw new Error(t('Không tải được danh sách model (HTTP {status})', { status: res.status }))
   const body = (await res.json()) as Model[] | { data?: Model[] }
-  return chatModelIds(Array.isArray(body) ? body : (body.data ?? []))
+  return Array.isArray(body) ? body : (body.data ?? [])
 }
 
-type Model = { id: string; type?: string }
+export const listModels = async (settings: SettingsStore, providerId: string): Promise<string[]> => chatModelIds(await fetchModels(settings, providerId))
+
+export type Model = { id: string; type?: string; pricing?: Record<string, unknown> }
 
 /** Together also lists embedding, image and video models, which fail in chat; providers without `type` list chat models only. */
 export function chatModelIds(models: Model[]): string[] {

@@ -100,6 +100,28 @@ CREATE TABLE IF NOT EXISTS observed (
 );
 `
 
+/** One row per agent run or title request: what it cost, for the Dashboard */
+const USAGE = `
+CREATE TABLE IF NOT EXISTS llm_usage (
+  id INTEGER PRIMARY KEY,
+  ts INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  ref TEXT,
+  label TEXT NOT NULL DEFAULT '',
+  provider TEXT NOT NULL,
+  model TEXT NOT NULL,
+  requests INTEGER NOT NULL DEFAULT 0,
+  input_tokens INTEGER NOT NULL DEFAULT 0,
+  cached_tokens INTEGER NOT NULL DEFAULT 0,
+  output_tokens INTEGER NOT NULL DEFAULT 0,
+  tool_calls INTEGER NOT NULL DEFAULT 0,
+  ms INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'ok',
+  cost_usd REAL
+);
+CREATE INDEX IF NOT EXISTS llm_usage_ts ON llm_usage(ts);
+`
+
 const MEMORY_FTS = `
 CREATE VIRTUAL TABLE IF NOT EXISTS chat_fts USING fts5(
   content, content='chat_messages', content_rowid='id', tokenize='unicode61 remove_diacritics 2'
@@ -168,6 +190,15 @@ export class Db {
     addColumn('conversations', 'channel', 'TEXT')
     addColumn('jobs', 'deliver_channel', "TEXT NOT NULL DEFAULT 'chat'")
     addColumn('jobs', 'deliver_conversation', 'TEXT')
+    // job_runs keeps only the last 50 runs, so the total and the first run are counted on the job;
+    // jobs from before start from the runs still kept
+    const counted = (this.db.pragma('table_info(jobs)') as { name: string }[]).some((c) => c.name === 'run_count')
+    addColumn('jobs', 'run_count', 'INTEGER NOT NULL DEFAULT 0')
+    addColumn('jobs', 'first_run_at', 'INTEGER')
+    if (!counted)
+      this.db.exec(`UPDATE jobs SET run_count = (SELECT COUNT(*) FROM job_runs WHERE job_runs.job_id = jobs.id),
+        first_run_at = (SELECT MIN(started_at) FROM job_runs WHERE job_runs.job_id = jobs.id)`)
+    this.db.exec(USAGE)
     addColumn('workspaces', 'icon', "TEXT NOT NULL DEFAULT ''")
     // The inbox was removed (2026-11-19): drop its tables and the "On new messages" jobs, which can no longer run
     this.db.exec("DELETE FROM jobs WHERE kind = 'event'; DELETE FROM activity WHERE kind = 'read'; DROP TABLE IF EXISTS items_fts; DROP TABLE IF EXISTS items;")
@@ -371,10 +402,49 @@ export class Db {
       this.db
         .prepare('INSERT INTO job_runs (job_id, started_at, finished_at, status, output, note, steps) VALUES (@jobId, @startedAt, @finishedAt, @status, @output, @note, @steps)')
         .run({ ...r, steps: r.steps?.length ? JSON.stringify(r.steps) : null })
+      this.db.prepare('UPDATE jobs SET run_count = run_count + 1, first_run_at = COALESCE(first_run_at, ?) WHERE id = ?').run(r.startedAt, r.jobId)
       this.db
         .prepare('DELETE FROM job_runs WHERE job_id = ? AND id NOT IN (SELECT id FROM job_runs WHERE job_id = ? ORDER BY id DESC LIMIT 50)')
         .run(r.jobId, r.jobId)
     })()
+  }
+
+  /** How many times each job ran in all, and when it first ran (job_runs only keeps the last 50). */
+  jobTotals(): Map<string, { runCount: number; firstRunAt: number | null }> {
+    const rows = this.db.prepare('SELECT id, run_count AS runCount, first_run_at AS firstRunAt FROM jobs').all() as { id: string; runCount: number; firstRunAt: number | null }[]
+    return new Map(rows.map(({ id, ...t }) => [id, t]))
+  }
+
+  addUsage(u: Omit<UsageRow, 'id'>): void {
+    this.db
+      .prepare(
+        `INSERT INTO llm_usage (ts, kind, ref, label, provider, model, requests, input_tokens, cached_tokens, output_tokens, tool_calls, ms, status, cost_usd)
+         VALUES (@ts, @kind, @ref, @label, @provider, @model, @requests, @inputTokens, @cachedTokens, @outputTokens, @toolCalls, @ms, @status, @costUsd)`
+      )
+      .run(u)
+  }
+
+  /** Runs newest first, for the sessions list. */
+  recentUsage(limit = 50): UsageRow[] {
+    return this.db
+      .prepare(
+        `SELECT id, ts, kind, ref, label, provider, model, requests, input_tokens AS inputTokens, cached_tokens AS cachedTokens,
+           output_tokens AS outputTokens, tool_calls AS toolCalls, ms, status, cost_usd AS costUsd
+         FROM llm_usage ORDER BY ts DESC LIMIT ?`
+      )
+      .all(clampLimit(limit, 50)) as UsageRow[]
+  }
+
+  /** Totals since a time, overall and per model. Cost sums only the rows that have a price (null = none had one). */
+  usageSince(since: number): { total: UsageTotal; byModel: (UsageTotal & { provider: string; model: string })[] } {
+    const cols = `COUNT(*) AS runs, COALESCE(SUM(input_tokens), 0) AS inputTokens, COALESCE(SUM(cached_tokens), 0) AS cachedTokens,
+      COALESCE(SUM(output_tokens), 0) AS outputTokens, SUM(cost_usd) AS costUsd`
+    return {
+      total: this.db.prepare(`SELECT ${cols} FROM llm_usage WHERE ts >= ?`).get(since) as UsageTotal,
+      byModel: this.db
+        .prepare(`SELECT provider, model, ${cols} FROM llm_usage WHERE ts >= ? GROUP BY provider, model ORDER BY inputTokens + outputTokens DESC`)
+        .all(since) as (UsageTotal & { provider: string; model: string })[]
+    }
   }
 
   listJobRuns(jobId: string, limit = 20): JobRun[] {
@@ -499,6 +569,35 @@ const toService = (r: ServiceRow): Service => ({
  * no_change = (older versions) a watch found nothing new
  */
 export type JobStatus = 'ok' | 'silent' | 'partial' | 'no_change' | 'error'
+
+export interface UsageRow {
+  id: number
+  ts: number
+  kind: 'chat' | 'cron' | 'review' | 'title'
+  /** Conversation id (chat, review, title) or job id (cron) */
+  ref: string | null
+  /** Conversation title or job name when recorded */
+  label: string
+  provider: string
+  model: string
+  requests: number
+  inputTokens: number
+  cachedTokens: number
+  outputTokens: number
+  toolCalls: number
+  ms: number
+  status: 'ok' | 'error' | 'stopped' | 'partial'
+  /** null = no price known (self-hosted endpoint, or the provider does not publish one) */
+  costUsd: number | null
+}
+
+export interface UsageTotal {
+  runs: number
+  inputTokens: number
+  cachedTokens: number
+  outputTokens: number
+  costUsd: number | null
+}
 
 export interface Job {
   id: string
