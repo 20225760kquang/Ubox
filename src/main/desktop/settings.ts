@@ -7,6 +7,8 @@ export interface AppSettings {
   language: 'en' | 'vi'
   llmProvider: string
   llmModel: string
+  /** Base URL of a self-hosted OpenAI-compatible endpoint, e.g. http://localhost:11434/v1 (provider openai-compatible) */
+  llmBaseUrl: string
   /** Reasoning effort for chat; empty = do not send the parameter (the provider's default) */
   llmEffort: '' | 'low' | 'medium' | 'high'
   /** The model reads images, so the agent also looks at the page; off for text-only models, which reject images */
@@ -38,6 +40,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   llmProvider: 'together',
   llmModel: process.env.TOGETHER_DEFAULT_MODEL || PROVIDERS.find((p) => p.id === 'together')!.defaultModel,
   llmEffort: '',
+  llmBaseUrl: '',
   llmVision: true,
   httpProxy: '',
   telegramBotEnabled: false,

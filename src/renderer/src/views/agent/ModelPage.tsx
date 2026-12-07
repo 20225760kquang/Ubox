@@ -26,11 +26,14 @@ export default function ModelPage(): React.ReactNode {
   const provider = s?.llmProvider
   const providerHasKey = provider ? hasSecret.llmApiKeys[provider] : false
 
+  const custom = PROVIDERS.find((p) => p.id === provider)?.custom
+  const baseUrl = custom ? s?.llmBaseUrl : undefined
   useEffect(() => {
     if (!provider) return
-    // Only for the dropdown; typing a model id still works when the list cannot load
-    window.api.ai.models(provider).then(setModels, () => setModels([]))
-  }, [provider, providerHasKey])
+    // Only for the dropdown; typing a model id still works when the list cannot load. Waits for the base URL to settle.
+    const timer = setTimeout(() => window.api.ai.models(provider, baseUrl).then(setModels, () => setModels([])), baseUrl === undefined ? 0 : 500)
+    return () => clearTimeout(timer)
+  }, [provider, providerHasKey, baseUrl])
 
   if (!s) return null
   const current = PROVIDERS.find((p) => p.id === s.llmProvider) ?? PROVIDERS[0]
@@ -75,8 +78,21 @@ export default function ModelPage(): React.ReactNode {
         </label>
       </Card>
       <Card title={t('Kết nối')}>
+        {current.custom && (
+          <Field label="Base URL">
+            <input
+              className={inputClass}
+              placeholder="http://localhost:11434/v1"
+              value={s.llmBaseUrl}
+              onChange={(e) => set('llmBaseUrl', e.target.value)}
+            />
+            <span className="block text-xs text-slate-500">
+              {t('Endpoint tương thích OpenAI (vLLM, Ollama, LM Studio, llama.cpp…), thường kết thúc bằng /v1. Không tính chi phí.')}
+            </span>
+          </Field>
+        )}
         <Field
-          label={`API key ${current.name}`}
+          label={`API key ${current.name}${current.custom ? ` ${t('(không bắt buộc)')}` : ''}`}
         >
           <input
             className={inputClass}

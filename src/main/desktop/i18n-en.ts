@@ -530,5 +530,9 @@ export const EN: Record<string, string> = {
   "Ubox không thực hiện yêu cầu này vì có dấu hiệu dùng tự động hoá trình duyệt sai mục đích: {reason}": "Ubox will not do this because it looks like a misuse of browser automation: {reason}",
   "vi phạm chính sách sử dụng": "it breaks the usage policy",
   "Yêu cầu": "Request",
-  "yêu cầu bị chặn vì dùng tự động hoá sai mục đích": "requests blocked as misuse of automation"
+  "yêu cầu bị chặn vì dùng tự động hoá sai mục đích": "requests blocked as misuse of automation",
+  "Base URL cần dạng http(s)://máy:cổng/v1": "The base URL should look like http(s)://host:port/v1",
+  "Chưa nhập base URL của endpoint OpenAI-compatible trong trang Model của trợ lý": "Enter the base URL of the OpenAI-compatible endpoint on the assistant's Model page",
+  "Endpoint tương thích OpenAI (vLLM, Ollama, LM Studio, llama.cpp…), thường kết thúc bằng /v1. Không tính chi phí.": "An OpenAI-compatible endpoint (vLLM, Ollama, LM Studio, llama.cpp…), usually ending in /v1. No cost is counted.",
+  "(không bắt buộc)": "(optional)"
 }

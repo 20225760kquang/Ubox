@@ -2,7 +2,7 @@ import { t } from '../../desktop/i18n'
 import OpenAI from 'openai'
 import type { SettingsStore } from '../../desktop/settings'
 import { makeFetch } from '../../desktop/net'
-import { PROVIDERS } from '../../desktop/recipes'
+import { PROVIDERS, type Provider } from '../../desktop/recipes'
 
 export interface Llm {
   client: OpenAI
@@ -11,18 +11,37 @@ export interface Llm {
   vision?: boolean
 }
 
+/** A self-hosted base URL as typed (http allowed: it usually runs on localhost or the LAN), without the trailing slash; null if unusable. */
+export function normalizeBaseUrl(raw: string): string | null {
+  try {
+    const u = new URL(raw.trim())
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null
+    if (u.username || u.password || u.search || u.hash) return null
+    return u.href.replace(/\/+$/, '')
+  } catch {
+    return null
+  }
+}
+
+/** Where a provider's API lives: fixed, or the user's own endpoint. */
+const baseUrlOf = (provider: Provider, configured: string): string => (provider.custom ? (normalizeBaseUrl(configured) ?? '') : provider.baseUrl)
+
 /** Builds an OpenAI-compatible client for the provider chosen in settings. */
 export function createLlm(settings: SettingsStore): Llm {
   const s = settings.get()
   const provider = PROVIDERS.find((p) => p.id === s.llmProvider && p.available)
   if (!provider) throw new Error(t('Nhà cung cấp AI chưa được hỗ trợ; hãy chọn OpenRouter hoặc Together AI trong trang Model của trợ lý'))
-  const apiKey = settings.llmKey(provider.id)
+  const baseURL = baseUrlOf(provider, s.llmBaseUrl)
+  if (!baseURL) throw new Error(t('Chưa nhập base URL của endpoint OpenAI-compatible trong trang Model của trợ lý'))
+  // A self-hosted server often has no key; the SDK still needs a non-empty one
+  const apiKey = settings.llmKey(provider.id) || (provider.custom ? 'none' : '')
   if (!apiKey || !s.llmModel) throw new Error(t('Chưa nhập API key hoặc model {provider} trong trang Model của trợ lý', { provider: provider.name }))
   const client = new OpenAI({
-    baseURL: provider.baseUrl,
+    baseURL,
     apiKey,
     fetch: makeFetch(s.httpProxy),
-    timeout: 60_000,
+    // Local models on modest hardware answer much slower than hosted ones
+    timeout: provider.custom ? 180_000 : 60_000,
     maxRetries: 2
   })
   return { client, model: s.llmModel, vision: s.llmVision }
@@ -61,11 +80,13 @@ function escapeControlCharsInStrings(json: string): string {
  * A provider's model catalogue (`/models`). OpenRouter's is public; Together needs the saved key and answers with a
  * bare array instead of `{ data: [...] }`. Used for the model list and for prices.
  */
-export async function fetchModels(settings: SettingsStore, providerId: string): Promise<Model[]> {
+export async function fetchModels(settings: SettingsStore, providerId: string, baseUrl = settings.get().llmBaseUrl): Promise<Model[]> {
   const provider = PROVIDERS.find((p) => p.id === providerId && p.available)
   if (!provider) return []
+  const base = baseUrlOf(provider, baseUrl)
+  if (!base) return []
   const key = settings.llmKey(provider.id)
-  const res = await makeFetch(settings.get().httpProxy)(`${provider.baseUrl}/models`, {
+  const res = await makeFetch(settings.get().httpProxy)(`${base}/models`, {
     headers: key ? { Authorization: `Bearer ${key}` } : {}
   })
   if (!res.ok) throw new Error(t('Không tải được danh sách model (HTTP {status})', { status: res.status }))
@@ -73,7 +94,8 @@ export async function fetchModels(settings: SettingsStore, providerId: string): 
   return Array.isArray(body) ? body : (body.data ?? [])
 }
 
-export const listModels = async (settings: SettingsStore, providerId: string): Promise<string[]> => chatModelIds(await fetchModels(settings, providerId))
+export const listModels = async (settings: SettingsStore, providerId: string, baseUrl?: string): Promise<string[]> =>
+  chatModelIds(await fetchModels(settings, providerId, baseUrl))
 
 export type Model = { id: string; type?: string; pricing?: Record<string, unknown> }
 
