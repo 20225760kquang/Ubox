@@ -20,6 +20,8 @@ import { setAppMenu } from './desktop/menu'
 import { Downloads } from './desktop/downloads'
 import { AppLock } from './desktop/lock'
 import { Scheduler, type JobInput } from './agent/cron/scheduler'
+import { BUILTIN_TEMPLATES, checkTemplate, type CronTemplate } from './agent/cron/templates'
+import { parseSchedule } from './agent/cron/schedule'
 import { MemoryStore, MEMORY_LIMITS, type MemoryTarget } from './agent/memory/store'
 import { SkillLibrary } from './agent/skills'
 import { Learning, REVIEW_MAX_TURNS } from './agent/learning/review'
@@ -526,6 +528,19 @@ app.whenReady().then(async () => {
     running: scheduler.isRunning(j.id)
   })
   ipcMain.handle('jobs:list', () => ({ jobs: db.listJobs().map(jobView), lastTickAt: scheduler.lastTickAt }))
+  // Cron templates: the built-in ones, then the user's own (kept in settings)
+  const userTemplates = (): CronTemplate[] => JSON.parse(db.getSetting('cron:templates') ?? '[]') as CronTemplate[]
+  ipcMain.handle('cronTemplates:list', () => [...BUILTIN_TEMPLATES, ...userTemplates()])
+  ipcMain.handle('cronTemplates:save', (_e, input: Partial<CronTemplate>) => {
+    const tpl = checkTemplate({ ...input })
+    parseSchedule(tpl.schedule) // throws a readable message for a schedule the scheduler would refuse
+    const list = [...userTemplates(), tpl].slice(-50)
+    db.setSetting('cron:templates', JSON.stringify(list))
+    return tpl
+  })
+  ipcMain.handle('cronTemplates:remove', (_e, id: string) =>
+    db.setSetting('cron:templates', JSON.stringify(userTemplates().filter((x) => x.id !== String(id))))
+  )
   ipcMain.handle('jobs:runs', (_e, id: string) => db.listJobRuns(String(id), 20))
   ipcMain.handle('jobs:create', (_e, input: JobInput) => jobView(scheduler.create(input)))
   ipcMain.handle('jobs:update', (_e, id: string, patch: Partial<JobInput>) => jobView(scheduler.update(String(id), patch)))

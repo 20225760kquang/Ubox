@@ -2,6 +2,8 @@ import { locale, t } from '../../../main/desktop/i18n'
 import { useCallback, useEffect, useState } from 'react'
 import type { Delivery, Job, JobRun, JobStatus } from '../../../main/desktop/db'
 import type { JobInput } from '../../../main/agent/cron/scheduler'
+import { BLANKS, blanksOf, fillTemplate, type CronTemplate } from '../../../main/agent/cron/templates'
+import type { Service } from '../../../main/desktop/recipes'
 import { Button, inputClass } from '../ui'
 
 type JobView = Job & { running: boolean }
@@ -45,13 +47,63 @@ function DeliverySelect({ value, onChange }: { value: Delivery['channel']; onCha
 
 const EMPTY: JobInput = { name: '', schedule: 'every day at 8am', prompt: '', duration: '' }
 
+const errorMessage = (err: unknown): string => String(err).replace(/^Error: (Error invoking remote method '[^']+': )?(Error: )?/, '')
+
+/** Template picker: the built-in templates and the user's own, which they can delete. */
+function Templates({ list, chosen, onPick, onRemoved }: { list: CronTemplate[]; chosen: string | null; onPick: (t: CronTemplate | null) => void; onRemoved: () => void }): React.ReactNode {
+  const chip = (active: boolean): string => `rounded-full px-3 py-1 text-sm ring-1 ${active ? 'bg-indigo-600 text-white ring-indigo-600' : 'ring-slate-300 hover:bg-slate-50'}`
+  return (
+    <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t('Template')}>
+      <button type="button" role="radio" aria-checked={chosen === null} className={chip(chosen === null)} onClick={() => onPick(null)}>
+        {t('Trống')}
+      </button>
+      {list.map((tpl) => (
+        <span key={tpl.id} className="inline-flex items-center">
+          <button type="button" role="radio" aria-checked={chosen === tpl.id} title={tpl.description} className={chip(chosen === tpl.id)} onClick={() => onPick(tpl)}>
+            {tpl.builtIn ? t(tpl.name) : tpl.name}
+          </button>
+          {!tpl.builtIn && (
+            <button
+              type="button"
+              aria-label={t('Xoá template "{name}"', { name: tpl.name })}
+              className="ml-0.5 rounded px-1 text-slate-400 hover:text-red-600"
+              onClick={() => void window.api.cronTemplates.remove(tpl.id).then(onRemoved)}
+            >
+              ×
+            </button>
+          )}
+        </span>
+      ))}
+    </div>
+  )
+}
+
 function CreateForm({ onCreated }: { onCreated: () => void }): React.ReactNode {
   const [f, setF] = useState<JobInput>(EMPTY)
   const [error, setError] = useState<string | null>(null)
+  const [note, setNote] = useState<string | null>(null)
   const [deliver, setDeliver] = useState<Delivery['channel'] | null>(null)
+  const [templates, setTemplates] = useState<CronTemplate[]>([])
+  const [chosen, setChosen] = useState<string | null>(null)
+  const [values, setValues] = useState<Record<string, string>>({})
+  const [services, setServices] = useState<Service[]>([])
   const set = <K extends keyof JobInput>(k: K, v: JobInput[K]): void => setF({ ...f, [k]: v })
+  const loadTemplates = useCallback(() => void window.api.cronTemplates.list().then(setTemplates), [])
   // Telegram by default when the bot is running, so reports reach the user away from the computer
   useEffect(() => void window.api.telegramBot.status().then((b) => setDeliver((d) => d ?? (b.state === 'connected' ? 'telegram' : 'chat'))), [])
+  useEffect(() => {
+    loadTemplates()
+    void window.api.services.list().then((l) => setServices(l.filter((x) => x.enabled)))
+  }, [loadTemplates])
+  const pick = (tpl: CronTemplate | null): void => {
+    setChosen(tpl?.id ?? null)
+    setError(null)
+    setNote(null)
+    setF(tpl ? { name: tpl.builtIn ? t(tpl.name) : tpl.name, prompt: tpl.prompt, schedule: tpl.schedule, duration: tpl.duration ?? '' } : EMPTY)
+    setValues(Object.fromEntries(Object.entries(BLANKS).flatMap(([k, b]) => (b.value ? [[k, b.value]] : []))))
+  }
+  const blanks = blanksOf(f.prompt ?? '')
+  const label = (b: string): string => (BLANKS[b] ? t(BLANKS[b].label) : b)
 
   return (
     <form
@@ -59,12 +111,14 @@ function CreateForm({ onCreated }: { onCreated: () => void }): React.ReactNode {
       onSubmit={(e) => {
         e.preventDefault()
         setError(null)
-        window.api.jobs.create({ ...f, deliver: { channel: deliver ?? 'chat', conversationId: null } }).then(
+        const filled = fillTemplate(f.prompt ?? '', values)
+        if (filled.missing.length) return setError(t('Còn thiếu: {fields}', { fields: filled.missing.map(label).join(', ') }))
+        window.api.jobs.create({ ...f, prompt: filled.prompt, deliver: { channel: deliver ?? 'chat', conversationId: null } }).then(
           () => {
-            setF(EMPTY)
+            pick(null)
             onCreated()
           },
-          (err: unknown) => setError(String(err).replace(/^Error: (Error invoking remote method '[^']+': )?(Error: )?/, ''))
+          (err: unknown) => setError(errorMessage(err))
         )
       }}
     >
@@ -72,14 +126,46 @@ function CreateForm({ onCreated }: { onCreated: () => void }): React.ReactNode {
       <p className="text-sm text-slate-500">
         {t('Mỗi lần chạy, agent làm nhiệm vụ với đủ công cụ, kể cả mở dịch vụ đã đăng nhập trong cửa sổ ẩn. Ghi rõ dịch vụ nào, làm gì, báo cáo gì.')}
       </p>
+      <Templates list={templates} chosen={chosen} onPick={pick} onRemoved={loadTemplates} />
       <input aria-label={t('Tên')} className={inputClass} placeholder={t('Tên (tuỳ chọn)')} value={f.name} onChange={(e) => set('name', e.target.value)} />
-      <textarea
-        aria-label={t('Nhiệm vụ')}
-        className={`${inputClass} min-h-20`}
-        placeholder={t('Vd. Mở Gmail, đọc mail chưa đọc trong hộp thư đến và tóm tắt mail quan trọng.')}
-        value={f.prompt}
-        onChange={(e) => set('prompt', e.target.value)}
-      />
+      {blanks.map((b) => (
+        // A visible label: a filled field (e.g. "10") would otherwise not say what it is
+        <label key={b} htmlFor={`cron-blank-${b}`} className="flex items-center gap-3 text-sm">
+          <span className="w-40 shrink-0 text-slate-500">{label(b)}</span>
+          {BLANKS[b]?.kind === 'service' ? (
+            <select id={`cron-blank-${b}`} className={inputClass} value={values[b] ?? ''} onChange={(e) => setValues({ ...values, [b]: e.target.value })}>
+              <option value="">{t('Chọn dịch vụ')}</option>
+              {services.map((x) => (
+                <option key={x.id} value={x.name}>
+                  {x.name}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input
+              id={`cron-blank-${b}`}
+              className={inputClass}
+              placeholder={BLANKS[b]?.placeholder ? t(BLANKS[b].placeholder) : ''}
+              value={values[b] ?? ''}
+              onChange={(e) => setValues({ ...values, [b]: e.target.value })}
+            />
+          )}
+        </label>
+      ))}
+      {chosen ? (
+        <details className="text-sm">
+          <summary className="cursor-pointer text-slate-500">{t('Xem hoặc sửa nhiệm vụ đầy đủ')}</summary>
+          <textarea aria-label={t('Nhiệm vụ')} className={`${inputClass} mt-2 min-h-24`} value={f.prompt} onChange={(e) => set('prompt', e.target.value)} />
+        </details>
+      ) : (
+        <textarea
+          aria-label={t('Nhiệm vụ')}
+          className={`${inputClass} min-h-20`}
+          placeholder={t('Vd. Mở Gmail, đọc mail chưa đọc trong hộp thư đến và tóm tắt mail quan trọng.')}
+          value={f.prompt}
+          onChange={(e) => set('prompt', e.target.value)}
+        />
+      )}
       <div>
         <div className="flex gap-2">
           <input aria-label={t('Lịch chạy')} className={inputClass} value={f.schedule} onChange={(e) => set('schedule', e.target.value)} />
@@ -93,12 +179,50 @@ function CreateForm({ onCreated }: { onCreated: () => void }): React.ReactNode {
         </div>
       </div>
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-      <div className="flex items-center justify-end gap-2">
+      {note && <p role="status" className="text-sm text-green-700">{note}</p>}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <Button
+          type="button"
+          variant="secondary"
+          className="mr-auto"
+          disabled={!f.prompt?.trim()}
+          onClick={() => {
+            setError(null)
+            window.api.cronTemplates
+              .save({ name: f.name || (f.prompt ?? '').slice(0, 40), prompt: f.prompt, schedule: f.schedule, duration: f.duration })
+              .then(
+                (tpl) => {
+                  setNote(t('Đã lưu template "{name}"', { name: tpl.name }))
+                  setChosen(tpl.id)
+                  loadTemplates()
+                },
+                (err: unknown) => setError(errorMessage(err))
+              )
+          }}
+        >
+          {t('Lưu thành template')}
+        </Button>
         <span className="text-sm whitespace-nowrap text-slate-500">{t('Báo kết quả về')}</span>
         <DeliverySelect value={deliver ?? 'chat'} onChange={setDeliver} />
         <Button type="submit">{t('Tạo')}</Button>
       </div>
     </form>
+  )
+}
+
+/** A job's task, two lines until the user asks for all of it: tasks written by the agent are often long. */
+function TaskText({ text }: { text: string }): React.ReactNode {
+  const [all, setAll] = useState(false)
+  const long = text.length > 160 || text.includes('\n')
+  return (
+    <div className="text-sm text-slate-600">
+      <p className={`whitespace-pre-wrap ${long && !all ? 'line-clamp-2' : ''}`}>{text}</p>
+      {long && (
+        <button type="button" className="text-xs text-indigo-700 hover:underline" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? t('Thu gọn') : t('Xem đầy đủ')}
+        </button>
+      )}
+    </div>
   )
 }
 
@@ -176,7 +300,7 @@ export default function Automation({ focusJobId, onOpenConversation }: { focusJo
                 <h2 className="min-w-0 flex-1 truncate font-medium">{j.name}</h2>
                 {j.running ? <span className="text-xs text-indigo-700">{t('Đang chạy…')}</span> : <StatusBadge status={j.lastStatus} />}
               </div>
-              <p className="text-sm whitespace-pre-wrap text-slate-600">{j.prompt}</p>
+              <TaskText text={j.prompt} />
               {j.schedule && <div className="text-sm text-slate-500">{t('lịch "{schedule}"', { schedule: j.schedule.display })}</div>}
               <div className="text-xs text-slate-500">
                 {j.schedule && <>{t('Lần tới:')} {j.enabled ? time(j.nextRunAt) : j.nextRunAt === null ? t('đã kết thúc') : t('đang tạm dừng')} · </>}
