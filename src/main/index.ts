@@ -11,13 +11,14 @@ import { createLlm, fetchModels, listModels } from './agent/core/llm'
 import { costOf, Prices } from './agent/core/pricing'
 import { sample as systemSample } from './desktop/system-stats'
 import type { RunStats } from './agent/core/agent_loop'
-import type { UsageRow } from './desktop/db'
+import type { GuardEvent, UsageRow } from './desktop/db'
+import { checkRequest, type Verdict } from './agent/permissions/guardrail'
 import { enableTracing, flushTraces } from './agent/core/trace'
 import { runBench } from './agent/eval/bench'
 import { generateTitle } from './agent/core/build_session_title'
 import { parseAllowedUsers, TelegramBot, type BotStatus } from './agent/channels/telegram-bot'
 import { makeFetch } from './desktop/net'
-import { chat, validateImages, runAssistant, type AgentStep } from './agent/core/agent_loop'
+import { blockedReply, chat, validateImages, runAssistant, type AgentStep } from './agent/core/agent_loop'
 import { BrowserControl } from './agent/browser/control'
 import { HIDDEN_ARG, setAutoStart } from './desktop/autostart'
 import { setAppMenu } from './desktop/menu'
@@ -219,6 +220,15 @@ app.whenReady().then(async () => {
     })
   }
 
+  /** The misuse policy check for one origin: its cost goes to the Dashboard, and so does each blocked request. */
+  const guardFor =
+    (origin: GuardEvent['origin'], ref: string | null, label: string) =>
+    async (request: string, context = ''): Promise<Verdict> => {
+      const verdict = await checkRequest(createLlm(settings), request, context, (u) => void recordUsage('guard', origin === 'chat' || origin === 'telegram' ? ref : null, label, u))
+      if (verdict.block) db.addGuardEvent({ ts: Date.now(), origin, ref, label, request, reason: verdict.reason })
+      return verdict
+    }
+
   const scheduler = new Scheduler({
     db,
     // Each run drives its own hidden windows, so a job never takes over the user's screen
@@ -245,6 +255,7 @@ app.whenReady().then(async () => {
           trace: { workflow: 'Ubox cron', sessionId: `cron-${job.id}`, tags: ['cron'], metadata: { job: job.name } },
           tools: CRON_RUN_TOOLS,
           signal: deadline.signal,
+          guard: guardFor('cron', job.id, job.name),
           approve,
           onStep: (s) => steps.push(s),
           onUsage: (s) => {
@@ -419,7 +430,7 @@ app.whenReady().then(async () => {
         id,
         text,
         { ...ctx, origin, ...(hidden && { browser: hidden }) },
-        { ...h, approve, effort: settings.get().llmEffort || undefined, onUsage: (s) => (stats = s) },
+        { ...h, approve, guard: guardFor(channel === 'telegram' ? 'telegram' : 'chat', conv, label), effort: settings.get().llmEffort || undefined, onUsage: (s) => (stats = s) },
         pictures
       )
       status = stats?.limited ? 'partial' : 'ok'
@@ -581,8 +592,21 @@ app.whenReady().then(async () => {
   })
   ipcMain.handle('jobs:list', () => ({ jobs: db.listJobs().map(jobView), lastTickAt: scheduler.lastTickAt }))
   ipcMain.handle('jobs:runs', (_e, id: string) => db.listJobRuns(String(id), 20))
-  ipcMain.handle('jobs:create', (_e, input: JobInput) => jobView(scheduler.create(input)))
-  ipcMain.handle('jobs:update', (_e, id: string, patch: Partial<JobInput>) => jobView(scheduler.update(String(id), patch)))
+  // A job's task is checked when it is written in the form; jobs the agent makes come from a chat turn already checked
+  const guardJob = async (name: unknown, prompt: unknown, ref: string | null): Promise<void> => {
+    if (typeof prompt !== 'string' || !prompt.trim()) return
+    const v = await guardFor('cron-form', ref, String(name ?? ''))(prompt)
+    if (v.block) throw new Error(blockedReply(v.reason))
+  }
+  ipcMain.handle('jobs:create', async (_e, input: JobInput) => {
+    await guardJob(input?.name, input?.prompt, null)
+    return jobView(scheduler.create(input))
+  })
+  ipcMain.handle('jobs:update', async (_e, id: string, patch: Partial<JobInput>) => {
+    await guardJob(patch?.name ?? db.getJob(String(id))?.name, patch?.prompt, String(id))
+    return jobView(scheduler.update(String(id), patch))
+  })
+  ipcMain.handle('dashboard:guard', () => db.recentGuardEvents(50))
   ipcMain.handle('jobs:remove', (_e, id: string) => {
     approvals.cancel(String(id))
     scheduler.remove(String(id))

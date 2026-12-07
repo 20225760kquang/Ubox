@@ -5,6 +5,7 @@ import CRON from './templates/cron.md?raw'
 import REVIEW from './templates/review.md?raw'
 import TITLE from './templates/title.md?raw'
 import LIMIT from './templates/limit.md?raw'
+import GUARD from './templates/guard.md?raw'
 
 /**
  * The agent's prompts, kept as Markdown templates in `templates/` so they can be read and edited as text:
@@ -48,6 +49,8 @@ export const cronPrompt = (): string => render(CRON, { language: outputLanguage(
 export const reviewPrompt = (): string => render(REVIEW, { language: outputLanguage() })
 
 export const TITLE_PROMPT = TITLE.trim()
+
+export const guardPrompt = (): string => render(GUARD, { language: outputLanguage() })
 
 /** The last request of a run that used up its steps: answer from what it gathered, with tools turned off. */
 export const limitPrompt = (max: number): string => render(LIMIT, { max: String(max) })
