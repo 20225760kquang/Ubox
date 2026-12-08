@@ -22,9 +22,10 @@ export const Card = ({ title, aside, children }: { title: string; aside?: React.
   </section>
 )
 
-export const Page = ({ title, children }: { title: string; children: React.ReactNode }): React.ReactNode => (
+/** `wide` for pages of tables (Dashboard); forms keep the narrow column. */
+export const Page = ({ title, children, wide = false }: { title: string; children: React.ReactNode; wide?: boolean }): React.ReactNode => (
   <div className="h-full overflow-y-auto p-8">
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className={`mx-auto ${wide ? 'max-w-5xl' : 'max-w-2xl'} space-y-6`}>
       <div>
         <h1 className="text-xl font-semibold">{title}</h1>
       </div>
