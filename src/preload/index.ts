@@ -5,6 +5,7 @@ import type { SystemSample } from '../main/desktop/system-stats'
 
 type UsageSummary = { total: UsageTotal; byModel: (UsageTotal & { provider: string; model: string })[] }
 import type { JobInput } from '../main/agent/cron/scheduler'
+import type { CronTemplate } from '../main/agent/cron/templates'
 import type { AppSettings } from '../main/desktop/settings'
 import type { AgentStep } from '../main/agent/core/agent_loop'
 import type { CustomApp, Service, ServicePatch, Workspace } from '../main/desktop/recipes'
@@ -107,6 +108,11 @@ const api = {
       }>('memory:get'),
     set: (target: 'memory' | 'user', text: string) => invoke<void>('memory:set', target, text),
     onChanged: (cb: () => void) => on('memory:changed', cb)
+  },
+  cronTemplates: {
+    list: () => invoke<CronTemplate[]>('cronTemplates:list'),
+    save: (t: Partial<CronTemplate>) => invoke<CronTemplate>('cronTemplates:save', t),
+    remove: (id: string) => invoke<void>('cronTemplates:remove', id)
   },
   jobs: {
     list: () => invoke<{ jobs: (Job & { running: boolean })[]; lastTickAt: number }>('jobs:list'),
