@@ -544,5 +544,12 @@ export const EN: Record<string, string> = {
   "Địa chỉ": "Address",
   "Số mục tối đa mỗi lần": "Most items per run",
   "Vd. học bổng thạc sĩ": "E.g. master's scholarships",
-  "Template": "Template"
+  "Template": "Template",
+  "🛡 Chặn theo chính sách sử dụng": "🛡 Blocked by the usage policy",
+  "Chưa có yêu cầu nào bị chặn.": "No request has been blocked.",
+  "Nguồn": "Source",
+  "Ubox không thực hiện yêu cầu này vì có dấu hiệu dùng tự động hoá trình duyệt sai mục đích: {reason}": "Ubox will not do this because it looks like a misuse of browser automation: {reason}",
+  "vi phạm chính sách sử dụng": "it breaks the usage policy",
+  "Yêu cầu": "Request",
+  "yêu cầu bị chặn vì dùng tự động hoá sai mục đích": "requests blocked as misuse of automation"
 }

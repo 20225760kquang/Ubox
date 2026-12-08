@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type { Source } from '../main/desktop/connectors/types'
-import type { ChatMessage, Conversation, Job, JobRun, UsageRow, UsageTotal } from '../main/desktop/db'
+import type { ChatMessage, Conversation, GuardEvent, Job, JobRun, UsageRow, UsageTotal } from '../main/desktop/db'
 import type { SystemSample } from '../main/desktop/system-stats'
 
 type UsageSummary = { total: UsageTotal; byModel: (UsageTotal & { provider: string; model: string })[] }
@@ -90,7 +90,8 @@ const api = {
         month: UsageSummary
         recent: UsageRow[]
       }>('dashboard:usage'),
-    searchReports: (q: string) => invoke<{ kind: 'report' | 'chat'; title: string; text: string; ts: number }[]>('dashboard:searchReports', q)
+    searchReports: (q: string) => invoke<{ kind: 'report' | 'chat'; title: string; text: string; ts: number }[]>('dashboard:searchReports', q),
+    guard: () => invoke<GuardEvent[]>('dashboard:guard')
   },
   approvals: {
     list: () => invoke<PendingApproval[]>('approvals:list'),

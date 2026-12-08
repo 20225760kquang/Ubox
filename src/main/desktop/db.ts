@@ -120,6 +120,17 @@ CREATE TABLE IF NOT EXISTS llm_usage (
   cost_usd REAL
 );
 CREATE INDEX IF NOT EXISTS llm_usage_ts ON llm_usage(ts);
+
+/* Requests the misuse policy blocked, for the Dashboard */
+CREATE TABLE IF NOT EXISTS guard_events (
+  id INTEGER PRIMARY KEY,
+  ts INTEGER NOT NULL,
+  origin TEXT NOT NULL,
+  ref TEXT,
+  label TEXT NOT NULL DEFAULT '',
+  request TEXT NOT NULL,
+  reason TEXT NOT NULL DEFAULT ''
+);
 `
 
 const MEMORY_FTS = `
@@ -424,6 +435,18 @@ export class Db {
       .run(u)
   }
 
+  addGuardEvent(e: Omit<GuardEvent, 'id'>): void {
+    this.db
+      .prepare('INSERT INTO guard_events (ts, origin, ref, label, request, reason) VALUES (@ts, @origin, @ref, @label, @request, @reason)')
+      .run({ ...e, request: e.request.slice(0, 2000) })
+    // Keeps the newest 200
+    this.db.exec('DELETE FROM guard_events WHERE id <= (SELECT id FROM guard_events ORDER BY id DESC LIMIT 1 OFFSET 200)')
+  }
+
+  recentGuardEvents(limit = 50): GuardEvent[] {
+    return this.db.prepare('SELECT * FROM guard_events ORDER BY ts DESC, id DESC LIMIT ?').all(clampLimit(limit, 50)) as GuardEvent[]
+  }
+
   /** Runs newest first, for the sessions list. */
   recentUsage(limit = 50): UsageRow[] {
     return this.db
@@ -573,7 +596,7 @@ export type JobStatus = 'ok' | 'silent' | 'partial' | 'no_change' | 'error'
 export interface UsageRow {
   id: number
   ts: number
-  kind: 'chat' | 'cron' | 'review' | 'title'
+  kind: 'chat' | 'cron' | 'review' | 'title' | 'guard'
   /** Conversation id (chat, review, title) or job id (cron) */
   ref: string | null
   /** Conversation title or job name when recorded */
@@ -589,6 +612,19 @@ export interface UsageRow {
   status: 'ok' | 'error' | 'stopped' | 'partial'
   /** null = no price known (self-hosted endpoint, or the provider does not publish one) */
   costUsd: number | null
+}
+
+export interface GuardEvent {
+  id: number
+  ts: number
+  /** Where the request came from: chat, telegram, cron (a run), cron-form (creating or editing a job) */
+  origin: 'chat' | 'telegram' | 'cron' | 'cron-form'
+  /** Conversation or job id */
+  ref: string | null
+  /** Conversation title or job name */
+  label: string
+  request: string
+  reason: string
 }
 
 export interface UsageTotal {

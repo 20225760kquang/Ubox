@@ -1,6 +1,7 @@
 import { t } from '../../desktop/i18n'
 import {
   Agent,
+  InputGuardrailTripwireTriggered,
   MaxTurnsExceededError,
   OpenAIChatCompletionsModel,
   assistant,
@@ -18,6 +19,7 @@ import type { Evidence } from '../tools/define'
 import { limitPrompt, systemPrompt } from '../instructions/build'
 import { classify, type WriteRequest } from '../permissions/classify'
 import type { Decision } from '../permissions/approvals'
+import type { Verdict } from '../permissions/guardrail'
 import { traced, type TraceInfo } from './trace'
 
 /** Browser tasks take many small steps (snapshot → click → type → check); 30 was not enough for some chat tasks */
@@ -110,7 +112,13 @@ export interface RunOptions {
   trace?: TraceInfo & { workflow: string }
   /** Asks the user about a write on their accounts; without it every write is refused */
   approve?: (request: WriteRequest) => Promise<Decision>
+  /** Misuse policy check of the latest request, run before the model or any tool; a block ends the run with the reason */
+  guard?: (request: string, context: string) => Promise<Verdict>
 }
+
+/** The reply to a request the policy check blocked. */
+export const blockedReply = (reason: string): string =>
+  t('Ubox không thực hiện yêu cầu này vì có dấu hiệu dùng tự động hoá trình duyệt sai mục đích: {reason}', { reason: reason || t('vi phạm chính sách sử dụng') })
 
 /** Cost of one run: token counts from the SDK's usage, plus how much page text the tools fed the model. */
 export interface RunStats {
@@ -235,7 +243,22 @@ async function runTurn(history: ChatTurn[], ctx: ToolContext, opts: RunOptions):
     instructions: instructionsFor(ctx, skillsOn) + (opts.extraInstructions ? `\n\n${opts.extraInstructions}` : ''),
     model: new OpenAIChatCompletionsModel(ctx.llm.client, ctx.llm.model),
     modelSettings: { temperature: 0.2, ...(opts.effort && { reasoning: { effort: opts.effort } }) },
-    tools: sdkTools(runCtx, opts.onStep, opts.tools, stats, writes, vision ?? undefined)
+    tools: sdkTools(runCtx, opts.onStep, opts.tools, stats, writes, vision ?? undefined),
+    // Blocking (not parallel): the model and its tools wait until the request is cleared
+    inputGuardrails: opts.guard
+      ? [
+          {
+            name: 'misuse-policy',
+            runInParallel: false,
+            execute: async () => {
+              const turns = history.slice(-4)
+              const last = turns.pop()?.content ?? ''
+              const verdict = await opts.guard!(last, turns.map((m) => `${m.role}: ${m.content.slice(0, 1000)}`).join('\n'))
+              return { tripwireTriggered: verdict.block, outputInfo: verdict }
+            }
+          }
+        ]
+      : []
   })
   const maxTurns = opts.maxTurns ?? MAX_TURNS
   // The latest page picture rides along with the next request only, so a run carries at most one image at a time
@@ -264,7 +287,7 @@ async function runTurn(history: ChatTurn[], ctx: ToolContext, opts: RunOptions):
    */
   const wrapUp = async (history: AgentInputItem[]): Promise<string> => {
     limited = true
-    const last = agent.clone({ modelSettings: { ...agent.modelSettings, toolChoice: 'none' } })
+    const last = agent.clone({ modelSettings: { ...agent.modelSettings, toolChoice: 'none' }, inputGuardrails: [] })
     const res = await runner.run(last, [...history, user(limitPrompt(maxTurns))], { maxTurns: 1, signal: opts.signal, callModelInputFilter })
     wrapUsage = res.runContext.usage
     const text = String(res.finalOutput ?? '').trim()
@@ -314,6 +337,13 @@ async function runTurn(history: ChatTurn[], ctx: ToolContext, opts: RunOptions):
     }
     return String(result.finalOutput ?? '')
   } catch (err) {
+    if (err instanceof InputGuardrailTripwireTriggered) {
+      const reply = blockedReply((err.result.output.outputInfo as Verdict | undefined)?.reason ?? '')
+      opts.onStep?.({ tool: 'guardrail', args: {} })
+      opts.onText?.('', true)
+      opts.onText?.(reply, false)
+      return reply
+    }
     usage ??= (err as { state?: { _context?: { usage?: Usage } } }).state?._context?.usage
     // Only when the wrap-up itself failed
     if (err instanceof MaxTurnsExceededError) {

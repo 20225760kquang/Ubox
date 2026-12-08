@@ -1,7 +1,7 @@
 import { locale, t } from '../../../../main/desktop/i18n'
 import { useEffect, useState } from 'react'
 import type { SystemSample } from '../../../../main/desktop/system-stats'
-import type { UsageRow, UsageTotal } from '../../../../main/desktop/db'
+import type { GuardEvent, UsageRow, UsageTotal } from '../../../../main/desktop/db'
 import { inputClass } from '../../ui'
 import { Card, Page } from '../form'
 import { Runs } from '../Automation'
@@ -207,7 +207,7 @@ function CronCard({ onOpenJob }: { onOpenJob: (id: string) => void }): React.Rea
   )
 }
 
-const KIND: Record<UsageRow['kind'], string> = { chat: 'Chat', cron: 'Cron', review: 'Review', title: 'Title' }
+const KIND: Record<UsageRow['kind'], string> = { chat: 'Chat', cron: 'Cron', review: 'Review', title: 'Title', guard: 'Guardrail' }
 
 function UsageTiles({ label, u }: { label: string; u: UsageTotal }): React.ReactNode {
   return <Tile label={label} value={usd(u.costUsd)} sub={`${tokens(u.inputTokens)} in · ${tokens(u.outputTokens)} out · ${u.runs} ${t('lượt')}`} />
@@ -310,6 +310,60 @@ function UsageCard({ onOpenConversation, onOpenJob }: { onOpenConversation: (id:
   )
 }
 
+const ORIGIN: Record<GuardEvent['origin'], string> = { chat: 'Chat', telegram: 'Telegram', cron: 'Cron', 'cron-form': 'Form Cron' }
+
+/** Requests the misuse policy blocked: where they came from, what was asked and why it was refused. */
+function GuardCard({ onOpenConversation, onOpenJob }: { onOpenConversation: (id: string) => void; onOpenJob: (id: string) => void }): React.ReactNode {
+  const [events, setEvents] = useState<GuardEvent[] | null>(null)
+  useEffect(() => {
+    const load = (): void => void window.api.dashboard.guard().then(setEvents)
+    load()
+    const timer = setInterval(load, 10_000)
+    return () => clearInterval(timer)
+  }, [])
+  return (
+    <Card title="Guardrail" aside={<span className="text-xs text-slate-400">{t('yêu cầu bị chặn vì dùng tự động hoá sai mục đích')}</span>}>
+      {events && !events.length && <p className="text-sm text-slate-400">{t('Chưa có yêu cầu nào bị chặn.')}</p>}
+      {events && events.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="text-xs text-slate-500">
+              <tr>
+                <th className="py-1.5 pr-3 font-medium">{t('Lúc')}</th>
+                <th className="py-1.5 pr-3 font-medium">{t('Nguồn')}</th>
+                <th className="py-1.5 pr-3 font-medium">{t('Yêu cầu')}</th>
+                <th className="py-1.5 pr-3 font-medium">{t('Lý do')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {events.map((e) => (
+                <tr key={e.id} className="border-t border-slate-100 align-top">
+                  <td className="py-1.5 pr-3 whitespace-nowrap text-slate-600">{when(e.ts)}</td>
+                  <td className="py-1.5 pr-3 whitespace-nowrap">
+                    {e.ref ? (
+                      <button className="text-indigo-700 hover:underline" onClick={() => (e.origin.startsWith('cron') ? onOpenJob(e.ref!) : onOpenConversation(e.ref!))}>
+                        {ORIGIN[e.origin]}
+                      </button>
+                    ) : (
+                      ORIGIN[e.origin]
+                    )}
+                  </td>
+                  <td className="max-w-80 py-1.5 pr-3">
+                    <span className="line-clamp-2" title={e.request}>
+                      {e.request}
+                    </span>
+                  </td>
+                  <td className="py-1.5 pr-3 text-rose-700">{e.reason || '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  )
+}
+
 /** Resources, cron jobs, and LLM cost with the agent sessions behind it, in one place. */
 export default function DashboardPage({ onOpenConversation, onOpenJob }: { onOpenConversation: (id: string) => void; onOpenJob: (id: string) => void }): React.ReactNode {
   return (
@@ -317,6 +371,7 @@ export default function DashboardPage({ onOpenConversation, onOpenJob }: { onOpe
       <SystemCard />
       <CronCard onOpenJob={onOpenJob} />
       <UsageCard onOpenConversation={onOpenConversation} onOpenJob={onOpenJob} />
+      <GuardCard onOpenConversation={onOpenConversation} onOpenJob={onOpenJob} />
     </Page>
   )
 }

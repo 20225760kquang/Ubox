@@ -15,7 +15,8 @@ const STEP_LABEL: Record<string, string> = {
   browser_navigate: '🌐 Mở địa chỉ',
   browser_back: '↩️ Quay lại',
   browser_read_text: '📖 Đọc nội dung trang',
-  skill_run: '⚡ Chạy skill'
+  skill_run: '⚡ Chạy skill',
+  guardrail: '🛡 Chặn theo chính sách sử dụng'
 }
 
 /** Text the model wrote before calling tools, shown inside the activity list instead of the answer */
