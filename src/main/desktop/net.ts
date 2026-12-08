@@ -1,6 +1,7 @@
 import { Agent, fetch as undiciFetch, ProxyAgent, type Dispatcher } from 'undici'
 
-const LOCAL_HOSTS = /^(localhost|127\.\d+\.\d+\.\d+|\[?::1\]?)$/
+// Loopback, private LAN ranges and mDNS names: where a self-hosted model server usually runs
+const LOCAL_HOSTS = /^(localhost|127\.\d+\.\d+\.\d+|\[?::1\]?|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|[\w-]+\.local)$/
 
 /**
  * Picks the proxy for a target URL: an explicit setting wins, "direct" disables,

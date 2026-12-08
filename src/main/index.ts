@@ -7,7 +7,7 @@ import { SettingsStore, type AppSettings, type SecretCodec } from './desktop/set
 import { Webviews } from './desktop/connectors/social'
 import { SOURCES, type Source } from './desktop/connectors/types'
 import { checkOptions, isHttpsUrl, PROVIDERS, RECIPES, type ServicePatch } from './desktop/recipes'
-import { createLlm, fetchModels, listModels } from './agent/core/llm'
+import { createLlm, fetchModels, listModels, normalizeBaseUrl } from './agent/core/llm'
 import { costOf, Prices } from './agent/core/pricing'
 import { sample as systemSample } from './desktop/system-stats'
 import type { RunStats } from './agent/core/agent_loop'
@@ -203,7 +203,8 @@ app.whenReady().then(async () => {
     status: UsageRow['status'] = 'ok'
   ): Promise<void> => {
     const { llmProvider: provider, llmModel: model } = settings.get()
-    const price = await prices.of(provider, model).catch(() => null)
+    // A self-hosted endpoint costs nothing per token: no cost, even if it lists prices
+    const price = PROVIDERS.find((p) => p.id === provider)?.custom ? null : await prices.of(provider, model).catch(() => null)
     db.addUsage({
       ts: Date.now(),
       kind,
@@ -318,6 +319,11 @@ app.whenReady().then(async () => {
       if (patch.telegramBotUsers !== undefined && String(patch.telegramBotUsers).length > 200) throw new Error(t('Danh sách user ID quá dài'))
       if (secrets.telegramBotToken && !/^\d{5,15}:[\w-]{30,}$/.test(secrets.telegramBotToken.trim()))
         throw new Error(t('Bot token không đúng dạng 123456789:ABC… (lấy từ @BotFather)'))
+      if (patch.llmBaseUrl !== undefined && patch.llmBaseUrl.trim()) {
+        const url = normalizeBaseUrl(String(patch.llmBaseUrl))
+        if (!url) throw new Error(t('Base URL cần dạng http(s)://máy:cổng/v1'))
+        patch = { ...patch, llmBaseUrl: url }
+      }
       const next = settings.update(patch)
       if (patch.autoStart !== undefined) setAutoStart(next.autoStart)
       nativeTheme.themeSource = next.theme
@@ -336,7 +342,7 @@ app.whenReady().then(async () => {
     }
   )
 
-  ipcMain.handle('ai:models', (_e, providerId: string) => listModels(settings, String(providerId)))
+  ipcMain.handle('ai:models', (_e, providerId: string, baseUrl?: string) => listModels(settings, String(providerId), baseUrl === undefined ? undefined : String(baseUrl)))
 
   ipcMain.handle('chat:list', (_e, limit?: number) => db.listConversations(limit === undefined ? undefined : Number(limit)))
   ipcMain.handle('chat:rename', (_e, id: string, title: string) => {

@@ -38,7 +38,7 @@ const api = {
     onStatus: (cb: (s: BotStatus) => void) => on('telegramBot:status', cb)
   },
   ai: {
-    models: (providerId: string) => invoke<string[]>('ai:models', providerId),
+    models: (providerId: string, baseUrl?: string) => invoke<string[]>('ai:models', providerId, baseUrl),
   },
   chat: {
     list: (limit?: number) => invoke<Conversation[]>('chat:list', limit),
