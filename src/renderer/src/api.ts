@@ -1,7 +1,7 @@
 import { createTRPCClient } from '@trpc/client'
 import type { inferRouterOutputs } from '@trpc/server'
 import { ipcLink } from 'electron-trpc/renderer'
-import type { AppRouter } from '../../main/index'
+import type { AppRouter } from '../../main/ipc/router'
 import type { EventMessage, Events } from '../../main/ipc/trpc'
 
 /** Typed calls into main: `api.services.list.query()`, `api.chat.send.mutate({ … })` */
