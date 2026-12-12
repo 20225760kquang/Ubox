@@ -1,5 +1,5 @@
 import type { Llm } from './llm'
-import { TITLE_PROMPT } from '../instructions/build'
+import { TITLE_PROMPT } from './instructions/build'
 
 const MAX_TITLE = 60
 const TIMEOUT_MS = 15_000

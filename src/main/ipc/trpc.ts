@@ -1,6 +1,6 @@
 import { EventEmitter, on } from 'node:events'
 import { initTRPC } from '@trpc/server'
-import type { AgentStep } from '../agent/core/agent_loop'
+import type { AgentStep } from '../agent/agent_loop'
 import type { BotStatus } from '../agent/channels/telegram-bot'
 import type { Download } from '../desktop/downloads'
 import type { AppSettings } from '../desktop/settings'

@@ -4,8 +4,8 @@ import type { AddressInfo } from 'node:net'
 import { Db } from '../src/main/desktop/db'
 import { SettingsStore } from '../src/main/desktop/settings'
 import { resolveProxy } from '../src/main/desktop/net'
-import { createLlm, listModels, normalizeBaseUrl } from '../src/main/agent/core/llm'
-import { parsePrices } from '../src/main/agent/core/pricing'
+import { createLlm, listModels, normalizeBaseUrl } from '../src/main/agent/llm'
+import { parsePrices } from '../src/main/agent/pricing'
 
 const codec = { encrypt: async (p: string) => p, decrypt: async (s: string) => s }
 

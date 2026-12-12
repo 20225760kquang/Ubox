@@ -1,7 +1,7 @@
 import { t } from '../../../shared/i18n'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChatMessage, Conversation } from '../../../main/desktop/db'
-import type { AgentStep } from '../../../main/agent/core/agent_loop'
+import type { AgentStep } from '../../../main/agent/agent_loop'
 import { describeStep, NOTE } from '../../../shared/steps'
 import { Button, Icon } from '../ui'
 import Automation from './Automation'

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Db } from '../src/main/desktop/db'
-import { costOf, parsePrices, Prices } from '../src/main/agent/core/pricing'
+import { costOf, parsePrices, Prices } from '../src/main/agent/pricing'
 import { cpuPercent } from '../src/main/desktop/system-stats'
 import { accountsUsed, Scheduler } from '../src/main/agent/cron/scheduler'
 

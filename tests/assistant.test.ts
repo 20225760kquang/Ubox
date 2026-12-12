@@ -1,11 +1,11 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { MemoryStore } from '../src/main/agent/memory/store'
+import { MemoryStore } from '../src/main/agent/memory'
 import { SkillLibrary } from '../src/main/agent/skills'
 import { describe, expect, it, vi } from 'vitest'
 import { Db } from '../src/main/desktop/db'
-import { chat, runAssistant, sdkTools, validateImages, type AgentStep, type RunStats } from '../src/main/agent/core/agent_loop'
+import { chat, runAssistant, sdkTools, validateImages, type AgentStep, type RunStats } from '../src/main/agent/agent_loop'
 import type { ToolContext } from '../src/main/agent/tools/index'
 
 describe('chat', () => {

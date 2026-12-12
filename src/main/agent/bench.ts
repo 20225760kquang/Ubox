@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
-import { runAssistant, type AgentStep, type RunStats } from '../core/agent_loop'
-import { TOOLS, type ToolContext } from '../tools/index'
-import type { SkillStep } from '../browser/control'
+import { runAssistant, type AgentStep, type RunStats } from './agent_loop'
+import { TOOLS, type ToolContext } from './tools/index'
+import type { SkillStep } from './browser/control'
 
 /**
  * Dev benchmark, started with UBOX_BENCH=<config.json>: runs each task with and without skills on the real

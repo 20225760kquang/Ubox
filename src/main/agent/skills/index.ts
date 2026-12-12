@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFile
 import { join } from 'node:path'
 import { z } from 'zod'
 import { RECIPES } from '../../../shared/recipes'
-import { scanContent } from '../memory/store'
+import { scanContent } from '../memory'
 import type { BrowserControl, SkillStep } from '../browser/control'
 
 /**

@@ -1,7 +1,7 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { MemoryStore } from '../src/main/agent/memory/store'
+import { MemoryStore } from '../src/main/agent/memory'
 import { SkillLibrary } from '../src/main/agent/skills'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { Db } from '../src/main/desktop/db'

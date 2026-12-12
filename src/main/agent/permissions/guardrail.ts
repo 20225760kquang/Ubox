@@ -1,5 +1,5 @@
-import type { Llm } from '../core/llm'
-import { extractJson } from '../core/llm'
+import type { Llm } from '../llm'
+import { extractJson } from '../llm'
 import { guardPrompt } from '../instructions/build'
 
 /** What the policy check said about a request. */

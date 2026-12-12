@@ -1,5 +1,5 @@
 import { t } from '../../../shared/i18n'
-import type { AgentStep } from '../core/agent_loop'
+import type { AgentStep } from '../agent_loop'
 import { describeStep } from '../../../shared/steps'
 import type { Decision, PendingApproval } from '../permissions/approvals'
 import { escapeHtml, MAX_CHUNK, splitMarkdown, toTelegramHtml } from './telegram-format'

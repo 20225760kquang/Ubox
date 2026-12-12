@@ -1,6 +1,6 @@
-import type { ChatMessage, Db } from '../../desktop/db'
-import type { ChatTurn } from '../core/agent_loop'
-import { reviewPrompt } from '../instructions/build'
+import type { ChatMessage, Db } from '../desktop/db'
+import type { ChatTurn } from './agent_loop'
+import { reviewPrompt } from './instructions/build'
 
 /**
  * Self-improvement in the shape of Hermes Agent's background review (agent/background_review.py): after enough

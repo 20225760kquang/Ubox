@@ -1,4 +1,4 @@
-import { t } from '../../../shared/i18n'
+import { t } from '../../shared/i18n'
 import {
   Agent,
   InputGuardrailTripwireTriggered,
@@ -14,12 +14,12 @@ import {
   type StreamedRunResult,
   type Usage
 } from '@openai/agents'
-import { runTool, toolSpecs, type ToolContext } from '../tools/index'
-import type { Evidence } from '../tools/define'
-import { limitPrompt, systemPrompt } from '../instructions/build'
-import { classify, type WriteRequest } from '../permissions/classify'
-import type { Decision } from '../permissions/approvals'
-import type { Verdict } from '../permissions/guardrail'
+import { runTool, toolSpecs, type ToolContext } from './tools/index'
+import type { Evidence } from './tools/define'
+import { limitPrompt, systemPrompt } from './instructions/build'
+import { classify, type WriteRequest } from './permissions/classify'
+import type { Decision } from './permissions/approvals'
+import type { Verdict } from './permissions/guardrail'
 import { traced, type TraceInfo } from './trace'
 
 /** Browser tasks take many small steps (snapshot → click → type → check); 30 was not enough for some chat tasks */

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Db } from '../src/main/desktop/db'
-import { Learning, replay } from '../src/main/agent/learning/review'
-import type { ChatTurn } from '../src/main/agent/core/agent_loop'
+import { Learning, replay } from '../src/main/agent/learning'
+import type { ChatTurn } from '../src/main/agent/agent_loop'
 
 function setup(every?: number) {
   const db = new Db(':memory:')

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { Db } from '../src/main/desktop/db'
 import { parseSkills, SkillLibrary, STEP_EXAMPLE } from '../src/main/agent/skills'
-import { MemoryStore } from '../src/main/agent/memory/store'
+import { MemoryStore } from '../src/main/agent/memory'
 import { runTool, type ToolContext } from '../src/main/agent/tools/index'
 
 const lib = (): { skills: SkillLibrary; dir: string } => {

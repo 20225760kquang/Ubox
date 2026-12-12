@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { MemoryStore, MEMORY_LIMITS, scanContent } from '../src/main/agent/memory/store'
+import { MemoryStore, MEMORY_LIMITS, scanContent } from '../src/main/agent/memory'
 
 const store = (): { m: MemoryStore; dir: string } => {
   const dir = mkdtempSync(join(tmpdir(), 'ubox-mem-'))

@@ -1,9 +1,9 @@
 import { z } from 'zod'
 import type { Db, Delivery } from '../../desktop/db'
-import type { Llm } from '../core/llm'
+import type { Llm } from '../llm'
 import type { BrowserControl } from '../browser/control'
 import type { Scheduler } from '../cron/scheduler'
-import type { MemoryStore } from '../memory/store'
+import type { MemoryStore } from '../memory'
 import type { SkillLibrary } from '../skills'
 
 export interface ToolContext {
