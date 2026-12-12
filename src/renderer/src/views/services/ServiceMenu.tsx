@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react'
-import { t } from '../../../shared/i18n'
-import { serviceUrl, type Service } from '../../../shared/recipes'
-import { Icon, ICON_ACCEPT, readIcon, Switch } from '../ui'
-import { api } from '../api'
+import { t } from '../../../../shared/i18n'
+import { serviceUrl, type Service } from '../../../../shared/recipes'
+import { Icon, ICON_ACCEPT, readIcon, Switch } from '../../ui'
+import { api } from '../../api'
 
 /**
  * Right-click menu of a service in the rail (Rambox's quick panel): wake or hibernate it, sound, notifications,

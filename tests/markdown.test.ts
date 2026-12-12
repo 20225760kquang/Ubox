@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parser, parser_end, parser_write, token_to_string, type Any_Renderer } from 'streaming-markdown'
-import { escapeIntrawordUnderscores, isSafeHref, markdownSource } from '../src/renderer/src/views/Markdown'
+import { escapeIntrawordUnderscores, isSafeHref, markdownSource } from '../src/renderer/src/views/agent/Markdown'
 
 describe('isSafeHref', () => {
   it('keeps web and mail links only', () => {

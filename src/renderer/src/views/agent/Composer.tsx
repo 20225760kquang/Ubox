@@ -1,8 +1,8 @@
-import { t } from '../../../shared/i18n'
+import { t } from '../../../../shared/i18n'
 import { useEffect, useRef, useState } from 'react'
-import type { AppSettings } from '../../../main/desktop/settings'
-import { api, onEvent } from '../api'
-import { errorText } from './form'
+import type { AppSettings } from '../../../../main/desktop/settings'
+import { api, onEvent } from '../../api'
+import { errorText } from '../../ui/form'
 
 const MAX_IMAGES = 4
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024

@@ -2,7 +2,7 @@ import { t } from '../../../../shared/i18n'
 import { useEffect, useState } from 'react'
 import type { BotStatus } from '../../../../main/agent/channels/telegram-bot'
 import { inputClass } from '../../ui'
-import { Card, Field, Page, SaveBar, useSettingsForm } from '../form'
+import { Card, Field, Page, SaveBar, useSettingsForm } from '../../ui/form'
 import { api, onEvent } from '../../api'
 
 function BotState({ bot }: { bot: BotStatus }): React.ReactNode {

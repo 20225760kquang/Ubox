@@ -1,7 +1,7 @@
 import { t } from '../../../shared/i18n'
 import { useEffect, useRef, useState } from 'react'
 import type { AppSettings } from '../../../main/desktop/settings'
-import { Button } from '../ui'
+import { Button } from './index'
 import { api } from '../api'
 
 export function Field({ label, children }: { label: string; children: React.ReactNode }): React.ReactNode {

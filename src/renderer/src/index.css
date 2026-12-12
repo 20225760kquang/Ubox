@@ -57,7 +57,7 @@ webview {
   }
 }
 
-/* Assistant replies rendered from Markdown (views/Markdown.tsx); spacing follows Hermes WebUI's .msg-body.
+/* Assistant replies rendered from Markdown (views/agent/Markdown.tsx); spacing follows Hermes WebUI's .msg-body.
    Only palette variables, so the dark-mode remap above applies here too. */
 .md {
   font-size: 0.875rem;

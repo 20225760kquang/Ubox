@@ -1,9 +1,9 @@
-import { t } from '../../../shared/i18n'
+import { t } from '../../../../shared/i18n'
 import { useState } from 'react'
-import { recipeOf, type Service, type ServiceOptions, type Workspace } from '../../../shared/recipes'
-import { Button, Dialog, ICON_ACCEPT, inputClass, readIcon, ServiceIcon, Switch } from '../ui'
-import { errorText } from './form'
-import { api } from '../api'
+import { recipeOf, type Service, type ServiceOptions, type Workspace } from '../../../../shared/recipes'
+import { Button, Dialog, ICON_ACCEPT, inputClass, readIcon, ServiceIcon, Switch } from '../../ui'
+import { errorText } from '../../ui/form'
+import { api } from '../../api'
 
 const SWITCHES = [
   ['notifications', 'Thông báo'],

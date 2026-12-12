@@ -3,8 +3,8 @@ import { useEffect, useState } from 'react'
 import { PROVIDERS } from '../../../../shared/providers'
 import type { AppSettings } from '../../../../main/desktop/settings'
 import { inputClass } from '../../ui'
-import { ModelSelect } from '../ModelSelect'
-import { Card, Field, Page, SaveBar, useSettingsForm } from '../form'
+import { ModelSelect } from './ModelSelect'
+import { Card, Field, Page, SaveBar, useSettingsForm } from '../../ui/form'
 import { api } from '../../api'
 
 const EFFORTS: { value: AppSettings['llmEffort']; label: string }[] = [

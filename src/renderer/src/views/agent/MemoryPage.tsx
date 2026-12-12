@@ -1,7 +1,7 @@
 import { t } from '../../../../shared/i18n'
 import { useCallback, useEffect, useState } from 'react'
 import { Button, inputClass } from '../../ui'
-import { Card, errorText, Page } from '../form'
+import { Card, errorText, Page } from '../../ui/form'
 import { api, onEvent, type Outputs } from '../../api'
 
 type Target = 'user' | 'memory'

@@ -1,10 +1,10 @@
-import { locale, t } from '../../shared/i18n'
+import { locale, t } from '../../../shared/i18n'
 import { useEffect, useRef, type ReactNode } from 'react'
-import type { Source } from '../../shared/recipes'
-import { MAX_ICON_CHARS } from '../../shared/recipes'
+import type { Source } from '../../../shared/recipes'
+import { MAX_ICON_CHARS } from '../../../shared/recipes'
 
 
-const LOGOS = import.meta.glob<string>('./assets/logos/*.png', { eager: true, import: 'default' })
+const LOGOS = import.meta.glob<string>('../assets/logos/*.png', { eager: true, import: 'default' })
 
 /** The platform's own logo, bundled so it shows offline and before the service has loaded. */
 export function ServiceIcon({ source, name, icon, size = 'size-6' }: { source: Source; name?: string; icon?: string; size?: string }): ReactNode {

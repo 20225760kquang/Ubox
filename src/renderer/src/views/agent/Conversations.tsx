@@ -1,8 +1,8 @@
-import { t } from '../../../shared/i18n'
+import { t } from '../../../../shared/i18n'
 import { useEffect, useRef, useState } from 'react'
-import type { Conversation } from '../../../main/desktop/db'
-import { Button, timeAgo } from '../ui'
-import { api, onEvent } from '../api'
+import type { Conversation } from '../../../../main/desktop/db'
+import { Button, timeAgo } from '../../ui'
+import { api, onEvent } from '../../api'
 
 /** The sidebar shows this many; older conversations are on the "all conversations" page, as in Claude. */
 export const SIDEBAR_CONVERSATIONS = 15

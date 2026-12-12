@@ -1,10 +1,10 @@
-import { t } from '../../../shared/i18n'
+import { t } from '../../../../shared/i18n'
 import { useState } from 'react'
-import type { Service, Workspace } from '../../../shared/recipes'
-import { Button, Dialog, ICON_ACCEPT, inputClass, readIcon, ServiceIcon, Switch, WorkspaceMark } from '../ui'
+import type { Service, Workspace } from '../../../../shared/recipes'
+import { Button, Dialog, ICON_ACCEPT, inputClass, readIcon, ServiceIcon, Switch, WorkspaceMark } from '../../ui'
 import { AddServiceDialog } from './AddService'
-import { errorText } from './form'
-import { api } from '../api'
+import { errorText } from '../../ui/form'
+import { api } from '../../api'
 
 /**
  * Ferdium's "Your workspaces": a list with a create box, and per workspace its name and which services it holds.

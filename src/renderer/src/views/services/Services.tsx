@@ -1,7 +1,7 @@
-import { t } from '../../../shared/i18n'
+import { t } from '../../../../shared/i18n'
 import { useState } from 'react'
-import { serviceUrl, type Service, type Workspace } from '../../../shared/recipes'
-import { Icon, ServiceIcon } from '../ui'
+import { serviceUrl, type Service, type Workspace } from '../../../../shared/recipes'
+import { Icon, ServiceIcon } from '../../ui'
 import { AddServicePanel } from './AddService'
 import { ServiceDetail } from './ServiceDetail'
 

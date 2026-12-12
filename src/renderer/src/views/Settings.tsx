@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import type { AppSettings } from '../../../main/desktop/settings'
 import { RecoveryCode } from './LockScreen'
 import { Button, inputClass } from '../ui'
-import { Field, SaveBar, useSettingsForm } from './form'
+import { Field, SaveBar, useSettingsForm } from '../ui/form'
 import { api } from '../api'
 
 function AppLockSection(): React.ReactNode {

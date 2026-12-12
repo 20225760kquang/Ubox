@@ -6,7 +6,7 @@ import { BLANKS, blanksOf, fillTemplate, type CronTemplate } from '../../../shar
 import type { Service } from '../../../shared/recipes'
 import { Button, inputClass } from '../ui'
 import { api, onEvent } from '../api'
-import { errorText } from './form'
+import { errorText } from '../ui/form'
 
 type JobView = Job & { running: boolean }
 

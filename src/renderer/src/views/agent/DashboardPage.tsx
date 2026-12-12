@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import type { SystemSample } from '../../../../main/desktop/system-stats'
 import type { GuardEvent, UsageRow, UsageTotal } from '../../../../main/desktop/db'
 import { inputClass } from '../../ui'
-import { Card, Page } from '../form'
+import { Card, Page } from '../../ui/form'
 import { Runs } from '../Automation'
 import { api, onEvent, type Outputs } from '../../api'
 

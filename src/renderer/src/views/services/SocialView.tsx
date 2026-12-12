@@ -1,9 +1,9 @@
-import { t } from '../../../shared/i18n'
+import { t } from '../../../../shared/i18n'
 import { useEffect, useRef, useState } from 'react'
 import type { DidFailLoadEvent, WebviewTag } from 'electron'
-import { partitionFor, serviceUrl, type Service } from '../../../shared/recipes'
-import { Button } from '../ui'
-import { onEvent } from '../api'
+import { partitionFor, serviceUrl, type Service } from '../../../../shared/recipes'
+import { Button } from '../../ui'
+import { onEvent } from '../../api'
 
 /** Parses the unread count sites put in the tab title, e.g. "(3) Facebook". */
 export function badgeFromTitle(title: string): number {

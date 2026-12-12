@@ -1,6 +1,6 @@
-import { t } from '../../../shared/i18n'
+import { t } from '../../../../shared/i18n'
 import { useEffect, useId, useRef, useState } from 'react'
-import { inputClass } from '../ui'
+import { inputClass } from '../../ui'
 
 /**
  * A searchable dropdown over every model the provider's API lists, that still accepts a typed model id

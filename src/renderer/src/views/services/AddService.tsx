@@ -1,9 +1,9 @@
-import { t } from '../../../shared/i18n'
+import { t } from '../../../../shared/i18n'
 import { useCallback, useEffect, useState } from 'react'
-import { CATEGORY_LABEL, RECIPES, type CustomApp, type Recipe, type Service } from '../../../shared/recipes'
-import { Button, Dialog, Icon, ICON_ACCEPT, inputClass, readIcon, ServiceIcon } from '../ui'
-import { errorText } from './form'
-import { api } from '../api'
+import { CATEGORY_LABEL, RECIPES, type CustomApp, type Recipe, type Service } from '../../../../shared/recipes'
+import { Button, Dialog, Icon, ICON_ACCEPT, inputClass, readIcon, ServiceIcon } from '../../ui'
+import { errorText } from '../../ui/form'
+import { api } from '../../api'
 
 const CATEGORIES = (Object.keys(CATEGORY_LABEL) as Recipe['category'][]).filter((c) => c !== 'custom')
 
