@@ -2,10 +2,10 @@ name: CI
 
 on:
   push:
-    branches: [main, mvp]
+    branches: [main, dev, mvp]
     tags: ['v*']
   pull_request:
-    branches: [main]
+    branches: [main, dev]
   workflow_dispatch:
 
 concurrency:
@@ -22,8 +22,10 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: pnpm typecheck
+      - run: pnpm lint
       - run: pnpm test
       - run: pnpm build
+      - run: xvfb-run -a pnpm smoke
 
   package:
     needs: check
@@ -36,10 +38,25 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
-      - run: pnpm package
+      - name: Package (signed when certificate secrets exist)
+        shell: bash
         env:
-          # No signing certificates yet; skip code signing on macOS/Windows
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          # electron-builder treats an empty CSC_LINK as set, so missing secrets must be unset, not empty
+          if [ "$RUNNER_OS" = macOS ] && [ -n "$MAC_CSC_LINK" ]; then export CSC_LINK="$MAC_CSC_LINK" CSC_KEY_PASSWORD="$MAC_CSC_KEY_PASSWORD"; else export CSC_IDENTITY_AUTO_DISCOVERY=false; fi
+          [ -n "$WIN_CSC_LINK" ] || unset WIN_CSC_LINK WIN_CSC_KEY_PASSWORD
+          unset MAC_CSC_LINK MAC_CSC_KEY_PASSWORD
+          pnpm package
+      # The packaged app is where a missing preload or native module shows up
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a pnpm smoke dist/linux-unpacked/unify-inbox
       - uses: actions/upload-artifact@v7
         with:
           name: ubox-${{ matrix.os }}
@@ -48,6 +65,9 @@ jobs:
             dist/*.AppImage
             dist/*.exe
             dist/*.dmg
+            dist/*.zip
+            dist/*.blockmap
+            dist/latest*.yml
 
   release:
     needs: package

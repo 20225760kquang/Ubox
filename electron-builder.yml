@@ -11,12 +11,16 @@ linux:
   target: AppImage
   category: Network
 mac:
-  target: dmg
+  # zip is what electron-updater downloads on macOS; dmg is for first install
+  target: [dmg, zip]
   category: public.app-category.productivity
-  # Unsigned until a Developer ID certificate is added as a secret
-  identity: null
 win:
   target: nsis
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
+# electron-updater reads releases from here (latest*.yml are uploaded with the installers)
+publish:
+  provider: github
+  owner: 20225760kquang
+  repo: capstone-project

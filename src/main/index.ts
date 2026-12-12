@@ -3,6 +3,7 @@ import './desktop/env'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { createIPCHandler } from 'electron-trpc/main'
+import electronUpdater from 'electron-updater'
 import { app, BrowserWindow, dialog, Menu, nativeImage, nativeTheme, Notification, powerMonitor, safeStorage, shell, Tray } from 'electron'
 import { Db, type Delivery, type Job } from './desktop/db'
 import { SettingsStore, type AppSettings, type SecretCodec } from './desktop/settings'
@@ -731,6 +732,8 @@ async function start() {
   createTray()
   setAppMenu((name) => send('command', name))
   scheduler.start()
+  // Installers only: downloads a newer GitHub Release in the background, installs on quit, OS notification when ready
+  if (app.isPackaged) electronUpdater.autoUpdater.checkForUpdatesAndNotify().catch((err) => console.error('[updater]', err))
 
   // Dev only: run the skill benchmark on the real webviews once they have mounted, then quit
   if (process.env.UBOX_BENCH)

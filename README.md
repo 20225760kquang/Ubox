@@ -62,12 +62,19 @@ Workflow `.github/workflows/ci.yml`:
 
 | Sự kiện | Job chạy | Kết quả |
 |---|---|---|
-| push lên `main`/`mvp`, PR vào `main` | `check`: typecheck, test, build | Dấu ✓/✗ trên commit hoặc PR |
+| push lên `main`/`dev`/`mvp`, PR vào `main`/`dev` | `check`: typecheck, lint, test, build, smoke test | Dấu ✓/✗ trên commit hoặc PR |
 | Chạy tay (Actions → CI → Run workflow) | `check` + `package` (Linux, Windows, macOS) | Bộ cài trong mục Artifacts của lượt chạy |
-| push tag `v*` (ví dụ `git tag v0.1.0 && git push origin v0.1.0`) | `check` + `package` + `release` | GitHub Release kèm `.AppImage`, `.exe`, `.dmg` |
+| push tag `v*` (ví dụ `git tag v0.1.0 && git push origin v0.1.0`) | `check` + `package` + `release` | GitHub Release kèm `.AppImage`, `.exe`, `.dmg`, `.zip` và `latest*.yml` cho tự cập nhật |
 
-Đóng gói tại máy: `pnpm package` (kết quả trong `dist/`). Bản cài chưa được ký nên Windows/macOS sẽ cảnh báo.
-AppImage do electron-builder tạo cần `libfuse2`; nếu máy không có, chạy với `--appimage-extract-and-run`.
+- **Smoke test:** `pnpm smoke` mở bản build `out/` với profile tạm, cổng CDP 9461, rồi kiểm tra preload, UI, IPC và lỗi trang. `pnpm smoke dist/linux-unpacked/unify-inbox` kiểm tra bản đóng gói. Chỉ chạy trên Linux; CI dùng `xvfb-run`.
+- **Ký số:** thêm secret của repo thì bản cài tự được ký. Thiếu secret thì vẫn build, nhưng ra bản chưa ký và Windows/macOS sẽ cảnh báo.
+  - macOS: `MAC_CSC_LINK` (file .p12 dạng base64), `MAC_CSC_KEY_PASSWORD`. Để notarize, thêm `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`.
+  - Windows: `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD`.
+- **Tự cập nhật:** bản cài kiểm tra GitHub Release khi mở, tải bản mới ngầm và cài khi thoát app. Có hai điều kiện:
+  - Repo phải public.
+  - Trên macOS, app phải được ký.
+
+Đóng gói tại máy: `pnpm package` (kết quả trong `dist/`). AppImage do electron-builder tạo cần `libfuse2`; nếu máy không có, chạy với `--appimage-extract-and-run`.
 
 ### `.env` (chỉ khi phát triển)
 
