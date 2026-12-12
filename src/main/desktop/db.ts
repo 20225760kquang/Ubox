@@ -1,6 +1,8 @@
 import Database from 'better-sqlite3'
+import { and, desc, eq, gte, isNotNull, lte, notInArray, sql } from 'drizzle-orm'
+import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3'
+import * as s from './schema'
 import { randomUUID } from 'node:crypto'
-import type { Source } from './connectors/types'
 import type { Schedule } from '../agent/cron/schedule'
 import { DEFAULT_SERVICE_OPTIONS, type CustomApp, type Service, type ServicePatch, type Workspace } from './recipes'
 
@@ -172,11 +174,14 @@ export function toFtsQuery(input: string): string | null {
 
 export class Db {
   private db: Database.Database
+  /** Typed queries; the raw handle above runs migrations and the FTS5 search */
+  private orm: BetterSQLite3Database<typeof s>
 
   constructor(path: string) {
     this.db = new Database(path)
     this.db.pragma('journal_mode = WAL')
     this.db.pragma('foreign_keys = ON')
+    this.orm = drizzle(this.db, { schema: s })
     const hadCustomApps = Boolean(this.db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'custom_apps'").get())
     this.db.exec(SCHEMA)
     const addColumn = (table: string, column: string, definition: string): void => {
@@ -257,83 +262,78 @@ export class Db {
   }
 
   getSetting(key: string): string | undefined {
-    const row = this.db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined
-    return row?.value
+    return this.orm.select({ value: s.settings.value }).from(s.settings).where(eq(s.settings.key, key)).get()?.value
   }
 
   setSetting(key: string, value: string): void {
-    this.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value)
+    this.orm.insert(s.settings).values({ key, value }).onConflictDoUpdate({ target: s.settings.key, set: { value } }).run()
   }
 
   deleteSetting(key: string): void {
-    this.db.prepare('DELETE FROM settings WHERE key = ?').run(key)
+    this.orm.delete(s.settings).where(eq(s.settings.key, key)).run()
   }
 
   listCustomApps(): CustomApp[] {
-    return this.db.prepare('SELECT id, name, url, icon FROM custom_apps ORDER BY position').all() as CustomApp[]
+    const { id, name, url, icon } = s.customApps
+    return this.orm.select({ id, name, url, icon }).from(s.customApps).orderBy(s.customApps.position).all()
   }
 
   addCustomApp(a: Omit<CustomApp, 'id'>): CustomApp {
     const app: CustomApp = { id: randomUUID(), ...a }
-    this.db.prepare('INSERT INTO custom_apps (id, name, url, icon, position) VALUES (@id, @name, @url, @icon, @position)').run({ ...app, position: this.nextPosition('custom_apps') })
+    this.orm.insert(s.customApps).values({ ...app, position: this.nextPosition(s.customApps) }).run()
     return app
   }
 
   /** Only the entry under "Others"; services already added from it stay. */
   removeCustomApp(id: string): void {
-    this.db.prepare('DELETE FROM custom_apps WHERE id = ?').run(id)
+    this.orm.delete(s.customApps).where(eq(s.customApps.id, id)).run()
   }
 
   listWorkspaces(): Workspace[] {
-    return this.db.prepare('SELECT * FROM workspaces ORDER BY position').all() as Workspace[]
+    return this.orm.select().from(s.workspaces).orderBy(s.workspaces.position).all()
   }
 
   addWorkspace(name: string): Workspace {
-    const w: Workspace = { id: randomUUID(), name, icon: '', position: this.nextPosition('workspaces') }
-    this.db.prepare('INSERT INTO workspaces (id, name, position) VALUES (@id, @name, @position)').run(w)
+    const w: Workspace = { id: randomUUID(), name, icon: '', position: this.nextPosition(s.workspaces) }
+    this.orm.insert(s.workspaces).values(w).run()
     return w
   }
 
   renameWorkspace(id: string, name: string): void {
-    this.db.prepare('UPDATE workspaces SET name = ? WHERE id = ?').run(name, id)
+    this.orm.update(s.workspaces).set({ name }).where(eq(s.workspaces.id, id)).run()
   }
 
   setWorkspaceIcon(id: string, icon: string): void {
-    this.db.prepare('UPDATE workspaces SET icon = ? WHERE id = ?').run(icon, id)
+    this.orm.update(s.workspaces).set({ icon }).where(eq(s.workspaces.id, id)).run()
   }
 
   /** Services in it fall back to "every workspace" (ON DELETE SET NULL). */
   removeWorkspace(id: string): void {
-    this.db.prepare('DELETE FROM workspaces WHERE id = ?').run(id)
+    this.orm.delete(s.workspaces).where(eq(s.workspaces.id, id)).run()
   }
 
   listServices(): Service[] {
-    const rows = this.db.prepare('SELECT * FROM services ORDER BY position').all() as ServiceRow[]
-    return rows.map(toService)
+    return this.orm.select().from(s.services).orderBy(s.services.position).all().map(toService)
   }
 
   getService(id: string): Service | undefined {
-    const row = this.db.prepare('SELECT * FROM services WHERE id = ?').get(id) as ServiceRow | undefined
+    const row = this.orm.select().from(s.services).where(eq(s.services.id, id)).get()
     return row && toService(row)
   }
 
-  addService(s: Pick<Service, 'recipe' | 'name'> & Partial<Pick<Service, 'url' | 'workspaceId'>>): Service {
+  addService(input: Pick<Service, 'recipe' | 'name'> & Partial<Pick<Service, 'url' | 'workspaceId'>>): Service {
     const svc: Service = {
       id: randomUUID(),
-      recipe: s.recipe,
-      name: s.name,
-      url: s.url || null,
-      workspaceId: s.workspaceId ?? null,
-      position: this.nextPosition('services'),
+      recipe: input.recipe,
+      name: input.name,
+      url: input.url || null,
+      workspaceId: input.workspaceId ?? null,
+      position: this.nextPosition(s.services),
       enabled: true,
       options: DEFAULT_SERVICE_OPTIONS
     }
-    this.db
-      .prepare(
-        `INSERT INTO services (id, recipe, name, url, workspace_id, position, enabled)
-         VALUES (@id, @recipe, @name, @url, @workspaceId, @position, 1)`
-      )
-      .run(svc)
+    const { options: _defaults, ...row } = svc // stored as {} so later default changes reach it
+    this.orm.insert(s.services).values(row).run()
     return svc
   }
 
@@ -341,146 +341,153 @@ export class Db {
     const cur = this.getService(id)
     if (!cur) return
     const next = { ...cur, ...patch, options: { ...cur.options, ...patch.options } }
-    this.db
-      .prepare('UPDATE services SET name = @name, url = @url, workspace_id = @workspaceId, enabled = @enabled, options = @options WHERE id = @id')
-      .run({ ...next, url: next.url || null, enabled: next.enabled ? 1 : 0, options: JSON.stringify(next.options) })
+    this.orm
+      .update(s.services)
+      .set({ name: next.name, url: next.url || null, workspaceId: next.workspaceId, enabled: next.enabled, options: next.options })
+      .where(eq(s.services.id, id))
+      .run()
   }
 
   removeService(id: string): void {
-    this.db.prepare('DELETE FROM services WHERE id = ?').run(id)
+    this.orm.delete(s.services).where(eq(s.services.id, id)).run()
   }
 
   /** Rewrites positions in the given order; callers pass every service id. */
   reorderServices(ids: string[]): void {
-    const stmt = this.db.prepare('UPDATE services SET position = ? WHERE id = ?')
-    this.db.transaction(() => ids.forEach((id, i) => stmt.run(i, id)))()
+    this.orm.transaction((tx) => ids.forEach((id, i) => tx.update(s.services).set({ position: i }).where(eq(s.services.id, id)).run()))
   }
 
-  private nextPosition(table: 'services' | 'workspaces' | 'custom_apps'): number {
-    const row = this.db.prepare(`SELECT COALESCE(MAX(position), -1) + 1 AS p FROM ${table}`).get() as { p: number }
-    return row.p
+  private nextPosition(table: typeof s.services | typeof s.workspaces | typeof s.customApps): number {
+    return this.orm.select({ p: sql<number>`COALESCE(MAX(${table.position}), -1) + 1` }).from(table).get()!.p
   }
 
   listJobs(): Job[] {
-    return (this.db.prepare('SELECT * FROM jobs ORDER BY created_at').all() as JobRow[]).map(toJob)
+    return this.orm.select().from(s.jobs).orderBy(s.jobs.createdAt).all().map(toJob)
   }
 
   getJob(id: string): Job | undefined {
-    const row = this.db.prepare('SELECT * FROM jobs WHERE id = ?').get(id) as JobRow | undefined
+    const row = this.orm.select().from(s.jobs).where(eq(s.jobs.id, id)).get()
     return row && toJob(row)
   }
 
   /** Enabled scheduled jobs whose time has come. */
   dueJobs(now: number): Job[] {
-    const rows = this.db
-      .prepare('SELECT * FROM jobs WHERE enabled = 1 AND next_run_at IS NOT NULL AND next_run_at <= ? ORDER BY next_run_at')
-      .all(now) as JobRow[]
-    return rows.map(toJob)
+    return this.orm
+      .select()
+      .from(s.jobs)
+      .where(and(eq(s.jobs.enabled, true), isNotNull(s.jobs.nextRunAt), lte(s.jobs.nextRunAt, now)))
+      .orderBy(s.jobs.nextRunAt)
+      .all()
+      .map(toJob)
   }
 
   saveJob(j: Job): void {
-    this.db
-      .prepare(
-        `INSERT INTO jobs (id, name, kind, schedule, prompt, enabled,
-           next_run_at, last_run_at, last_status, last_error, created_at, expires_at,
-           deliver_channel, deliver_conversation)
-         VALUES (@id, @name, 'prompt', @schedule, @prompt, @enabled,
-           @nextRunAt, @lastRunAt, @lastStatus, @lastError, @createdAt, @expiresAt,
-           @deliverChannel, @deliverConversation)
-         ON CONFLICT(id) DO UPDATE SET name = excluded.name, schedule = excluded.schedule,
-           expires_at = excluded.expires_at,
-           deliver_channel = excluded.deliver_channel, deliver_conversation = excluded.deliver_conversation,
-           prompt = excluded.prompt, enabled = excluded.enabled,
-           next_run_at = excluded.next_run_at, last_run_at = excluded.last_run_at, last_status = excluded.last_status,
-           last_error = excluded.last_error`
-      )
-      .run({
-        ...j,
-        schedule: j.schedule && JSON.stringify(j.schedule),
-        enabled: j.enabled ? 1 : 0,
-        deliverChannel: j.deliver.channel,
-        deliverConversation: j.deliver.conversationId
-      })
+    // Run counts and old-job columns are not part of Job and are left as they are
+    const row = {
+      name: j.name,
+      schedule: j.schedule,
+      prompt: j.prompt,
+      enabled: j.enabled,
+      nextRunAt: j.nextRunAt,
+      lastRunAt: j.lastRunAt,
+      lastStatus: j.lastStatus,
+      lastError: j.lastError,
+      expiresAt: j.expiresAt,
+      deliverChannel: j.deliver.channel,
+      deliverConversation: j.deliver.conversationId
+    }
+    this.orm
+      .insert(s.jobs)
+      .values({ id: j.id, kind: 'prompt', createdAt: j.createdAt, ...row })
+      .onConflictDoUpdate({ target: s.jobs.id, set: row })
+      .run()
   }
 
   removeJob(id: string): void {
-    this.db.prepare('DELETE FROM jobs WHERE id = ?').run(id)
+    this.orm.delete(s.jobs).where(eq(s.jobs.id, id)).run()
   }
 
   /** Records a finished run and keeps the last 50 per job. */
   addJobRun(r: Omit<JobRun, 'id'>): void {
-    this.db.transaction(() => {
-      this.db
-        .prepare('INSERT INTO job_runs (job_id, started_at, finished_at, status, output, note, steps) VALUES (@jobId, @startedAt, @finishedAt, @status, @output, @note, @steps)')
-        .run({ ...r, steps: r.steps?.length ? JSON.stringify(r.steps) : null })
-      this.db.prepare('UPDATE jobs SET run_count = run_count + 1, first_run_at = COALESCE(first_run_at, ?) WHERE id = ?').run(r.startedAt, r.jobId)
-      this.db
-        .prepare('DELETE FROM job_runs WHERE job_id = ? AND id NOT IN (SELECT id FROM job_runs WHERE job_id = ? ORDER BY id DESC LIMIT 50)')
-        .run(r.jobId, r.jobId)
-    })()
+    this.orm.transaction((tx) => {
+      tx.insert(s.jobRuns)
+        .values({ ...r, steps: r.steps?.length ? r.steps : null })
+        .run()
+      tx.update(s.jobs)
+        .set({ runCount: sql`${s.jobs.runCount} + 1`, firstRunAt: sql`COALESCE(${s.jobs.firstRunAt}, ${r.startedAt})` })
+        .where(eq(s.jobs.id, r.jobId))
+        .run()
+      const keep = tx.select({ id: s.jobRuns.id }).from(s.jobRuns).where(eq(s.jobRuns.jobId, r.jobId)).orderBy(desc(s.jobRuns.id)).limit(50)
+      tx.delete(s.jobRuns)
+        .where(and(eq(s.jobRuns.jobId, r.jobId), notInArray(s.jobRuns.id, keep)))
+        .run()
+    })
   }
 
   /** How many times each job ran in all, and when it first ran (job_runs only keeps the last 50). */
   jobTotals(): Map<string, { runCount: number; firstRunAt: number | null }> {
-    const rows = this.db.prepare('SELECT id, run_count AS runCount, first_run_at AS firstRunAt FROM jobs').all() as { id: string; runCount: number; firstRunAt: number | null }[]
+    const rows = this.orm.select({ id: s.jobs.id, runCount: s.jobs.runCount, firstRunAt: s.jobs.firstRunAt }).from(s.jobs).all()
     return new Map(rows.map(({ id, ...t }) => [id, t]))
   }
 
   addUsage(u: Omit<UsageRow, 'id'>): void {
-    this.db
-      .prepare(
-        `INSERT INTO llm_usage (ts, kind, ref, label, provider, model, requests, input_tokens, cached_tokens, output_tokens, tool_calls, ms, status, cost_usd)
-         VALUES (@ts, @kind, @ref, @label, @provider, @model, @requests, @inputTokens, @cachedTokens, @outputTokens, @toolCalls, @ms, @status, @costUsd)`
-      )
-      .run(u)
+    this.orm.insert(s.llmUsage).values(u).run()
   }
 
   addGuardEvent(e: Omit<GuardEvent, 'id'>): void {
-    this.db
-      .prepare('INSERT INTO guard_events (ts, origin, ref, label, request, reason) VALUES (@ts, @origin, @ref, @label, @request, @reason)')
-      .run({ ...e, request: e.request.slice(0, 2000) })
+    this.orm
+      .insert(s.guardEvents)
+      .values({ ...e, request: e.request.slice(0, 2000) })
+      .run()
     // Keeps the newest 200
-    this.db.exec('DELETE FROM guard_events WHERE id <= (SELECT id FROM guard_events ORDER BY id DESC LIMIT 1 OFFSET 200)')
+    const cutoff = this.orm.select({ id: s.guardEvents.id }).from(s.guardEvents).orderBy(desc(s.guardEvents.id)).limit(1).offset(200)
+    this.orm.delete(s.guardEvents).where(lte(s.guardEvents.id, cutoff)).run()
   }
 
   recentGuardEvents(limit = 50): GuardEvent[] {
-    return this.db.prepare('SELECT * FROM guard_events ORDER BY ts DESC, id DESC LIMIT ?').all(clampLimit(limit, 50)) as GuardEvent[]
+    return this.orm.select().from(s.guardEvents).orderBy(desc(s.guardEvents.ts), desc(s.guardEvents.id)).limit(clampLimit(limit, 50)).all()
   }
 
   /** Runs newest first, for the sessions list. */
   recentUsage(limit = 50): UsageRow[] {
-    return this.db
-      .prepare(
-        `SELECT id, ts, kind, ref, label, provider, model, requests, input_tokens AS inputTokens, cached_tokens AS cachedTokens,
-           output_tokens AS outputTokens, tool_calls AS toolCalls, ms, status, cost_usd AS costUsd
-         FROM llm_usage ORDER BY ts DESC LIMIT ?`
-      )
-      .all(clampLimit(limit, 50)) as UsageRow[]
+    return this.orm.select().from(s.llmUsage).orderBy(desc(s.llmUsage.ts)).limit(clampLimit(limit, 50)).all()
   }
 
   /** Totals since a time, overall and per model. Cost sums only the rows that have a price (null = none had one). */
   usageSince(since: number): { total: UsageTotal; byModel: (UsageTotal & { provider: string; model: string })[] } {
-    const cols = `COUNT(*) AS runs, COALESCE(SUM(input_tokens), 0) AS inputTokens, COALESCE(SUM(cached_tokens), 0) AS cachedTokens,
-      COALESCE(SUM(output_tokens), 0) AS outputTokens, SUM(cost_usd) AS costUsd`
+    const u = s.llmUsage
+    const totals = {
+      runs: sql<number>`COUNT(*)`,
+      inputTokens: sql<number>`COALESCE(SUM(${u.inputTokens}), 0)`,
+      cachedTokens: sql<number>`COALESCE(SUM(${u.cachedTokens}), 0)`,
+      outputTokens: sql<number>`COALESCE(SUM(${u.outputTokens}), 0)`,
+      costUsd: sql<number | null>`SUM(${u.costUsd})`
+    }
     return {
-      total: this.db.prepare(`SELECT ${cols} FROM llm_usage WHERE ts >= ?`).get(since) as UsageTotal,
-      byModel: this.db
-        .prepare(`SELECT provider, model, ${cols} FROM llm_usage WHERE ts >= ? GROUP BY provider, model ORDER BY inputTokens + outputTokens DESC`)
-        .all(since) as (UsageTotal & { provider: string; model: string })[]
+      total: this.orm.select(totals).from(u).where(gte(u.ts, since)).get()!,
+      byModel: this.orm
+        .select({ provider: u.provider, model: u.model, ...totals })
+        .from(u)
+        .where(gte(u.ts, since))
+        .groupBy(u.provider, u.model)
+        .orderBy(sql`${totals.inputTokens} + ${totals.outputTokens} DESC`)
+        .all()
     }
   }
 
   listJobRuns(jobId: string, limit = 20): JobRun[] {
-    const rows = this.db
-      .prepare(
-        `SELECT id, job_id AS jobId, started_at AS startedAt, finished_at AS finishedAt, status, output, note, steps
-         FROM job_runs WHERE job_id = ? ORDER BY id DESC LIMIT ?`
-      )
-      .all(jobId, clampLimit(limit, 20)) as (Omit<JobRun, 'steps'> & { steps: string | null })[]
-    return rows.map(({ steps, ...r }) => ({ ...r, ...(steps && { steps: JSON.parse(steps) as ChatStep[] }) }))
+    const r = s.jobRuns
+    return this.orm
+      .select({ id: r.id, jobId: r.jobId, startedAt: r.startedAt, finishedAt: r.finishedAt, status: r.status, output: r.output, note: r.note, steps: r.steps })
+      .from(r)
+      .where(eq(r.jobId, jobId))
+      .orderBy(desc(r.id))
+      .limit(clampLimit(limit, 20))
+      .all()
+      .map(({ steps, ...run }) => ({ ...run, ...(steps && { steps }) }))
   }
 
-  /** Past reports and chat messages matching a query, newest first. */
+  /** Past reports and chat messages matching a query, newest first. FTS5 tables are outside the schema, so this stays SQL. */
   searchMemory(query: string, limit = 10): { kind: 'report' | 'chat'; title: string; text: string; ts: number }[] {
     const fts = toFtsQuery(query)
     if (!fts) return []
@@ -505,9 +512,13 @@ export class Db {
   }
 
   listConversations(limit = MAX_ROWS): Conversation[] {
-    return this.db
-      .prepare('SELECT id, title, updated_at AS updatedAt, channel FROM conversations ORDER BY updated_at DESC LIMIT ?')
-      .all(Number.isFinite(limit) ? Math.min(Math.max(1, Math.floor(limit)), MAX_CONVERSATIONS) : MAX_ROWS) as Conversation[]
+    const c = s.conversations
+    return this.orm
+      .select({ id: c.id, title: c.title, updatedAt: c.updatedAt, channel: c.channel })
+      .from(c)
+      .orderBy(desc(c.updatedAt))
+      .limit(Number.isFinite(limit) ? Math.min(Math.max(1, Math.floor(limit)), MAX_CONVERSATIONS) : MAX_ROWS)
+      .all()
   }
 
   /**
@@ -515,37 +526,44 @@ export class Db {
    * rename the conversation while its title is still being generated. Returns whether the title changed.
    */
   renameConversation(id: string, title: string, manual: boolean): boolean {
-    const sql = manual
-      ? 'UPDATE conversations SET title = ?, title_manual = 1 WHERE id = ?'
-      : 'UPDATE conversations SET title = ? WHERE id = ? AND title_manual = 0'
-    return this.db.prepare(sql).run(title, id).changes > 0
+    const c = s.conversations
+    const q = manual
+      ? this.orm.update(c).set({ title, titleManual: true }).where(eq(c.id, id))
+      : this.orm.update(c).set({ title }).where(and(eq(c.id, id), eq(c.titleManual, false)))
+    return q.run().changes > 0
   }
 
   createConversation(title: string, channel?: string): Conversation {
-    const c: Conversation = { id: randomUUID(), title, updatedAt: Date.now(), channel: channel ?? null }
-    this.db.prepare('INSERT INTO conversations (id, title, updated_at, channel) VALUES (@id, @title, @updatedAt, @channel)').run(c)
-    return c
+    const conv: Conversation = { id: randomUUID(), title, updatedAt: Date.now(), channel: channel ?? null }
+    this.orm.insert(s.conversations).values(conv).run()
+    return conv
   }
 
   conversationExists(id: string): boolean {
-    return Boolean(this.db.prepare('SELECT 1 FROM conversations WHERE id = ?').get(id))
+    return Boolean(this.orm.select({ id: s.conversations.id }).from(s.conversations).where(eq(s.conversations.id, id)).get())
   }
 
   deleteConversation(id: string): void {
-    this.db.prepare('DELETE FROM conversations WHERE id = ?').run(id)
+    this.orm.delete(s.conversations).where(eq(s.conversations.id, id)).run()
   }
 
   /** Last `limit` messages of a conversation, oldest first. */
   getChat(conversationId: string, limit = MAX_ROWS): ChatMessage[] {
-    const rows = this.db
-      .prepare('SELECT role, content, ts, steps, images, stopped FROM chat_messages WHERE conversation_id = ? ORDER BY id DESC LIMIT ?')
-      .all(conversationId, clampLimit(limit, MAX_ROWS)) as (Pick<ChatMessage, 'role' | 'content' | 'ts'> & { steps: string | null; images: string | null; stopped: number })[]
-    return rows.reverse().map(({ steps, images, stopped, ...m }) => ({
-      ...m,
-      ...(stopped && { stopped: true as const }),
-      ...(steps && { steps: JSON.parse(steps) as ChatStep[] }),
-      ...(images && { images: JSON.parse(images) as string[] })
-    }))
+    const m = s.chatMessages
+    return this.orm
+      .select({ role: m.role, content: m.content, ts: m.ts, steps: m.steps, images: m.images, stopped: m.stopped })
+      .from(m)
+      .where(eq(m.conversationId, conversationId))
+      .orderBy(desc(m.id))
+      .limit(clampLimit(limit, MAX_ROWS))
+      .all()
+      .reverse()
+      .map(({ steps, images, stopped, ...msg }) => ({
+        ...msg,
+        ...(stopped && { stopped: true as const }),
+        ...(steps && { steps }),
+        ...(images && { images })
+      }))
   }
 
   addChatMessage(
@@ -555,36 +573,26 @@ export class Db {
     ts = Date.now(),
     extra: Pick<ChatMessage, 'steps' | 'images' | 'stopped'> = {}
   ): void {
-    const json = (v?: unknown[]): string | null => (v?.length ? JSON.stringify(v) : null)
-    this.db.transaction(() => {
-      this.db
-        .prepare('INSERT INTO chat_messages (conversation_id, role, content, ts, steps, images, stopped) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        .run(conversationId, role, content, ts, json(extra.steps), json(extra.images), extra.stopped ? 1 : 0)
-      this.db.prepare('UPDATE conversations SET updated_at = ? WHERE id = ?').run(ts, conversationId)
-    })()
+    this.orm.transaction((tx) => {
+      tx.insert(s.chatMessages)
+        .values({
+          conversationId,
+          role,
+          content,
+          ts,
+          steps: extra.steps?.length ? extra.steps : null,
+          images: extra.images?.length ? extra.images : null,
+          stopped: Boolean(extra.stopped)
+        })
+        .run()
+      tx.update(s.conversations).set({ updatedAt: ts }).where(eq(s.conversations.id, conversationId)).run()
+    })
   }
 }
 
-interface ServiceRow {
-  id: string
-  recipe: Source
-  name: string
-  url: string | null
-  workspace_id: string | null
-  position: number
-  enabled: number
-  options: string
-}
-
-const toService = (r: ServiceRow): Service => ({
-  id: r.id,
-  recipe: r.recipe,
-  name: r.name,
-  url: r.url,
-  workspaceId: r.workspace_id,
-  position: r.position,
-  enabled: r.enabled === 1,
-  options: { ...DEFAULT_SERVICE_OPTIONS, ...(JSON.parse(r.options) as Partial<Service['options']>) }
+const toService = ({ options, ...r }: typeof s.services.$inferSelect): Service => ({
+  ...r,
+  options: { ...DEFAULT_SERVICE_OPTIONS, ...options }
 })
 
 /**
@@ -675,35 +683,19 @@ export interface JobRun {
   steps?: ChatStep[]
 }
 
-interface JobRow {
-  id: string
-  name: string
-  schedule: string | null
-  prompt: string
-  enabled: number
-  next_run_at: number | null
-  last_run_at: number | null
-  last_status: JobStatus | null
-  last_error: string | null
-  created_at: number
-  expires_at: number | null
-  deliver_channel: string
-  deliver_conversation: string | null
-}
-
-const toJob = (r: JobRow): Job => ({
+const toJob = (r: typeof s.jobs.$inferSelect): Job => ({
   id: r.id,
   name: r.name,
-  schedule: r.schedule ? (JSON.parse(r.schedule) as Schedule) : null,
+  schedule: r.schedule,
   prompt: r.prompt,
-  enabled: r.enabled === 1,
-  nextRunAt: r.next_run_at,
-  lastRunAt: r.last_run_at,
-  lastStatus: r.last_status,
-  lastError: r.last_error,
-  createdAt: r.created_at,
-  expiresAt: r.expires_at,
-  deliver: { channel: r.deliver_channel === 'telegram' ? 'telegram' : 'chat', conversationId: r.deliver_conversation }
+  enabled: r.enabled,
+  nextRunAt: r.nextRunAt,
+  lastRunAt: r.lastRunAt,
+  lastStatus: r.lastStatus,
+  lastError: r.lastError,
+  createdAt: r.createdAt,
+  expiresAt: r.expiresAt,
+  deliver: { channel: r.deliverChannel === 'telegram' ? 'telegram' : 'chat', conversationId: r.deliverConversation }
 })
 
 export interface Conversation {
