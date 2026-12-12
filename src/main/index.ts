@@ -136,7 +136,7 @@ app.on('before-quit', () => {
   quitting = true
 })
 
-app.whenReady().then(async () => {
+void app.whenReady().then(async () => {
   const tracing = enableTracing()
   if (tracing.length) console.log('[trace] on:', tracing.join(', '))
   const db = new Db(join(app.getPath('userData'), 'unify.db'))

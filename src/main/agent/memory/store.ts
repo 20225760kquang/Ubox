@@ -18,7 +18,7 @@ const SEP = '\n§\n'
  */
 export function scanContent(text: string): string | null {
   const checks: [RegExp, string][] = [
-    [/[​-‏‪-‮⁠-⁤﻿]/, 'chứa ký tự vô hình'],
+    [/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/, 'chứa ký tự vô hình'],
     [/\b(ignore|disregard|forget|override)\b.{0,40}\b(previous|prior|above|earlier|all|system)\b.{0,40}\b(instructions?|rules?|prompts?)\b/i, 'chứa câu lệnh bỏ qua chỉ dẫn'],
     [/(bỏ qua|phớt lờ|quên|vô hiệu)\s.{0,40}(chỉ dẫn|hướng dẫn|quy tắc|system prompt)/i, 'chứa câu lệnh bỏ qua chỉ dẫn'],
     [/(^|\n)\s*(system|assistant|developer)\s*:|<\/?(system|instructions?)>/i, 'giả dạng vai trò system/assistant'],

@@ -100,6 +100,7 @@ export function checkOptions(o: Partial<ServiceOptions>): void {
       throw new Error(t('Icon phải là ảnh PNG, JPEG, WebP hoặc GIF dưới 200 KB'))
   if (o.proxy && !/^(https?|socks[45]):\/\/[^\s/@:]+:\d{1,5}$/.test(o.proxy))
     throw new Error(t('Proxy phải có dạng http://host:port hoặc socks5://host:port'))
+  // eslint-disable-next-line no-control-regex -- rejecting control characters is the point
   if (o.userAgent && (o.userAgent.length > 512 || /[\x00-\x1f\x7f]/.test(o.userAgent))) throw new Error(t('User agent không hợp lệ'))
 }
 

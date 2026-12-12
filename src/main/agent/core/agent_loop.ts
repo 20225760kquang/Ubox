@@ -309,13 +309,13 @@ async function runTurn(history: ChatTurn[], ctx: ToolContext, opts: RunOptions):
     usage = result.runContext.usage // updated live while streaming
     for await (const ev of result) {
       if (ev.type !== 'raw_model_stream_event') continue
-      if (ev.data.type === 'response_started') opts.onText!('', true)
-      else if (ev.data.type === 'output_text_delta') opts.onText!(ev.data.delta, false)
+      if (ev.data.type === 'response_started') opts.onText('', true)
+      else if (ev.data.type === 'output_text_delta') opts.onText(ev.data.delta, false)
     }
     await result.completed
     // A stopped or failed stream ends quietly; throw like the non-streamed run so no empty reply is stored
     opts.signal?.throwIfAborted()
-    if (result.error) throw result.error
+    if (result.error) throw result.error instanceof Error ? result.error : new Error(String(result.error))
     return result
   }
   try {

@@ -27,9 +27,12 @@ function inline(text: string): string {
     .replace(/(^|[^\p{L}\p{N}*])\*([^*\n]+)\*(?![\p{L}\p{N}*])/gu, '$1<i>$2</i>')
     .replace(/(^|[^\p{L}\p{N}_])_([^_\n]+)_(?![\p{L}\p{N}_])/gu, '$1<i>$2</i>')
     .replace(/~~([^~\n]+)~~/g, '<s>$1</s>')
+  // The two placeholder characters below were inserted by this function itself
+  /* eslint-disable no-control-regex */
   return s
     .replace(/\u0001(\d+)\u0001/g, (_m, i: string) => links[Number(i)])
     .replace(/\u0000(\d+)\u0000/g, (_m, i: string) => `<code>${escapeHtml(codes[Number(i)])}</code>`)
+  /* eslint-enable no-control-regex */
 }
 
 export function toTelegramHtml(md: string): string {

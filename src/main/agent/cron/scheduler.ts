@@ -82,7 +82,7 @@ export class Scheduler {
       let next = plan.next
       if (next !== null && job.expiresAt !== null && next > job.expiresAt) next = null // this run is the last one
       this.d.db.saveJob({ ...job, nextRunAt: next })
-      this.dispatch(job.id, plan.note)
+      void this.dispatch(job.id, plan.note)
     }
     this.lastTickAt = now
   }
@@ -202,7 +202,7 @@ export class Scheduler {
       schedule,
       prompt,
       enabled,
-      nextRunAt: rearm ? nextRun(schedule, now - 1) : cur!.nextRunAt,
+      nextRunAt: rearm ? nextRun(schedule, now - 1) : cur.nextRunAt,
       lastRunAt: cur?.lastRunAt ?? null,
       lastStatus: cur?.lastStatus ?? null,
       lastError: cur?.lastError ?? null,

@@ -26,7 +26,7 @@ describe('skills', () => {
     expect(actions).toEqual(expect.arrayContaining(['actions/read_notifications.json', 'actions/create_post.json']))
     for (const a of actions) {
       const steps = JSON.parse(fb!.files[a]) as Record<string, unknown>[]
-      for (const st of steps) if ('read' in st) expect(fb!.files[`actions/${st.read}`]).toMatch(/async \(args\) =>/)
+      for (const st of steps) if ('read' in st) expect(fb!.files[`actions/${String(st.read)}`]).toMatch(/async \(args\) =>/)
     }
     expect(new SkillLibrary(null).index()).toContain('- facebook-use (dịch vụ facebook)')
   })

@@ -1,7 +1,7 @@
 import { locale, t } from '../../main/desktop/i18n'
 import { useEffect, useRef, type ReactNode } from 'react'
 import type { Source } from '../../main/desktop/connectors/types'
-import { MAX_ICON_CHARS, recipeOf } from '../../main/desktop/recipes'
+import { MAX_ICON_CHARS } from '../../main/desktop/recipes'
 
 
 const LOGOS = import.meta.glob<string>('./assets/logos/*.png', { eager: true, import: 'default' })
@@ -217,7 +217,7 @@ export async function readIcon(file: File): Promise<string> {
     return new Promise((resolve, reject) => {
       const r = new FileReader()
       r.onload = () => resolve(String(r.result))
-      r.onerror = () => reject(r.error)
+      r.onerror = () => reject(r.error ?? new Error('FileReader'))
       r.readAsDataURL(file)
     })
   }
@@ -238,6 +238,6 @@ export async function readIcon(file: File): Promise<string> {
     return png
   } catch (e) {
     if (e === tooBig) throw e
-    throw new Error(t('Không đọc được ảnh SVG này'))
+    throw new Error(t('Không đọc được ảnh SVG này'), { cause: e })
   }
 }

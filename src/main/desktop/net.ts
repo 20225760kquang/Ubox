@@ -35,6 +35,6 @@ export function makeFetch(proxySetting: string): typeof fetch {
       dispatcher = direct ??= new Agent()
     }
     // undici's fetch accepts the same shapes as the global one plus `dispatcher`
-    return undiciFetch(input as never, { ...(init as object), dispatcher } as never)
+    return undiciFetch(input as never, { ...(init as object), dispatcher })
   }) as unknown as typeof fetch
 }

@@ -11,7 +11,11 @@ import type { BrowserControl, SkillStep } from '../browser/control'
  * user skills live in `<userData>/skills/<name>/`, are written by the agent (Hermes' skill_manage) and override a
  * bundled skill of the same name. The agent can only write step lists, never code.
  */
-const BUNDLED = import.meta.glob('./bundled/*/**/*.{md,json,js}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+const BUNDLED = import.meta.glob<string>('./bundled/*/**/*.{md,json,js}', { query: '?raw', import: 'default', eager: true })
+
+/** `key: value` lines of a SKILL.md front matter */
+const frontMatter = (text: string): Record<string, string | undefined> =>
+  Object.fromEntries(text.split('\n').map((l) => l.split(/:\s*/, 2).map((x) => x.trim()))) as Record<string, string | undefined>
 
 export interface Skill {
   name: string
@@ -37,7 +41,7 @@ export function parseSkills(files: Record<string, string>, origin: Skill['origin
   return [...byDir.entries()].flatMap(([dir, files]) => {
     const md = files['SKILL.md']?.match(MD)
     if (!md) return []
-    const meta = Object.fromEntries(md[1].split('\n').map((l) => l.split(/:\s*/, 2).map((x) => x.trim())))
+    const meta = frontMatter(md[1])
     if (meta.name !== dir || !meta.recipe) throw new Error(`Skill ${dir}: thiếu name/recipe hoặc name khác tên thư mục`)
     return [{ name: dir, recipe: meta.recipe, description: meta.description ?? '', body: md[2].trim(), files, origin }]
   })
@@ -151,7 +155,7 @@ export class SkillLibrary {
     if (count !== 1) throw new Error(count ? `old_text khớp ${count} chỗ; trích dài hơn.` : 'old_text không có trong SKILL.md hiện tại; xem lại bằng skill_view.')
     const next = md.replace(oldText, newText)
     const m = next.match(MD)
-    const meta = m && Object.fromEntries(m[1].split('\n').map((l) => l.split(/:\s*/, 2).map((x) => x.trim())))
+    const meta = m && frontMatter(m[1])
     if (!m || meta?.name !== name || meta.recipe !== s.recipe) throw new Error('Không được đổi name/recipe hay phá front matter của SKILL.md.')
     this.own(s)
     this.writeMd(name, this.md(name, s.recipe, meta.description ?? '', m[2]))

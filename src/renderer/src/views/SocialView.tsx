@@ -1,5 +1,5 @@
 import { t } from '../../../main/desktop/i18n'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { DidFailLoadEvent, WebviewTag } from 'electron'
 import { partitionFor, serviceUrl, type Service } from '../../../main/desktop/recipes'
 import { Button } from '../ui'

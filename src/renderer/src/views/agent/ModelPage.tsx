@@ -6,11 +6,6 @@ import { inputClass } from '../../ui'
 import { ModelSelect } from '../ModelSelect'
 import { Card, Field, Page, SaveBar, useSettingsForm } from '../form'
 
-const KEY_PAGE: Record<string, string> = {
-  openrouter: 'openrouter.ai/keys',
-  together: 'api.together.ai/settings/api-keys'
-}
-
 const EFFORTS: { value: AppSettings['llmEffort']; label: string }[] = [
   { value: '', label: 'Mặc định của model' },
   { value: 'low', label: 'Thấp' },
@@ -31,7 +26,7 @@ export default function ModelPage(): React.ReactNode {
   useEffect(() => {
     if (!provider) return
     // Only for the dropdown; typing a model id still works when the list cannot load. Waits for the base URL to settle.
-    const timer = setTimeout(() => window.api.ai.models(provider, baseUrl).then(setModels, () => setModels([])), baseUrl === undefined ? 0 : 500)
+    const timer = setTimeout(() => void window.api.ai.models(provider, baseUrl).then(setModels, () => setModels([])), baseUrl === undefined ? 0 : 500)
     return () => clearTimeout(timer)
   }, [provider, providerHasKey, baseUrl])
 

@@ -49,7 +49,7 @@ export class Cdp {
           try {
             this.wc.debugger.attach('1.3')
           } catch (e) {
-            throw new Error(`Không kết nối được tới trang để điều khiển (${e instanceof Error ? e.message : String(e)}); tải lại dịch vụ rồi thử lại.`)
+            throw new Error(`Không kết nối được tới trang để điều khiển (${e instanceof Error ? e.message : String(e)}); tải lại dịch vụ rồi thử lại.`, { cause: e })
           }
         }
         // DOM: node ids for hit tests; Network: knowing when a page is still loading after an action

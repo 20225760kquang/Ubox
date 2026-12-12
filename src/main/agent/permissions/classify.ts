@@ -74,7 +74,7 @@ export async function classify(tool: string, args: Record<string, unknown>, ctx:
     const params = (args.args ?? {}) as Record<string, unknown>
     if (!stepsWrite(JSON.parse(src) as SkillStep[], params)) return null
     const detail = Object.entries(params).map(([k, v]) => `${k}: ${String(v)}`).join('\n')
-    return req('skill', `Chạy ${skill!.name}/${String(args.action)}`, detail)
+    return req('skill', `Chạy ${skill.name}/${String(args.action)}`, detail)
   }
   return null
 }

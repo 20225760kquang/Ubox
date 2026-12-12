@@ -54,7 +54,7 @@ export function attachContextMenu(guest: WebContents): void {
     if (/^https?:/.test(p.linkURL))
       items.push(
         { label: t('Mở bằng trình duyệt'), click: () => void shell.openExternal(p.linkURL) },
-        { label: t('Sao chép liên kết'), click: () => clipboard.writeText(p.linkURL) },
+        { label: t('Sao chép liên kết'), click: () => void clipboard.writeText(p.linkURL) },
         { type: 'separator' }
       )
     if (p.mediaType === 'image')

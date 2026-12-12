@@ -31,9 +31,9 @@ contextBridge.executeInMainWorld({
     const raise = (title: unknown, o: NotificationOptions = {}): string =>
       notify({ title: text(title), body: text(o.body), icon: text(o.icon), tag: text(o.tag), silent: Boolean(o.silent) })
     // Recent notifications by id, so a click reaches the object the page holds
-    const live = new Map<string, EventTarget>()
+    const live = new Map<string, EventTarget & { onclick?: ((e: Event) => void) | null }>()
     onClick((id) => {
-      const n = live.get(id) as (EventTarget & { onclick?: ((e: Event) => void) | null }) | undefined
+      const n = live.get(id)
       if (!n) return
       const e = new Event('click')
       n.dispatchEvent(e)

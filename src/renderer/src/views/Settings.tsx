@@ -50,7 +50,7 @@ function AppLockSection(): React.ReactNode {
 }
 
 export default function Settings(): React.ReactNode {
-  const { s, set, save, hasSecret, status } = useSettingsForm()
+  const { s, set, save, status } = useSettingsForm()
   if (!s) return null
 
   return (

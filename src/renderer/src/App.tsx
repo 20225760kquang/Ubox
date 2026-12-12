@@ -75,7 +75,7 @@ function BarButton({
 }
 
 export default function App(): React.ReactNode {
-  const [lang, setLangState] = useState(getLang())
+  const [, setLangState] = useState(getLang()) // re-renders the app when the language changes
   // Switching language re-renders the whole tree; webviews keep running since their props do not change
   useEffect(
     () =>
@@ -129,14 +129,15 @@ export default function App(): React.ReactNode {
   useEffect(() => {
     if (!view.startsWith('service:')) return
     const id = view.slice('service:'.length)
-    lastUsed.current.set(id, Date.now())
+    const used = lastUsed.current
+    used.set(id, Date.now())
     setSleeping((s) => {
       if (!s.has(id)) return s
       const next = new Set(s)
       next.delete(id)
       return next
     })
-    return () => void lastUsed.current.set(id, Date.now())
+    return () => void used.set(id, Date.now())
   }, [view])
 
   const hibernate = (id: string): void => {
@@ -151,7 +152,7 @@ export default function App(): React.ReactNode {
     })
 
   useEffect(() => {
-    const timer = setInterval(async () => {
+    const tick = async (): Promise<void> => {
       const minutes = (await window.api.settings.get()).settings.hibernateMinutes
       if (minutes <= 0) return
       const cutoff = Date.now() - minutes * 60_000
@@ -159,7 +160,8 @@ export default function App(): React.ReactNode {
         (s) => s.options.autoHibernate && view !== `service:${s.id}` && (lastUsed.current.get(s.id) ?? startedAt.current) < cutoff
       )
       if (idle.length) setSleeping((s) => new Set([...s, ...idle.map((x) => x.id)]))
-    }, 30_000)
+    }
+    const timer = setInterval(() => void tick(), 30_000)
     return () => clearInterval(timer)
   }, [services, view])
 
@@ -174,7 +176,7 @@ export default function App(): React.ReactNode {
       })
     ]
     return () => offs.forEach((off) => off())
-  }, [])
+  }, [reloadServices])
 
   const chooseWorkspace = (id: string): void => {
     setWorkspace(id)
