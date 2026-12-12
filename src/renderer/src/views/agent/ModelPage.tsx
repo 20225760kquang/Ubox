@@ -1,6 +1,6 @@
-import { t } from '../../../../main/desktop/i18n'
+import { t } from '../../../../shared/i18n'
 import { useEffect, useState } from 'react'
-import { PROVIDERS } from '../../../../main/desktop/recipes'
+import { PROVIDERS } from '../../../../shared/providers'
 import type { AppSettings } from '../../../../main/desktop/settings'
 import { inputClass } from '../../ui'
 import { ModelSelect } from '../ModelSelect'

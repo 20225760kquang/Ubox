@@ -1,7 +1,7 @@
 import type { BrowserWindow, WebContents } from 'electron'
 import type { Db } from '../../desktop/db'
 import type { Webviews } from '../../desktop/connectors/social'
-import { isHttpsUrl, recipeOf, sameSite, serviceUrl, type Service } from '../../desktop/recipes'
+import { isHttpsUrl, recipeOf, sameSite, serviceUrl, type Service } from '../../../shared/recipes'
 import { fitLines, findNode, renderAx, type AxNode, type Line, type Seen } from './ax'
 import { Cdp } from './cdp'
 import { CAPTURE_FN, EDITABLE_FOCUS_JS, FOCUS_JS, READ_JS, type Locator, type SkillStep } from './dom'

@@ -1,4 +1,4 @@
-import { t } from '../../desktop/i18n'
+import { t } from './i18n'
 
 /**
  * Cron job templates: a task with `{blanks}` the form turns into fields, plus a default schedule. Built-in ones ship

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Download } from '../../../main/desktop/downloads'
-import { t } from '../../../main/desktop/i18n'
+import { t } from '../../../shared/i18n'
 import { Icon } from '../ui'
 import { api, onEvent } from '../api'
 

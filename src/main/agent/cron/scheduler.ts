@@ -1,4 +1,4 @@
-import { locale, outputLanguage, t } from '../../desktop/i18n'
+import { locale, outputLanguage, t } from '../../../shared/i18n'
 import { randomUUID } from 'node:crypto'
 import type { ChatStep, Db, Delivery, Job, JobRun, JobStatus } from '../../desktop/db'
 import { nextRun, parseDuration, parseSchedule, planDue } from './schedule'

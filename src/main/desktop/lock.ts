@@ -1,4 +1,4 @@
-import { t } from './i18n'
+import { t } from '../../shared/i18n'
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
 import type { Db } from './db'
 

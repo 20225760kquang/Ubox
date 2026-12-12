@@ -1,4 +1,4 @@
-import { t } from '../../../../main/desktop/i18n'
+import { t } from '../../../../shared/i18n'
 import { useEffect, useState } from 'react'
 import type { BotStatus } from '../../../../main/agent/channels/telegram-bot'
 import { inputClass } from '../../ui'

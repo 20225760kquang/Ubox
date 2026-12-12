@@ -1,4 +1,4 @@
-import { LANGUAGES, t } from '../../../main/desktop/i18n'
+import { LANGUAGES, t } from '../../../shared/i18n'
 import { useEffect, useState } from 'react'
 import type { AppSettings } from '../../../main/desktop/settings'
 import { RecoveryCode } from './LockScreen'

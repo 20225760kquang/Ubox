@@ -1,5 +1,5 @@
-import { locale, outputLanguage } from '../../desktop/i18n'
-import { RECIPES } from '../../desktop/recipes'
+import { locale, outputLanguage } from '../../../shared/i18n'
+import { RECIPES } from '../../../shared/recipes'
 import SYSTEM from './templates/system.md?raw'
 import CRON from './templates/cron.md?raw'
 import REVIEW from './templates/review.md?raw'

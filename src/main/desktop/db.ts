@@ -4,7 +4,7 @@ import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3'
 import * as s from './schema'
 import { randomUUID } from 'node:crypto'
 import type { Schedule } from '../agent/cron/schedule'
-import { DEFAULT_SERVICE_OPTIONS, type CustomApp, type Service, type ServicePatch, type Workspace } from './recipes'
+import { DEFAULT_SERVICE_OPTIONS, type CustomApp, type Service, type ServicePatch, type Workspace } from '../../shared/recipes'
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS settings (

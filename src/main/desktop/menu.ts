@@ -1,4 +1,4 @@
-import { t } from './i18n'
+import { t } from '../../shared/i18n'
 import { app, clipboard, Menu, shell, type MenuItemConstructorOptions, type WebContents } from 'electron'
 
 /** Accelerators on the application menu also fire while a <webview> holds keyboard focus. */

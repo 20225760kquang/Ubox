@@ -1,6 +1,6 @@
 import type { Session } from 'electron'
-import type { Source } from './types'
-import { MAX_ICON_CHARS } from '../recipes'
+import type { Source } from '../../../shared/recipes'
+import { MAX_ICON_CHARS } from '../../../shared/recipes'
 
 /**
  * Where each platform shows the signed-in account's picture, tried in order; the last match of a selector wins

@@ -1,6 +1,6 @@
-import { t } from '../../../main/desktop/i18n'
+import { t } from '../../../shared/i18n'
 import { useState } from 'react'
-import type { Service, Workspace } from '../../../main/desktop/recipes'
+import type { Service, Workspace } from '../../../shared/recipes'
 import { Button, Dialog, ICON_ACCEPT, inputClass, readIcon, ServiceIcon, Switch, WorkspaceMark } from '../ui'
 import { AddServiceDialog } from './AddService'
 import { errorText } from './form'

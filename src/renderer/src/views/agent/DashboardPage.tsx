@@ -1,4 +1,4 @@
-import { locale, t } from '../../../../main/desktop/i18n'
+import { locale, t } from '../../../../shared/i18n'
 import { useEffect, useState } from 'react'
 import type { SystemSample } from '../../../../main/desktop/system-stats'
 import type { GuardEvent, UsageRow, UsageTotal } from '../../../../main/desktop/db'

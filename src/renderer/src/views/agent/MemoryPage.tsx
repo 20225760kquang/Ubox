@@ -1,4 +1,4 @@
-import { t } from '../../../../main/desktop/i18n'
+import { t } from '../../../../shared/i18n'
 import { useCallback, useEffect, useState } from 'react'
 import { Button, inputClass } from '../../ui'
 import { Card, errorText, Page } from '../form'

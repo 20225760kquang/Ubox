@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { RECIPES } from '../../desktop/recipes'
+import { RECIPES } from '../../../shared/recipes'
 import { scanContent } from '../memory/store'
 import type { BrowserControl, SkillStep } from '../browser/control'
 

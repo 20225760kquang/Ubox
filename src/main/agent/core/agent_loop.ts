@@ -1,4 +1,4 @@
-import { t } from '../../desktop/i18n'
+import { t } from '../../../shared/i18n'
 import {
   Agent,
   InputGuardrailTripwireTriggered,

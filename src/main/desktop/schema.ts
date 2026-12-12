@@ -1,6 +1,5 @@
 import { integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core'
-import type { Source } from './connectors/types'
-import type { ServiceOptions } from './recipes'
+import type { ServiceOptions, Source } from '../../shared/recipes'
 import type { Schedule } from '../agent/cron/schedule'
 import type { ChatStep, GuardEvent, JobStatus, UsageRow } from './db'
 

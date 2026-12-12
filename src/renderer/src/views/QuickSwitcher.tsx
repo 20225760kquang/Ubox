@@ -1,6 +1,6 @@
-import { t } from '../../../main/desktop/i18n'
+import { t } from '../../../shared/i18n'
 import { useState } from 'react'
-import type { Service } from '../../../main/desktop/recipes'
+import type { Service } from '../../../shared/recipes'
 import { inputClass, ServiceIcon } from '../ui'
 
 const fold = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()

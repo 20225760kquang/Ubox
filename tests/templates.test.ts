@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BLANKS, blanksOf, BUILTIN_TEMPLATES, checkTemplate, fillTemplate } from '../src/main/agent/cron/templates'
+import { BLANKS, blanksOf, BUILTIN_TEMPLATES, checkTemplate, fillTemplate } from '../src/shared/cron-templates'
 import { parseSchedule } from '../src/main/agent/cron/schedule'
 
 describe('cron templates', () => {

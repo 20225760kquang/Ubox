@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Session } from 'electron'
 import { AVATAR_SELECTORS, avatarDataUrl, avatarScript } from '../src/main/desktop/connectors/avatar'
-import { checkOptions, MAX_ICON_CHARS } from '../src/main/desktop/recipes'
+import { checkOptions, MAX_ICON_CHARS } from '../src/shared/recipes'
 
 const session = (type: string, body: Uint8Array<ArrayBuffer>, ok = true): Session =>
   ({ fetch: async () => new Response(body, { status: ok ? 200 : 404, headers: { 'content-type': type } }) }) as unknown as Session

@@ -1,8 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { EN } from '../src/main/desktop/i18n-en'
-import { locale, outputLanguage, setLang, t } from '../src/main/desktop/i18n'
+import { EN } from '../src/shared/i18n-en'
+import { locale, outputLanguage, setLang, t } from '../src/shared/i18n'
 
 const files = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : /\.tsx?$/.test(e.name) ? [join(dir, e.name)] : []))
@@ -24,7 +24,7 @@ describe('i18n', () => {
 
   it('has English for the Vietnamese literals of the renderer (labels translated where they are shown)', () => {
     const missing: string[] = []
-    for (const f of [...files('src/renderer'), 'src/main/agent/core/steps.ts']) {
+    for (const f of [...files('src/renderer'), 'src/shared/steps.ts']) {
       for (const line of readFileSync(f, 'utf8').split('\n')) {
         if (/replace\(\/|^\s*(\/\/|\*)/.test(line)) continue
         for (const m of line.matchAll(/'((?:[^'\\]|\\.)*)'/g)) if (VI.test(m[1]) && !(unescape(m[1]) in EN)) missing.push(`${f}: ${m[1]}`)

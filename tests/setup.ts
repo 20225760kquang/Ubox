@@ -1,3 +1,3 @@
-import { setLang } from '../src/main/desktop/i18n'
+import { setLang } from '../src/shared/i18n'
 
 setLang('vi')

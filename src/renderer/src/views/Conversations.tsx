@@ -1,4 +1,4 @@
-import { t } from '../../../main/desktop/i18n'
+import { t } from '../../../shared/i18n'
 import { useEffect, useRef, useState } from 'react'
 import type { Conversation } from '../../../main/desktop/db'
 import { Button, timeAgo } from '../ui'

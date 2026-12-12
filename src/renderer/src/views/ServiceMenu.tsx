@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { t } from '../../../main/desktop/i18n'
-import { serviceUrl, type Service } from '../../../main/desktop/recipes'
+import { t } from '../../../shared/i18n'
+import { serviceUrl, type Service } from '../../../shared/recipes'
 import { Icon, ICON_ACCEPT, readIcon, Switch } from '../ui'
 import { api } from '../api'
 

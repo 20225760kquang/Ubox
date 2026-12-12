@@ -1,5 +1,5 @@
 import type { Db } from './db'
-import { PROVIDERS } from './recipes'
+import { PROVIDERS } from '../../shared/providers'
 
 export interface AppSettings {
   /** Id from PROVIDERS in recipes.ts */

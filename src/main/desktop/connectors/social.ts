@@ -1,5 +1,5 @@
 import { app, BrowserWindow, ipcMain, nativeImage, Notification, session, shell, type DownloadItem, type IpcMainEvent, type Session, type WebContents } from 'electron'
-import { partitionFor, type Service } from '../recipes'
+import { partitionFor, type Service } from '../../../shared/recipes'
 import type { AppSettings } from '../settings'
 import { attachContextMenu } from '../menu'
 import { AVATAR_SELECTORS, avatarDataUrl, avatarScript } from './avatar'

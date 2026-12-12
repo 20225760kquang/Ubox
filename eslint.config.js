@@ -51,5 +51,21 @@ export default defineConfig(
     ...hooks,
     rules: { ...hooks.rules, ...compilerAsWarn, 'react-hooks/exhaustive-deps': 'error' }
   },
+  {
+    // Runs in the browser too: only type imports may reach into main, nothing Node or Electron at runtime
+    files: ['src/renderer/**/*.{ts,tsx}', 'src/shared/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          paths: [{ name: 'electron', allowTypeImports: true, message: 'Renderer and shared code run in the browser.' }],
+          patterns: [
+            { group: ['node:*'], message: 'Renderer and shared code run in the browser.' },
+            { group: ['**/main/**', '**/main'], allowTypeImports: true, message: 'Only `import type` from main; move runtime code to src/shared.' }
+          ]
+        }
+      ]
+    }
+  },
   { files: ['**/*.js', '**/*.mjs'], extends: [tseslint.configs.disableTypeChecked] }
 )

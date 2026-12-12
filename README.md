@@ -87,6 +87,7 @@ src/main/agent/     trợ lý AI: vòng lặp agent, tool, điều khiển trìn
 src/main/ipc/       router tRPC và sự kiện gửi lên giao diện
 src/preload/        cầu nối IPC; hook thông báo cho webview
 src/renderer/       giao diện React
+src/shared/         code chạy được ở cả main lẫn giao diện: i18n, danh mục nền tảng, nhà cung cấp LLM
 ```
 
 ### Phát hành
