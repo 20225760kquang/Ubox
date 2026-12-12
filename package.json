@@ -32,7 +32,10 @@
     "@opentelemetry/otlp-exporter-base": "^0.223.2",
     "@opentelemetry/sdk-trace-base": "^2.12.0",
     "@opentelemetry/sdk-trace-node": "^2.12.0",
+    "@trpc/client": "^11.36.9",
+    "@trpc/server": "^11.36.9",
     "better-sqlite3": "^13.0.3",
+    "electron-trpc": "1.0.0",
     "openai": "^7.42.0",
     "undici": "^8.12.3",
     "zod": "^4.6.7"

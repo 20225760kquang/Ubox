@@ -2,6 +2,7 @@ import { t } from '../../../main/desktop/i18n'
 import { useState } from 'react'
 import { Button, inputClass } from '../ui'
 import uboxLogo from '../assets/ubox.svg'
+import { api } from '../api'
 
 /** Shown once: only a hash of the code is stored. */
 export function RecoveryCode({ code, onDone }: { code: string; onDone: () => void }): React.ReactNode {
@@ -33,7 +34,7 @@ function RecoverForm({ onRecovered, onBack }: { onRecovered: (code: string) => v
       className="flex flex-col items-center gap-3"
       onSubmit={(e) => {
         e.preventDefault()
-        void window.api.lock.recover(code, next).then((newCode) => {
+        void api.lock.recover.mutate({ code, next }).then((newCode) => {
           setWrong(!newCode)
           if (newCode) onRecovered(newCode)
         })
@@ -73,7 +74,7 @@ export default function LockScreen({ onUnlocked }: { onUnlocked: () => void }): 
           className="flex flex-col items-center gap-3"
           onSubmit={(e) => {
             e.preventDefault()
-            void window.api.lock.unlock(password).then((ok) => {
+            void api.lock.unlock.mutate(password).then((ok) => {
               setWrong(!ok)
               setPassword('')
               if (ok) onUnlocked()

@@ -5,6 +5,8 @@ import type { JobInput } from '../../../main/agent/cron/scheduler'
 import { BLANKS, blanksOf, fillTemplate, type CronTemplate } from '../../../main/agent/cron/templates'
 import type { Service } from '../../../main/desktop/recipes'
 import { Button, inputClass } from '../ui'
+import { api, onEvent } from '../api'
+import { errorText } from './form'
 
 type JobView = Job & { running: boolean }
 
@@ -47,7 +49,6 @@ function DeliverySelect({ value, onChange }: { value: Delivery['channel']; onCha
 
 const EMPTY: JobInput = { name: '', schedule: 'every day at 8am', prompt: '', duration: '' }
 
-const errorMessage = (err: unknown): string => String(err).replace(/^Error: (Error invoking remote method '[^']+': )?(Error: )?/, '')
 
 /** Template picker: the built-in templates and the user's own, which they can delete. */
 function Templates({ list, chosen, onPick, onRemoved }: { list: CronTemplate[]; chosen: string | null; onPick: (t: CronTemplate | null) => void; onRemoved: () => void }): React.ReactNode {
@@ -67,7 +68,7 @@ function Templates({ list, chosen, onPick, onRemoved }: { list: CronTemplate[]; 
               type="button"
               aria-label={t('Xoá template "{name}"', { name: tpl.name })}
               className="ml-0.5 rounded px-1 text-slate-400 hover:text-red-600"
-              onClick={() => void window.api.cronTemplates.remove(tpl.id).then(onRemoved)}
+              onClick={() => void api.cronTemplates.remove.mutate(tpl.id).then(onRemoved)}
             >
               ×
             </button>
@@ -88,12 +89,12 @@ function CreateForm({ onCreated }: { onCreated: () => void }): React.ReactNode {
   const [values, setValues] = useState<Record<string, string>>({})
   const [services, setServices] = useState<Service[]>([])
   const set = <K extends keyof JobInput>(k: K, v: JobInput[K]): void => setF({ ...f, [k]: v })
-  const loadTemplates = useCallback(() => void window.api.cronTemplates.list().then(setTemplates), [])
+  const loadTemplates = useCallback(() => void api.cronTemplates.list.query().then(setTemplates), [])
   // Telegram by default when the bot is running, so reports reach the user away from the computer
-  useEffect(() => void window.api.telegramBot.status().then((b) => setDeliver((d) => d ?? (b.state === 'connected' ? 'telegram' : 'chat'))), [])
+  useEffect(() => void api.telegramBot.status.query().then((b) => setDeliver((d) => d ?? (b.state === 'connected' ? 'telegram' : 'chat'))), [])
   useEffect(() => {
     loadTemplates()
-    void window.api.services.list().then((l) => setServices(l.filter((x) => x.enabled)))
+    void api.services.list.query().then((l) => setServices(l.filter((x) => x.enabled)))
   }, [loadTemplates])
   const pick = (tpl: CronTemplate | null): void => {
     setChosen(tpl?.id ?? null)
@@ -113,12 +114,12 @@ function CreateForm({ onCreated }: { onCreated: () => void }): React.ReactNode {
         setError(null)
         const filled = fillTemplate(f.prompt ?? '', values)
         if (filled.missing.length) return setError(t('Còn thiếu: {fields}', { fields: filled.missing.map(label).join(', ') }))
-        window.api.jobs.create({ ...f, prompt: filled.prompt, deliver: { channel: deliver ?? 'chat', conversationId: null } }).then(
+        api.jobs.create.mutate({ ...f, prompt: filled.prompt, deliver: { channel: deliver ?? 'chat', conversationId: null } }).then(
           () => {
             pick(null)
             onCreated()
           },
-          (err: unknown) => setError(errorMessage(err))
+          (err: unknown) => setError(errorText(err))
         )
       }}
     >
@@ -188,15 +189,15 @@ function CreateForm({ onCreated }: { onCreated: () => void }): React.ReactNode {
           disabled={!f.prompt?.trim()}
           onClick={() => {
             setError(null)
-            window.api.cronTemplates
-              .save({ name: f.name || (f.prompt ?? '').slice(0, 40), prompt: f.prompt, schedule: f.schedule, duration: f.duration })
+            api.cronTemplates.save
+              .mutate({ name: f.name || (f.prompt ?? '').slice(0, 40), prompt: f.prompt, schedule: f.schedule, duration: f.duration })
               .then(
                 (tpl) => {
                   setNote(t('Đã lưu template "{name}"', { name: tpl.name }))
                   setChosen(tpl.id)
                   loadTemplates()
                 },
-                (err: unknown) => setError(errorMessage(err))
+                (err: unknown) => setError(errorText(err))
               )
           }}
         >
@@ -229,9 +230,9 @@ function TaskText({ text }: { text: string }): React.ReactNode {
 export function Runs({ jobId }: { jobId: string }): React.ReactNode {
   const [runs, setRuns] = useState<JobRun[] | null>(null)
   useEffect(() => {
-    const load = (): void => void window.api.jobs.runs(jobId).then(setRuns)
+    const load = (): void => void api.jobs.runs.query(jobId).then(setRuns)
     load()
-    return window.api.jobs.onChanged(load)
+    return onEvent('jobs:changed', load)
   }, [jobId])
   if (!runs) return null
   if (!runs.length) return <p className="text-sm text-slate-400">{t('Chưa có lần chạy nào.')}</p>
@@ -259,14 +260,14 @@ export default function Automation({ focusJobId, onOpenConversation }: { focusJo
   const [error, setError] = useState<string | null>(null)
 
   const load = useCallback(async () => {
-    const r = await window.api.jobs.list()
+    const r = await api.jobs.list.query()
     setJobs(r.jobs)
     setLastTickAt(r.lastTickAt)
   }, [])
 
   useEffect(() => {
     void load()
-    const off = window.api.jobs.onChanged(() => void load())
+    const off = onEvent('jobs:changed', () => void load())
     const timer = setInterval(() => void load(), 30_000)
     return () => {
       off()
@@ -276,7 +277,7 @@ export default function Automation({ focusJobId, onOpenConversation }: { focusJo
 
   const act = (fn: () => Promise<unknown>): void => {
     setError(null)
-    fn().then(load, (e: unknown) => setError(String(e)))
+    fn().then(load, (e: unknown) => setError(errorText(e)))
   }
 
   const stale = Date.now() - lastTickAt > 3 * 60_000
@@ -309,7 +310,7 @@ export default function Automation({ focusJobId, onOpenConversation }: { focusJo
               </div>
               <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                 {t('Báo kết quả về')}
-                <DeliverySelect value={j.deliver.channel} onChange={(channel) => act(() => window.api.jobs.update(j.id, { deliver: { ...j.deliver, channel } }))} />
+                <DeliverySelect value={j.deliver.channel} onChange={(channel) => act(() => api.jobs.update.mutate({ id: j.id, patch: { deliver: { ...j.deliver, channel } } }))} />
                 {j.deliver.conversationId && (
                   <button className="text-indigo-600 hover:underline" onClick={() => onOpenConversation(j.deliver.conversationId!)}>
                     {j.deliver.channel === 'telegram' ? t('Mở phiên dự phòng') : t('Mở phiên chat')}
@@ -318,16 +319,16 @@ export default function Automation({ focusJobId, onOpenConversation }: { focusJo
               </div>
               {j.lastStatus === 'error' && j.lastError && <p className="text-sm text-red-600">{j.lastError}</p>}
               <div className="flex flex-wrap gap-2">
-                <Button variant="secondary" disabled={j.running} onClick={() => act(() => window.api.jobs.run(j.id))}>
+                <Button variant="secondary" disabled={j.running} onClick={() => act(() => api.jobs.run.mutate(j.id))}>
                   {t('Chạy ngay')}
                 </Button>
-                <Button variant="secondary" onClick={() => act(() => window.api.jobs.update(j.id, { enabled: !j.enabled }))}>
+                <Button variant="secondary" onClick={() => act(() => api.jobs.update.mutate({ id: j.id, patch: { enabled: !j.enabled } }))}>
                   {j.enabled ? t('Tạm dừng') : t('Tiếp tục')}
                 </Button>
                 <Button variant="secondary" aria-expanded={open === j.id} onClick={() => setOpen(open === j.id ? null : j.id)}>
                   {t('Báo cáo')}
                 </Button>
-                <Button variant="danger" onClick={() => confirm(t('Xoá "{name}" và lịch sử của nó?', { name: j.name })) && act(() => window.api.jobs.remove(j.id))}>
+                <Button variant="danger" onClick={() => confirm(t('Xoá "{name}" và lịch sử của nó?', { name: j.name })) && act(() => api.jobs.remove.mutate(j.id))}>
                   {t('Xoá')}
                 </Button>
               </div>

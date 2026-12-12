@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Download } from '../../../main/desktop/downloads'
 import { t } from '../../../main/desktop/i18n'
 import { Icon } from '../ui'
+import { api, onEvent } from '../api'
 
 const SHOW_MS = 10_000
 
@@ -15,7 +16,7 @@ export function DownloadToasts(): React.ReactNode {
 
   useEffect(
     () =>
-      window.api.downloads.onChanged((list) => {
+      onEvent('downloads:changed', (list) => {
         const ended = list.filter((d) => (d.state === 'completed' || d.state === 'interrupted') && seen.current.get(d.id) !== d.state)
         for (const d of list) seen.current.set(d.id, d.state)
         if (!ended.length) return
@@ -49,13 +50,13 @@ export function DownloadToasts(): React.ReactNode {
             {ok && (
               <div className="mt-2.5 flex gap-2 pl-7">
                 <button
-                  onClick={() => void window.api.downloads.open(d.id).then(() => close(d.id))}
+                  onClick={() => void api.downloads.open.mutate(d.id).then(() => close(d.id))}
                   className="rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-indigo-700"
                 >
                   {t('Mở tệp')}
                 </button>
                 <button
-                  onClick={() => void window.api.downloads.show(d.id).then(() => close(d.id))}
+                  onClick={() => void api.downloads.show.mutate(d.id).then(() => close(d.id))}
                   className="rounded-md px-2.5 py-1 text-xs font-medium text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50"
                 >
                   {t('Mở thư mục')}

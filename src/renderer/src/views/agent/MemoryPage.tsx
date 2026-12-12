@@ -2,9 +2,10 @@ import { t } from '../../../../main/desktop/i18n'
 import { useCallback, useEffect, useState } from 'react'
 import { Button, inputClass } from '../../ui'
 import { Card, errorText, Page } from '../form'
+import { api, onEvent, type Outputs } from '../../api'
 
 type Target = 'user' | 'memory'
-type MemoryState = Awaited<ReturnType<typeof window.api.memory.get>>
+type MemoryState = Outputs['memory']['get']
 
 const STORES: { target: Target; title: string; hint: string }[] = [
   {
@@ -30,7 +31,7 @@ export default function MemoryPage(): React.ReactNode {
 
   const load = useCallback(
     () =>
-      void window.api.memory.get().then((d) => {
+      void api.memory.get.query().then((d) => {
         setData(d)
         setDraft({ user: d.user, memory: d.memory })
       }),
@@ -38,13 +39,13 @@ export default function MemoryPage(): React.ReactNode {
   )
   useEffect(() => {
     load()
-    return window.api.memory.onChanged(load)
+    return onEvent('memory:changed', load)
   }, [load])
 
   if (!data) return null
   const save = (target: Target): void => {
     setStatus((s) => ({ ...s, [target]: '' }))
-    window.api.memory.set(target, draft[target]).then(
+    api.memory.set.mutate({ target, text: draft[target] }).then(
       () => {
         setStatus((s) => ({ ...s, [target]: t('Đã lưu') }))
         load()

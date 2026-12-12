@@ -4,6 +4,7 @@ import type { Service, Workspace } from '../../../main/desktop/recipes'
 import { Button, Dialog, ICON_ACCEPT, inputClass, readIcon, ServiceIcon, Switch, WorkspaceMark } from '../ui'
 import { AddServiceDialog } from './AddService'
 import { errorText } from './form'
+import { api } from '../api'
 
 /**
  * Ferdium's "Your workspaces": a list with a create box, and per workspace its name and which services it holds.
@@ -70,7 +71,7 @@ export function WorkspaceList({
   const create = async (): Promise<void> => {
     setError(null)
     try {
-      const w = await window.api.workspaces.add(name.trim())
+      const w = await api.workspaces.add.mutate(name.trim())
       setName('')
       await onChanged()
       onCreated(w.id)
@@ -152,16 +153,16 @@ export function EditWorkspace({
 
   const save = (): Promise<void> =>
     run(async () => {
-      if (name.trim() && name.trim() !== ws.name) await window.api.workspaces.rename(ws.id, name.trim())
-      if (icon !== ws.icon) await window.api.workspaces.setIcon(ws.id, icon)
+      if (name.trim() && name.trim() !== ws.name) await api.workspaces.rename.mutate({ id: ws.id, name: name.trim() })
+      if (icon !== ws.icon) await api.workspaces.setIcon.mutate({ id: ws.id, icon })
       for (const s of services) {
         const want = inWs(s) ? ws.id : s.workspaceId === ws.id ? null : s.workspaceId
-        if (want !== s.workspaceId) await window.api.services.update(s.id, { workspaceId: want })
+        if (want !== s.workspaceId) await api.services.update.mutate({ id: s.id, patch: { workspaceId: want } })
       }
     })
 
   const remove = (): void => {
-    if (confirm(t('Xoá workspace "{name}"? Các dịch vụ trong đó vẫn giữ nguyên.', { name: ws.name }))) void run(() => window.api.workspaces.remove(ws.id))
+    if (confirm(t('Xoá workspace "{name}"? Các dịch vụ trong đó vẫn giữ nguyên.', { name: ws.name }))) void run(() => api.workspaces.remove.mutate(ws.id))
   }
 
   return (

@@ -2,11 +2,12 @@ import { t } from '../../../../main/desktop/i18n'
 import { useEffect, useState } from 'react'
 import type { PendingApproval } from '../../../../main/agent/permissions/approvals'
 import { Button, inputClass } from '../../ui'
+import { api, onEvent } from '../../api'
 
 /** One write the agent wants to make, waiting for the user. The choices stay English on purpose (the user's call). */
 function ApprovalCard({ p }: { p: PendingApproval }): React.ReactNode {
   const [note, setNote] = useState('')
-  const decide = (allow: boolean, session = false): void => void window.api.approvals.decide(p.id, { allow, session, note: allow ? undefined : note })
+  const decide = (allow: boolean, session = false): void => void api.approvals.decide.mutate({ id: p.id, decision: { allow, session, note: allow ? undefined : note } })
   return (
     <div role="alertdialog" aria-label={t('Cần duyệt')} className="space-y-2 rounded-lg bg-amber-50 p-3 text-sm ring-1 ring-amber-300">
       <div className="flex flex-wrap items-baseline gap-x-2">
@@ -42,9 +43,9 @@ function ApprovalCard({ p }: { p: PendingApproval }): React.ReactNode {
 export default function Approvals(): React.ReactNode {
   const [list, setList] = useState<PendingApproval[]>([])
   useEffect(() => {
-    const load = (): void => void window.api.approvals.list().then(setList)
+    const load = (): void => void api.approvals.list.query().then(setList)
     load()
-    return window.api.approvals.onChanged(load)
+    return onEvent('approvals:changed', load)
   }, [])
   if (!list.length) return null
   return (

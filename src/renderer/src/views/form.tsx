@@ -2,6 +2,7 @@ import { t } from '../../../main/desktop/i18n'
 import { useEffect, useRef, useState } from 'react'
 import type { AppSettings } from '../../../main/desktop/settings'
 import { Button } from '../ui'
+import { api } from '../api'
 
 export function Field({ label, children }: { label: string; children: React.ReactNode }): React.ReactNode {
   return (
@@ -37,7 +38,8 @@ export const Page = ({ title, children, wide = false }: { title: string; childre
 type Secrets = { llmApiKey?: string; telegramBotToken?: string }
 type HasSecret = { llmApiKeys: Record<string, boolean>; telegramBotToken: boolean }
 
-export const errorText = (e: unknown): string => String(e).replace(/^Error: (Error invoking remote method '[^']+': )?(Error: )?/, '')
+/** The message main threw, for showing to the user */
+export const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 /**
  * The settings a page edits, saved with its own button. Only fields changed on this page are sent, since the top
@@ -50,7 +52,7 @@ export function useSettingsForm() {
   const loaded = useRef<AppSettings | null>(null)
 
   useEffect(() => {
-    void window.api.settings.get().then((r) => {
+    void api.settings.get.query().then((r) => {
       setS(r.settings)
       loaded.current = r.settings
       setHasSecret(r.secrets)
@@ -70,13 +72,13 @@ export function useSettingsForm() {
     const patch = Object.fromEntries(Object.entries(s).filter(([k, v]) => v !== loaded.current?.[k as keyof AppSettings]))
     const given = Object.fromEntries(Object.entries(secrets).filter(([, v]) => v)) as Secrets
     try {
-      await window.api.settings.update(patch, given)
+      await api.settings.update.mutate({ patch, secrets: given })
     } catch (e) {
       setStatus({ saved: false, error: errorText(e) })
       return false
     }
     loaded.current = s
-    setHasSecret((await window.api.settings.get()).secrets)
+    setHasSecret((await api.settings.get.query()).secrets)
     setStatus({ saved: true, error: '' })
     setTimeout(() => setStatus((st) => ({ ...st, saved: false })), 2000)
     return true

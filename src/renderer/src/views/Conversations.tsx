@@ -2,6 +2,7 @@ import { t } from '../../../main/desktop/i18n'
 import { useEffect, useRef, useState } from 'react'
 import type { Conversation } from '../../../main/desktop/db'
 import { Button, timeAgo } from '../ui'
+import { api, onEvent } from '../api'
 
 /** The sidebar shows this many; older conversations are on the "all conversations" page, as in Claude. */
 export const SIDEBAR_CONVERSATIONS = 15
@@ -120,10 +121,10 @@ export function AllConversations({ current, onNew, ...actions }: { current: stri
   const [list, setList] = useState<Conversation[] | null>(null)
   const [query, setQuery] = useState('')
 
-  const reload = (): void => void window.api.chat.list(1000).then(setList)
+  const reload = (): void => void api.chat.list.query(1000).then(setList)
   useEffect(() => {
     reload()
-    return window.api.chat.onTitled(reload)
+    return onEvent('chat:titled', reload)
   }, [])
 
   const q = fold(query.trim())

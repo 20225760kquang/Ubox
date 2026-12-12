@@ -1,6 +1,8 @@
 import { t } from '../../../main/desktop/i18n'
 import { useEffect, useRef, useState } from 'react'
 import type { AppSettings } from '../../../main/desktop/settings'
+import { api, onEvent } from '../api'
+import { errorText } from './form'
 
 const MAX_IMAGES = 4
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024
@@ -82,13 +84,13 @@ export function Composer({
   const textarea = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
-    void window.api.settings.get().then((r) => setS(r.settings))
+    void api.settings.get.query().then((r) => setS(r.settings))
     // the chat view stays mounted, so follow model changes made in Settings
-    return window.api.settings.onChanged(setS)
+    return onEvent('settings:changed', setS)
   }, [])
 
   const save = (patch: Partial<AppSettings>): void => {
-    void window.api.settings.update(patch).then(setS, (e) => onError(String(e)))
+    void api.settings.update.mutate({ patch }).then(setS, (e) => onError(errorText(e)))
   }
 
   const resize = (): void => {

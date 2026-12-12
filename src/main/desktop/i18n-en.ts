@@ -2,6 +2,7 @@
 export const EN: Record<string, string> = {
   "Trang yêu cầu đăng nhập hoặc xác minh. Hãy mở dịch vụ trong Ubox và đăng nhập lại.": "The page asks you to sign in or verify. Open the service in Ubox and sign in again.",
   "Đọc trang quá thời gian": "Reading the page timed out",
+  "Dữ liệu không hợp lệ": "Invalid data",
   "Thời lượng không hợp lệ: \"{value}\". Dùng dạng 30m, 2h, 1d.": "Invalid duration: \"{value}\". Use 30m, 2h, 1d.",
   "Thời lượng phải từ 1 phút trở lên": "Duration must be at least 1 minute",
   "Giá trị cron \"{value}\" ngoài khoảng {min}-{max}": "Cron value \"{value}\" is outside {min}-{max}",

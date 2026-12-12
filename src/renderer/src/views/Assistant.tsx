@@ -13,6 +13,8 @@ import { isSafeHref, Markdown } from './Markdown'
 import { Composer } from './Composer'
 import Approvals from './agent/Approvals'
 import { AllConversations, ConversationRow, SIDEBAR_CONVERSATIONS } from './Conversations'
+import { api, onEvent } from '../api'
+import { errorText } from './form'
 
 const SUGGESTIONS = [
   'Theo dõi group Facebook tôi hay xem',
@@ -161,13 +163,13 @@ export default function Assistant({ target }: { target: AgentTarget | null }): R
   const stick = useRef(true)
 
   // One more than shown, to know whether older conversations exist
-  const reloadList = useCallback(() => void window.api.chat.list(SIDEBAR_CONVERSATIONS + 1).then(setConversations), [])
+  const reloadList = useCallback(() => void api.chat.list.query(SIDEBAR_CONVERSATIONS + 1).then(setConversations), [])
 
   useEffect(() => {
     reloadList()
     const offs = [
-      window.api.chat.onStep((s) => setSteps((prev) => [...prev, s])),
-      window.api.chat.onStarted(({ conversationId, channel }) => {
+      onEvent('agent:step', (s) => setSteps((prev) => [...prev, s])),
+      onEvent('chat:started', ({ conversationId, channel }) => {
         // A conversation started from Telegram only shows up in the list; it never takes over this window
         if (!channel) {
           currentRef.current = conversationId
@@ -175,12 +177,12 @@ export default function Assistant({ target }: { target: AgentTarget | null }): R
         }
         reloadList()
       }),
-      window.api.chat.onUpdated(({ conversationId }) => {
+      onEvent('chat:updated', ({ conversationId }) => {
         reloadList()
-        if (conversationId === currentRef.current && !busyRef.current) void window.api.chat.get(conversationId).then(setMessages)
+        if (conversationId === currentRef.current && !busyRef.current) void api.chat.get.query(conversationId).then(setMessages)
       }),
-      window.api.chat.onTitled(reloadList),
-      window.api.chat.onDelta(({ text, fresh }) => {
+      onEvent('chat:titled', reloadList),
+      onEvent('chat:delta', ({ text, fresh }) => {
         if (fresh) {
           // A new model call: what it wrote before calling tools was a preamble, not the answer
           const note = draftRef.current.trim()
@@ -209,7 +211,7 @@ export default function Assistant({ target }: { target: AgentTarget | null }): R
     setCurrent(id)
     setError(null)
     stick.current = true
-    setMessages(id ? await window.api.chat.get(id) : [])
+    setMessages(id ? await api.chat.get.query(id) : [])
   }
 
   const ask = async (text: string, images: string[] = []): Promise<void> => {
@@ -220,14 +222,14 @@ export default function Assistant({ target }: { target: AgentTarget | null }): R
     setError(null)
     stick.current = true
     try {
-      const { conversationId } = await window.api.chat.send(current, text.trim(), images)
+      const { conversationId } = await api.chat.send.mutate({ conversationId: current, text: text.trim(), images })
       setCurrent(conversationId)
-      setMessages(await window.api.chat.get(conversationId))
+      setMessages(await api.chat.get.query(conversationId))
     } catch (e) {
       const id = currentRef.current
       // A stopped reply is saved in the conversation (with any partial text), so show it there, not as an error
-      if (/abort/i.test(String(e)) && id) setMessages(await window.api.chat.get(id))
-      else setError(String(e))
+      if (/abort/i.test(String(e)) && id) setMessages(await api.chat.get.query(id))
+      else setError(errorText(e))
     } finally {
       resetDraft()
       setBusy(false)
@@ -237,9 +239,9 @@ export default function Assistant({ target }: { target: AgentTarget | null }): R
 
   const rename = async (id: string, title: string): Promise<void> => {
     try {
-      await window.api.chat.rename(id, title)
+      await api.chat.rename.mutate({ id, title })
     } catch (e) {
-      setError(String(e))
+      setError(errorText(e))
     }
     reloadList()
   }
@@ -247,7 +249,7 @@ export default function Assistant({ target }: { target: AgentTarget | null }): R
   const rowActions = { onOpen: (id: string) => void open(id), onRename: rename, onRemove: (id: string) => void remove(id) }
 
   const remove = async (id: string): Promise<void> => {
-    await window.api.chat.remove(id)
+    await api.chat.remove.mutate(id)
     if (id === current) await open(null)
     reloadList()
   }
@@ -385,7 +387,7 @@ export default function Assistant({ target }: { target: AgentTarget | null }): R
           </div>
         )}
         <Approvals />
-        <Composer busy={busy} onSend={(text, images) => void ask(text, images)} onStop={() => void window.api.chat.stop()} onError={setError} />
+        <Composer busy={busy} onSend={(text, images) => void ask(text, images)} onStop={() => void api.chat.stop.mutate()} onError={setError} />
           </>
         )}
       </section>

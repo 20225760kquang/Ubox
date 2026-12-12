@@ -5,6 +5,7 @@ import type { AppSettings } from '../../../../main/desktop/settings'
 import { inputClass } from '../../ui'
 import { ModelSelect } from '../ModelSelect'
 import { Card, Field, Page, SaveBar, useSettingsForm } from '../form'
+import { api } from '../../api'
 
 const EFFORTS: { value: AppSettings['llmEffort']; label: string }[] = [
   { value: '', label: 'Mặc định của model' },
@@ -26,7 +27,7 @@ export default function ModelPage(): React.ReactNode {
   useEffect(() => {
     if (!provider) return
     // Only for the dropdown; typing a model id still works when the list cannot load. Waits for the base URL to settle.
-    const timer = setTimeout(() => void window.api.ai.models(provider, baseUrl).then(setModels, () => setModels([])), baseUrl === undefined ? 0 : 500)
+    const timer = setTimeout(() => void api.ai.models.query({ providerId: provider, baseUrl }).then(setModels, () => setModels([])), baseUrl === undefined ? 0 : 500)
     return () => clearTimeout(timer)
   }, [provider, providerHasKey, baseUrl])
 

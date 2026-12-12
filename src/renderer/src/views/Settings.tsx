@@ -4,6 +4,7 @@ import type { AppSettings } from '../../../main/desktop/settings'
 import { RecoveryCode } from './LockScreen'
 import { Button, inputClass } from '../ui'
 import { Field, SaveBar, useSettingsForm } from './form'
+import { api } from '../api'
 
 function AppLockSection(): React.ReactNode {
   const [enabled, setEnabled] = useState(false)
@@ -13,12 +14,12 @@ function AppLockSection(): React.ReactNode {
   const [code, setCode] = useState<string | null>(null)
 
   useEffect(() => {
-    void window.api.lock.status().then((s) => setEnabled(s.enabled))
+    void api.lock.status.query().then((s) => setEnabled(s.enabled))
   }, [])
 
   const apply = async (password: string): Promise<void> => {
     try {
-      setCode(await window.api.lock.set(password, current))
+      setCode(await api.lock.set.mutate({ next: password, current }))
       setEnabled(Boolean(password))
       setCurrent('')
       setNext('')
@@ -90,7 +91,7 @@ export default function Settings(): React.ReactNode {
                 type="button"
                 onClick={(e) => {
                   e.preventDefault()
-                  void window.api.downloads.chooseDir().then((dir) => dir && set('downloadDir', dir))
+                  void api.downloads.chooseDir.mutate().then((dir) => dir && set('downloadDir', dir))
                 }}
               >
                 {t('Chọn')}

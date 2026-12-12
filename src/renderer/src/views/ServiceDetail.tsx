@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { recipeOf, type Service, type ServiceOptions, type Workspace } from '../../../main/desktop/recipes'
 import { Button, Dialog, ICON_ACCEPT, inputClass, readIcon, ServiceIcon, Switch } from '../ui'
 import { errorText } from './form'
+import { api } from '../api'
 
 const SWITCHES = [
   ['notifications', 'Thông báo'],
@@ -52,17 +53,17 @@ export function ServiceDetail({
     run(() => {
       // Only what changed: the page (e.g. its account picture) may have updated other options meanwhile
       const changed = Object.fromEntries(Object.entries(options).filter(([k, v]) => s.options[k as keyof ServiceOptions] !== v))
-      return window.api.services.update(s.id, {
+      return api.services.update.mutate({ id: s.id, patch: {
         ...(name.trim() && name.trim() !== s.name && { name: name.trim() }),
         ...(url.trim() !== (s.url ?? '') && { url: url.trim() || null }),
         ...(workspaceId !== s.workspaceId && { workspaceId }),
         ...(enabled !== s.enabled && { enabled }),
         ...(Object.keys(changed).length > 0 && { options: changed })
-      })
+      } })
     })
 
   const remove = (): void => {
-    if (confirm(t('Xoá "{name}"? Phiên đăng nhập của dịch vụ này cũng bị xoá.', { name: s.name }))) void run(() => window.api.services.remove(s.id))
+    if (confirm(t('Xoá "{name}"? Phiên đăng nhập của dịch vụ này cũng bị xoá.', { name: s.name }))) void run(() => api.services.remove.mutate(s.id))
   }
 
   return (

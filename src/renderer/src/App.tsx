@@ -18,6 +18,7 @@ import LockScreen from './views/LockScreen'
 import { Icon, ServiceIcon, WorkspaceMark } from './ui'
 import googleMark from './assets/google.svg'
 import uboxLogo from './assets/ubox.svg'
+import { api, onEvent } from './api'
 
 type View = 'assistant' | 'settings' | 'services' | 'workspaces' | `service:${string}`
 
@@ -79,7 +80,7 @@ export default function App(): React.ReactNode {
   // Switching language re-renders the whole tree; webviews keep running since their props do not change
   useEffect(
     () =>
-      window.api.settings.onChanged((s) => {
+      onEvent('settings:changed', (s) => {
         setLang(s.language)
         document.documentElement.lang = s.language
         setLangState(getLang())
@@ -115,14 +116,14 @@ export default function App(): React.ReactNode {
   const webviews = useRef(new Map<string, WebviewTag>())
 
   const reloadServices = useCallback(async () => {
-    const [s, w] = await Promise.all([window.api.services.list(), window.api.workspaces.list()])
+    const [s, w] = await Promise.all([api.services.list.query(), api.workspaces.list.query()])
     setServices(s)
     setWorkspaces(w)
   }, [])
 
   useEffect(() => {
     void reloadServices()
-    void window.api.lock.status().then((s) => setLocked(s.locked))
+    void api.lock.status.query().then((s) => setLocked(s.locked))
   }, [reloadServices])
 
   // Covers every way of arriving at a service, including the agent navigating there
@@ -153,7 +154,7 @@ export default function App(): React.ReactNode {
 
   useEffect(() => {
     const tick = async (): Promise<void> => {
-      const minutes = (await window.api.settings.get()).settings.hibernateMinutes
+      const minutes = (await api.settings.get.query()).settings.hibernateMinutes
       if (minutes <= 0) return
       const cutoff = Date.now() - minutes * 60_000
       const idle = services.filter(
@@ -167,9 +168,9 @@ export default function App(): React.ReactNode {
 
   useEffect(() => {
     const offs = [
-      window.api.lock.onChanged(setLocked),
-      window.api.services.onChanged(() => void reloadServices()),
-      window.api.onNavigate((t) => {
+      onEvent('lock:changed', setLocked),
+      onEvent('services:changed', () => void reloadServices()),
+      onEvent('navigate', (t) => {
         // Cron now lives in the assistant's area
         if (t.view === 'automation') return openAgent('cron', t.itemId)
         setView(t.view as View)
@@ -202,7 +203,7 @@ export default function App(): React.ReactNode {
 
   const runCommand = (name: string): void => {
     if (locked !== false) return
-    if (name === 'lock') return void window.api.lock.now()
+    if (name === 'lock') return void api.lock.now.mutate()
     if (name === 'next' || name === 'prev') {
       if (!shown.length) return
       const at = shown.findIndex((s) => s.id === current?.id)
@@ -223,12 +224,12 @@ export default function App(): React.ReactNode {
   }
   const dropOn = (target: string): void => {
     if (!dragged.current || dragged.current === target) return
-    void window.api.services.reorder(moveTo(services.map((s) => s.id), dragged.current, target)).then(reloadServices)
+    void api.services.reorder.mutate(moveTo(services.map((s) => s.id), dragged.current, target)).then(reloadServices)
   }
 
   const commandRef = useRef(runCommand)
   commandRef.current = runCommand
-  useEffect(() => window.api.onCommand((name) => commandRef.current(name)), [])
+  useEffect(() => onEvent('command', (name) => commandRef.current(name)), [])
   useEffect(() => setFinding(false), [view])
 
   return (
@@ -428,6 +429,5 @@ export default function App(): React.ReactNode {
         />
       )}
     </div>
-    </>
-  )
+    </>)
 }

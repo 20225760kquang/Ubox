@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import type { BotStatus } from '../../../../main/agent/channels/telegram-bot'
 import { inputClass } from '../../ui'
 import { Card, Field, Page, SaveBar, useSettingsForm } from '../form'
+import { api, onEvent } from '../../api'
 
 function BotState({ bot }: { bot: BotStatus }): React.ReactNode {
   const tone = bot.state === 'error' ? 'text-red-600' : bot.state === 'connected' && !bot.error ? 'text-green-700' : bot.state === 'connected' ? 'text-amber-800' : 'text-slate-400'
@@ -28,8 +29,8 @@ export default function ChannelsPage(): React.ReactNode {
   const [bot, setBot] = useState<BotStatus>({ state: 'off' })
 
   useEffect(() => {
-    void window.api.telegramBot.status().then(setBot)
-    return window.api.telegramBot.onStatus(setBot)
+    void api.telegramBot.status.query().then(setBot)
+    return onEvent('telegramBot:status', setBot)
   }, [])
 
   if (!s) return null

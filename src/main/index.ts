@@ -1,7 +1,9 @@
 import { locale, setLang, t } from './desktop/i18n'
 import './desktop/env'
 import { join } from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, safeStorage, shell, Tray } from 'electron'
+import { z } from 'zod'
+import { createIPCHandler } from 'electron-trpc/main'
+import { app, BrowserWindow, dialog, Menu, nativeImage, nativeTheme, Notification, powerMonitor, safeStorage, shell, Tray } from 'electron'
 import { Db, type Delivery, type Job } from './desktop/db'
 import { SettingsStore, type AppSettings, type SecretCodec } from './desktop/settings'
 import { Webviews } from './desktop/connectors/social'
@@ -35,6 +37,7 @@ import { CRON_RUN_TOOLS, REVIEW_TOOLS } from './agent/tools'
 import { Approvals, type Decision } from './agent/permissions/approvals'
 import type { WriteRequest } from './agent/permissions/classify'
 import { pausableDeadline } from './agent/cron/deadline'
+import { events, procedure, router, send } from './ipc/trpc'
 import trayIcon from '../../build/icon.png?asset'
 
 const here = import.meta.dirname
@@ -69,7 +72,6 @@ let webviewsRef: Webviews | null = null
 let tray: Tray | null = null
 let quitting = false
 let closeToTray = (): boolean => false
-const send = (channel: string, ...args: unknown[]): void => win?.webContents.send(channel, ...args)
 
 function createWindow(webviews: Webviews): BrowserWindow {
   const w = new BrowserWindow({
@@ -136,7 +138,8 @@ app.on('before-quit', () => {
   quitting = true
 })
 
-void app.whenReady().then(async () => {
+/** Sets the app up once Electron is ready; returns the IPC router so its type can be shared with the renderer. */
+async function start() {
   const tracing = enableTracing()
   if (tracing.length) console.log('[trace] on:', tracing.join(', '))
   const db = new Db(join(app.getPath('userData'), 'unify.db'))
@@ -306,55 +309,8 @@ void app.whenReady().then(async () => {
   })
 
 
-  ipcMain.handle('settings:get', () => ({
-    settings: settings.get(),
-    secrets: {
-      llmApiKeys: Object.fromEntries(PROVIDERS.map((p) => [p.id, Boolean(settings.llmKey(p.id))])),
-      telegramBotToken: settings.hasSecret('telegramBotToken')
-    }
-  }))
-  ipcMain.handle(
-    'settings:update',
-    async (_e, patch: Partial<AppSettings>, secrets: { llmApiKey?: string; telegramBotToken?: string } = {}) => {
-      if (patch.telegramBotUsers !== undefined && String(patch.telegramBotUsers).length > 200) throw new Error(t('Danh sách user ID quá dài'))
-      if (secrets.telegramBotToken && !/^\d{5,15}:[\w-]{30,}$/.test(secrets.telegramBotToken.trim()))
-        throw new Error(t('Bot token không đúng dạng 123456789:ABC… (lấy từ @BotFather)'))
-      if (patch.llmBaseUrl !== undefined && patch.llmBaseUrl.trim()) {
-        const url = normalizeBaseUrl(String(patch.llmBaseUrl))
-        if (!url) throw new Error(t('Base URL cần dạng http(s)://máy:cổng/v1'))
-        patch = { ...patch, llmBaseUrl: url }
-      }
-      const next = settings.update(patch)
-      if (patch.autoStart !== undefined) setAutoStart(next.autoStart)
-      nativeTheme.themeSource = next.theme
-      await Promise.all(db.listServices().map((svc) => webviews.configure(svc)))
-      // The key belongs to the provider being saved alongside it
-      if (secrets.llmApiKey !== undefined) await settings.setSecret(`llmApiKey:${next.llmProvider}`, secrets.llmApiKey)
-      if (secrets.telegramBotToken !== undefined) await settings.setSecret('telegramBotToken', secrets.telegramBotToken.trim())
-      if (secrets.telegramBotToken !== undefined || ['telegramBotEnabled', 'telegramBotUsers', 'httpProxy'].some((k) => k in patch)) startTelegramBot()
-      if (patch.language !== undefined) {
-        setLang(next.language)
-        setAppMenu((name) => send('command', name))
-        setTrayMenu()
-      }
-      send('settings:changed', next)
-      return next
-    }
-  )
 
-  ipcMain.handle('ai:models', (_e, providerId: string, baseUrl?: string) => listModels(settings, String(providerId), baseUrl === undefined ? undefined : String(baseUrl)))
 
-  ipcMain.handle('chat:list', (_e, limit?: number) => db.listConversations(limit === undefined ? undefined : Number(limit)))
-  ipcMain.handle('chat:rename', (_e, id: string, title: string) => {
-    const name = String(title).replace(/\s+/g, ' ').trim()
-    if (!name || name.length > 100) throw new Error(t('Tên cuộc trò chuyện cần 1–100 ký tự'))
-    db.renameConversation(String(id), name, true)
-  })
-  ipcMain.handle('chat:get', (_e, id: string) => db.getChat(String(id)))
-  ipcMain.handle('chat:delete', (_e, id: string) => {
-    releaseChatBrowser(String(id), 0)
-    db.deleteConversation(String(id))
-  })
   // One agent run at a time; the chat UI disables sending while busy
   let running: AbortController | null = null
   /**
@@ -453,24 +409,6 @@ void app.whenReady().then(async () => {
     }
   }
 
-  ipcMain.handle('chat:send', async (_e, conversationId: string | null, text: string, images?: unknown) => {
-    const pictures = validateImages(images)
-    if (!String(text).trim() && !pictures.length) throw new Error(t('Tin nhắn trống'))
-    running = new AbortController()
-    browser.touched = false
-    try {
-      return await runConversation(conversationId ? String(conversationId) : null, String(text), pictures, {
-        signal: running.signal,
-        onStep: (step) => send('agent:step', step),
-        onText: (text, fresh) => send('chat:delta', { text, fresh })
-      })
-    } finally {
-      running = null
-      // The agent switched to a service to work in it; bring the user back to read the answer
-      if (browser.touched) send('navigate', { view: 'assistant' })
-    }
-  })
-  ipcMain.handle('chat:stop', () => running?.abort())
 
   const telegramChatKey = (chatId: number): string => `telegramBot:conversation:${chatId}`
   const startTelegramBot = (): void => {
@@ -507,88 +445,13 @@ void app.whenReady().then(async () => {
     })
     void telegramBot.start()
   }
-  ipcMain.handle('telegramBot:status', () => telegramStatus)
   startTelegramBot()
-
-
-  ipcMain.handle('services:list', () => db.listServices())
-  ipcMain.handle('services:add', async (_e, recipe: Source, name: string, workspaceId?: string | null, url?: string, icon?: string) => {
-    if (!SOURCES.includes(recipe)) throw new Error(t('Nền tảng không hợp lệ'))
-    if (recipe === 'custom' && !isHttpsUrl(String(url))) throw new Error(t('URL phải là địa chỉ https:// hợp lệ'))
-    if (icon) checkOptions({ icon: String(icon) })
-    let svc = db.addService({
-      recipe,
-      name: String(name).trim() || (recipe === 'custom' ? new URL(String(url)).hostname : recipeName(recipe)),
-      workspaceId: workspaceId ?? null,
-      url: recipe === 'custom' ? String(url) : null
-    })
-    if (icon) {
-      db.updateService(svc.id, { options: { icon: String(icon) } })
-      svc = db.getService(svc.id)!
-    }
-    await webviews.configure(svc)
-    return svc
-  })
-  ipcMain.handle('customApps:list', () => db.listCustomApps())
-  ipcMain.handle('customApps:add', (_e, name: string, url: string, icon: string) => {
-    const n = String(name).replace(/\s+/g, ' ').trim()
-    if (!n || n.length > 40) throw new Error(t('Tên cần 1–40 ký tự'))
-    if (!isHttpsUrl(String(url))) throw new Error(t('URL phải là địa chỉ https:// hợp lệ'))
-    if (icon) checkOptions({ icon: String(icon) })
-    return db.addCustomApp({ name: n, url: String(url), icon: icon ? String(icon) : '' })
-  })
-  ipcMain.handle('customApps:remove', (_e, id: string) => db.removeCustomApp(String(id)))
-  ipcMain.handle(
-    'services:update',
-    async (_e, id: string, patch: ServicePatch) => {
-      if (patch.url && !isHttpsUrl(patch.url)) throw new Error(t('URL phải là địa chỉ https:// hợp lệ'))
-      if ('url' in patch && !patch.url && db.getService(String(id))?.recipe === 'custom') throw new Error(t('Web app tuỳ chỉnh phải có URL'))
-      if (patch.options) checkOptions(patch.options)
-      db.updateService(String(id), patch)
-      const svc = db.getService(String(id))
-      if (svc) await webviews.configure(svc)
-    }
-  )
-  ipcMain.handle('services:remove', async (_e, id: string) => {
-    db.removeService(String(id))
-    await webviews.remove(String(id))
-  })
-  ipcMain.handle('services:reorder', (_e, ids: string[]) => db.reorderServices(ids.map(String)))
-
-  // Only files this app downloaded: the renderer names a download, never a path
-  ipcMain.handle('downloads:show', (_e, id: string) => {
-    const d = downloads.find(String(id))
-    if (d?.savePath) shell.showItemInFolder(d.savePath)
-  })
-  ipcMain.handle('downloads:open', async (_e, id: string) => {
-    const d = downloads.find(String(id))
-    if (d?.state !== 'completed' || !d.savePath) return
-    const err = await shell.openPath(d.savePath)
-    if (err) throw new Error(err)
-  })
-  ipcMain.handle('downloads:chooseDir', async () => {
-    const r = await dialog.showOpenDialog(win!, { properties: ['openDirectory', 'createDirectory'] })
-    return r.canceled ? null : r.filePaths[0]
-  })
 
   const lock = new AppLock(db)
   const lockNow = (): void => {
     lock.lock()
     send('lock:changed', lock.locked)
   }
-  ipcMain.handle('lock:status', () => ({ enabled: lock.enabled, locked: lock.locked }))
-  ipcMain.handle('lock:now', lockNow)
-  ipcMain.handle('lock:set', (_e, next: string, current: string) => lock.setPassword(String(next), String(current)))
-  ipcMain.handle('lock:unlock', async (_e, password: string) => {
-    const ok = lock.unlock(String(password))
-    if (!ok) await new Promise((r) => setTimeout(r, 500)) // slows guessing at the keyboard
-    return ok
-  })
-  ipcMain.handle('lock:recover', async (_e, code: string, next: string) => {
-    const newCode = lock.recover(String(code), String(next))
-    if (!newCode) await new Promise((r) => setTimeout(r, 500))
-    return newCode
-  })
   setInterval(() => {
     const minutes = settings.get().lockIdleMinutes
     if (minutes > 0 && lock.enabled && !lock.locked && powerMonitor.getSystemIdleTime() >= minutes * 60) lockNow()
@@ -598,98 +461,269 @@ void app.whenReady().then(async () => {
     ...j,
     running: scheduler.isRunning(j.id)
   })
-  ipcMain.handle('jobs:list', () => ({ jobs: db.listJobs().map(jobView), lastTickAt: scheduler.lastTickAt }))
-  // Cron templates: the built-in ones, then the user's own (kept in settings)
   const userTemplates = (): CronTemplate[] => JSON.parse(db.getSetting('cron:templates') ?? '[]') as CronTemplate[]
-  ipcMain.handle('cronTemplates:list', () => [...BUILTIN_TEMPLATES, ...userTemplates()])
-  ipcMain.handle('cronTemplates:save', (_e, input: Partial<CronTemplate>) => {
-    const tpl = checkTemplate({ ...input })
-    parseSchedule(tpl.schedule) // throws a readable message for a schedule the scheduler would refuse
-    const list = [...userTemplates(), tpl].slice(-50)
-    db.setSetting('cron:templates', JSON.stringify(list))
-    return tpl
-  })
-  ipcMain.handle('cronTemplates:remove', (_e, id: string) =>
-    db.setSetting('cron:templates', JSON.stringify(userTemplates().filter((x) => x.id !== String(id))))
-  )
-  ipcMain.handle('jobs:runs', (_e, id: string) => db.listJobRuns(String(id), 20))
   // A job's task is checked when it is written in the form; jobs the agent makes come from a chat turn already checked
   const guardJob = async (name: unknown, prompt: unknown, ref: string | null): Promise<void> => {
     if (typeof prompt !== 'string' || !prompt.trim()) return
     const v = await guardFor('cron-form', ref, String(name ?? ''))(prompt)
     if (v.block) throw new Error(blockedReply(v.reason))
   }
-  ipcMain.handle('jobs:create', async (_e, input: JobInput) => {
-    await guardJob(input?.name, input?.prompt, null)
-    return jobView(scheduler.create(input))
-  })
-  ipcMain.handle('jobs:update', async (_e, id: string, patch: Partial<JobInput>) => {
-    await guardJob(patch?.name ?? db.getJob(String(id))?.name, patch?.prompt, String(id))
-    return jobView(scheduler.update(String(id), patch))
-  })
-  ipcMain.handle('dashboard:guard', () => db.recentGuardEvents(50))
-  ipcMain.handle('jobs:remove', (_e, id: string) => {
-    approvals.cancel(String(id))
-    scheduler.remove(String(id))
-  })
-  // Dashboard: resources, cron jobs, LLM usage and agent sessions
-  ipcMain.handle('dashboard:system', () => systemSample())
-  ipcMain.handle('dashboard:cron', () => {
-    const totals = db.jobTotals()
-    const services = db.listServices()
-    return db.listJobs().map((j) => ({
-      ...j,
-      running: scheduler.isRunning(j.id),
-      runCount: totals.get(j.id)?.runCount ?? 0,
-      firstRunAt: totals.get(j.id)?.firstRunAt ?? null,
-      accounts: accountsUsed(db.listJobRuns(j.id, 50), services)
-    }))
-  })
-  ipcMain.handle('dashboard:usage', () => {
-    const now = new Date()
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
-    // Rows keep the label they had when recorded; show the current conversation title or job name instead
-    const titles = new Map<string, string>([...db.listConversations().map((c) => [c.id, c.title] as const), ...db.listJobs().map((j) => [j.id, j.name] as const)])
-    return {
-      provider: settings.get().llmProvider,
-      today: db.usageSince(today),
-      week: db.usageSince(Date.now() - 7 * 86_400_000),
-      month: db.usageSince(Date.now() - 30 * 86_400_000),
-      recent: db.recentUsage(50).map((r) => ({ ...r, label: (r.ref && titles.get(r.ref)) || r.label }))
-    }
-  })
-  ipcMain.handle('dashboard:searchReports', (_e, q: unknown) => db.searchMemory(String(q ?? '').slice(0, 200), 20).filter((h) => h.kind === 'report'))
-
-  ipcMain.handle('approvals:list', () => approvals.list())
-  ipcMain.handle('approvals:decide', (_e, id: unknown, d: unknown) => {
-    const x = (d ?? {}) as Partial<Decision>
-    return approvals.decide(String(id), { allow: x.allow === true, session: x.session === true, note: typeof x.note === 'string' ? x.note : undefined })
-  })
-  ipcMain.handle('jobs:run', (_e, id: string) => void scheduler.runNow(String(id)))
   powerMonitor.on('resume', () => scheduler.tick())
 
-  // Memory page: the two memory files, editable by the user, and what the last background review saved
   const isTarget = (x: unknown): x is MemoryTarget => x === 'memory' || x === 'user'
-  ipcMain.handle('memory:get', () => ({
-    memory: memory.text('memory'),
-    user: memory.text('user'),
-    limits: MEMORY_LIMITS,
-    last: JSON.parse(db.getSetting('learning:last') ?? 'null') as { at: number; summary: string } | null,
-    skills: skills.list().map((s) => ({ name: s.name, recipe: s.recipe, description: s.description, origin: s.origin }))
-  }))
-  ipcMain.handle('memory:set', (_e, target: unknown, text: unknown) => {
-    if (!isTarget(target)) throw new Error(t('Kho bộ nhớ không hợp lệ'))
-    memory.setText(target, String(text ?? ''))
-  })
 
-  ipcMain.handle('workspaces:list', () => db.listWorkspaces())
-  ipcMain.handle('workspaces:add', (_e, name: string) => db.addWorkspace(String(name).trim() || 'Workspace'))
-  ipcMain.handle('workspaces:rename', (_e, id: string, name: string) => db.renameWorkspace(String(id), String(name)))
-  ipcMain.handle('workspaces:setIcon', (_e, id: string, icon: string) => {
-    checkOptions({ icon: String(icon) })
-    db.setWorkspaceIcon(String(id), String(icon))
+  const id = z.string()
+  /** An object whose fields the handler checks itself, as before */
+  const fields = <T>() => z.custom<T>((v) => typeof v === 'object' && v !== null && !Array.isArray(v), { message: t('Dữ liệu không hợp lệ') })
+
+  const appRouter = router({
+    events,
+    settings: router({
+      get: procedure.query(() => ({
+        settings: settings.get(),
+        secrets: {
+          llmApiKeys: Object.fromEntries(PROVIDERS.map((p) => [p.id, Boolean(settings.llmKey(p.id))])),
+          telegramBotToken: settings.hasSecret('telegramBotToken')
+        }
+      })),
+      update: procedure
+        .input(z.object({ patch: fields<Partial<AppSettings>>(), secrets: z.object({ llmApiKey: z.string().optional(), telegramBotToken: z.string().optional() }).optional() }))
+        .mutation(async ({ input: { patch, secrets = {} } }) => {
+          if (patch.telegramBotUsers !== undefined && String(patch.telegramBotUsers).length > 200) throw new Error(t('Danh sách user ID quá dài'))
+          if (secrets.telegramBotToken && !/^\d{5,15}:[\w-]{30,}$/.test(secrets.telegramBotToken.trim()))
+            throw new Error(t('Bot token không đúng dạng 123456789:ABC… (lấy từ @BotFather)'))
+          if (patch.llmBaseUrl !== undefined && patch.llmBaseUrl.trim()) {
+            const url = normalizeBaseUrl(String(patch.llmBaseUrl))
+            if (!url) throw new Error(t('Base URL cần dạng http(s)://máy:cổng/v1'))
+            patch = { ...patch, llmBaseUrl: url }
+          }
+          const next = settings.update(patch)
+          if (patch.autoStart !== undefined) setAutoStart(next.autoStart)
+          nativeTheme.themeSource = next.theme
+          await Promise.all(db.listServices().map((svc) => webviews.configure(svc)))
+          // The key belongs to the provider being saved alongside it
+          if (secrets.llmApiKey !== undefined) await settings.setSecret(`llmApiKey:${next.llmProvider}`, secrets.llmApiKey)
+          if (secrets.telegramBotToken !== undefined) await settings.setSecret('telegramBotToken', secrets.telegramBotToken.trim())
+          if (secrets.telegramBotToken !== undefined || ['telegramBotEnabled', 'telegramBotUsers', 'httpProxy'].some((k) => k in patch)) startTelegramBot()
+          if (patch.language !== undefined) {
+            setLang(next.language)
+            setAppMenu((name) => send('command', name))
+            setTrayMenu()
+          }
+          send('settings:changed', next)
+          return next
+        })
+    }),
+    telegramBot: router({ status: procedure.query(() => telegramStatus) }),
+    ai: router({
+      models: procedure
+        .input(z.object({ providerId: z.string(), baseUrl: z.string().optional() }))
+        .query(({ input }) => listModels(settings, input.providerId, input.baseUrl))
+    }),
+    chat: router({
+      list: procedure.input(z.number().int().positive().optional()).query(({ input }) => db.listConversations(input)),
+      rename: procedure.input(z.object({ id, title: z.string() })).mutation(({ input }) => {
+        const name = input.title.replace(/\s+/g, ' ').trim()
+        if (!name || name.length > 100) throw new Error(t('Tên cuộc trò chuyện cần 1–100 ký tự'))
+        db.renameConversation(input.id, name, true)
+      }),
+      get: procedure.input(id).query(({ input }) => db.getChat(input)),
+      remove: procedure.input(id).mutation(({ input }) => {
+        releaseChatBrowser(input, 0)
+        db.deleteConversation(input)
+      }),
+      send: procedure
+        .input(z.object({ conversationId: z.string().nullable(), text: z.string(), images: z.unknown().optional() }))
+        .mutation(async ({ input }) => {
+          const pictures = validateImages(input.images)
+          if (!input.text.trim() && !pictures.length) throw new Error(t('Tin nhắn trống'))
+          running = new AbortController()
+          browser.touched = false
+          try {
+            return await runConversation(input.conversationId || null, input.text, pictures, {
+              signal: running.signal,
+              onStep: (step) => send('agent:step', step),
+              onText: (text, fresh) => send('chat:delta', { text, fresh })
+            })
+          } finally {
+            running = null
+            // The agent switched to a service to work in it; bring the user back to read the answer
+            if (browser.touched) send('navigate', { view: 'assistant' })
+          }
+        }),
+      stop: procedure.mutation(() => running?.abort())
+    }),
+    services: router({
+      list: procedure.query(() => db.listServices()),
+      add: procedure
+        .input(z.object({ recipe: z.string(), name: z.string(), workspaceId: z.string().nullish(), url: z.string().optional(), icon: z.string().optional() }))
+        .mutation(async ({ input: { name, workspaceId, url, icon, ...rest } }) => {
+          const recipe = rest.recipe as Source
+          if (!SOURCES.includes(recipe)) throw new Error(t('Nền tảng không hợp lệ'))
+          if (recipe === 'custom' && !isHttpsUrl(String(url))) throw new Error(t('URL phải là địa chỉ https:// hợp lệ'))
+          if (icon) checkOptions({ icon })
+          let svc = db.addService({
+            recipe,
+            name: name.trim() || (recipe === 'custom' ? new URL(String(url)).hostname : recipeName(recipe)),
+            workspaceId: workspaceId ?? null,
+            url: recipe === 'custom' ? String(url) : null
+          })
+          if (icon) {
+            db.updateService(svc.id, { options: { icon } })
+            svc = db.getService(svc.id)!
+          }
+          await webviews.configure(svc)
+          return svc
+        }),
+      update: procedure.input(z.object({ id, patch: fields<ServicePatch>() })).mutation(async ({ input: { id, patch } }) => {
+        if (patch.url && !isHttpsUrl(patch.url)) throw new Error(t('URL phải là địa chỉ https:// hợp lệ'))
+        if ('url' in patch && !patch.url && db.getService(id)?.recipe === 'custom') throw new Error(t('Web app tuỳ chỉnh phải có URL'))
+        if (patch.options) checkOptions(patch.options)
+        db.updateService(id, patch)
+        const svc = db.getService(id)
+        if (svc) await webviews.configure(svc)
+      }),
+      remove: procedure.input(id).mutation(async ({ input }) => {
+        db.removeService(input)
+        await webviews.remove(input)
+      }),
+      reorder: procedure.input(z.array(z.string())).mutation(({ input }) => db.reorderServices(input))
+    }),
+    customApps: router({
+      list: procedure.query(() => db.listCustomApps()),
+      add: procedure.input(z.object({ name: z.string(), url: z.string(), icon: z.string() })).mutation(({ input }) => {
+        const n = input.name.replace(/\s+/g, ' ').trim()
+        if (!n || n.length > 40) throw new Error(t('Tên cần 1–40 ký tự'))
+        if (!isHttpsUrl(input.url)) throw new Error(t('URL phải là địa chỉ https:// hợp lệ'))
+        if (input.icon) checkOptions({ icon: input.icon })
+        return db.addCustomApp({ name: n, url: input.url, icon: input.icon })
+      }),
+      remove: procedure.input(id).mutation(({ input }) => db.removeCustomApp(input))
+    }),
+    workspaces: router({
+      list: procedure.query(() => db.listWorkspaces()),
+      add: procedure.input(z.string()).mutation(({ input }) => db.addWorkspace(input.trim() || 'Workspace')),
+      rename: procedure.input(z.object({ id, name: z.string() })).mutation(({ input }) => db.renameWorkspace(input.id, input.name)),
+      setIcon: procedure.input(z.object({ id, icon: z.string() })).mutation(({ input }) => {
+        checkOptions({ icon: input.icon })
+        db.setWorkspaceIcon(input.id, input.icon)
+      }),
+      remove: procedure.input(id).mutation(({ input }) => db.removeWorkspace(input))
+    }),
+    // Dashboard: resources, cron jobs, LLM usage and agent sessions
+    dashboard: router({
+      system: procedure.query(() => systemSample()),
+      cron: procedure.query(() => {
+        const totals = db.jobTotals()
+        const services = db.listServices()
+        return db.listJobs().map((j) => ({
+          ...j,
+          running: scheduler.isRunning(j.id),
+          runCount: totals.get(j.id)?.runCount ?? 0,
+          firstRunAt: totals.get(j.id)?.firstRunAt ?? null,
+          accounts: accountsUsed(db.listJobRuns(j.id, 50), services)
+        }))
+      }),
+      usage: procedure.query(() => {
+        const now = new Date()
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+        // Rows keep the label they had when recorded; show the current conversation title or job name instead
+        const titles = new Map<string, string>([...db.listConversations().map((c) => [c.id, c.title] as const), ...db.listJobs().map((j) => [j.id, j.name] as const)])
+        return {
+          provider: settings.get().llmProvider,
+          today: db.usageSince(today),
+          week: db.usageSince(Date.now() - 7 * 86_400_000),
+          month: db.usageSince(Date.now() - 30 * 86_400_000),
+          recent: db.recentUsage(50).map((r) => ({ ...r, label: (r.ref && titles.get(r.ref)) || r.label }))
+        }
+      }),
+      searchReports: procedure.input(z.string()).query(({ input }) => db.searchMemory(input.slice(0, 200), 20).filter((h) => h.kind === 'report')),
+      guard: procedure.query(() => db.recentGuardEvents(50))
+    }),
+    approvals: router({
+      list: procedure.query(() => approvals.list()),
+      decide: procedure
+        .input(z.object({ id, decision: z.object({ allow: z.boolean(), session: z.boolean().optional(), note: z.string().optional() }) }))
+        .mutation(({ input: { id, decision: d } }) => approvals.decide(id, { allow: d.allow, session: d.session === true, note: d.note }))
+    }),
+    // Memory page: the two memory files, editable by the user, and what the last background review saved
+    memory: router({
+      get: procedure.query(() => ({
+        memory: memory.text('memory'),
+        user: memory.text('user'),
+        limits: MEMORY_LIMITS,
+        last: JSON.parse(db.getSetting('learning:last') ?? 'null') as { at: number; summary: string } | null,
+        skills: skills.list().map((s) => ({ name: s.name, recipe: s.recipe, description: s.description, origin: s.origin }))
+      })),
+      set: procedure.input(z.object({ target: z.string(), text: z.string() })).mutation(({ input }) => {
+        if (!isTarget(input.target)) throw new Error(t('Kho bộ nhớ không hợp lệ'))
+        memory.setText(input.target, input.text)
+      })
+    }),
+    // Cron templates: the built-in ones, then the user's own (kept in settings)
+    cronTemplates: router({
+      list: procedure.query(() => [...BUILTIN_TEMPLATES, ...userTemplates()]),
+      save: procedure.input(fields<Partial<CronTemplate>>()).mutation(({ input }) => {
+        const tpl = checkTemplate({ ...input })
+        parseSchedule(tpl.schedule) // throws a readable message for a schedule the scheduler would refuse
+        const list = [...userTemplates(), tpl].slice(-50)
+        db.setSetting('cron:templates', JSON.stringify(list))
+        return tpl
+      }),
+      remove: procedure.input(id).mutation(({ input }) => db.setSetting('cron:templates', JSON.stringify(userTemplates().filter((x) => x.id !== input))))
+    }),
+    jobs: router({
+      list: procedure.query(() => ({ jobs: db.listJobs().map(jobView), lastTickAt: scheduler.lastTickAt })),
+      runs: procedure.input(id).query(({ input }) => db.listJobRuns(input, 20)),
+      create: procedure.input(fields<JobInput>()).mutation(async ({ input }) => {
+        await guardJob(input.name, input.prompt, null)
+        return jobView(scheduler.create(input))
+      }),
+      update: procedure.input(z.object({ id, patch: fields<Partial<JobInput>>() })).mutation(async ({ input: { id, patch } }) => {
+        await guardJob(patch.name ?? db.getJob(id)?.name, patch.prompt, id)
+        return jobView(scheduler.update(id, patch))
+      }),
+      remove: procedure.input(id).mutation(({ input }) => {
+        approvals.cancel(input)
+        scheduler.remove(input)
+      }),
+      run: procedure.input(id).mutation(({ input }) => void scheduler.runNow(input))
+    }),
+    // Only files this app downloaded: the renderer names a download, never a path
+    downloads: router({
+      show: procedure.input(id).mutation(({ input }) => {
+        const d = downloads.find(input)
+        if (d?.savePath) shell.showItemInFolder(d.savePath)
+      }),
+      open: procedure.input(id).mutation(async ({ input }) => {
+        const d = downloads.find(input)
+        if (d?.state !== 'completed' || !d.savePath) return
+        const err = await shell.openPath(d.savePath)
+        if (err) throw new Error(err)
+      }),
+      chooseDir: procedure.mutation(async () => {
+        const r = await dialog.showOpenDialog(win!, { properties: ['openDirectory', 'createDirectory'] })
+        return r.canceled ? null : (r.filePaths[0] ?? null)
+      })
+    }),
+    lock: router({
+      status: procedure.query(() => ({ enabled: lock.enabled, locked: lock.locked })),
+      now: procedure.mutation(lockNow),
+      set: procedure.input(z.object({ next: z.string(), current: z.string() })).mutation(({ input }) => lock.setPassword(input.next, input.current)),
+      unlock: procedure.input(z.string()).mutation(async ({ input }) => {
+        const ok = lock.unlock(input)
+        if (!ok) await new Promise((r) => setTimeout(r, 500)) // slows guessing at the keyboard
+        return ok
+      }),
+      recover: procedure.input(z.object({ code: z.string(), next: z.string() })).mutation(async ({ input }) => {
+        const newCode = lock.recover(input.code, input.next)
+        if (!newCode) await new Promise((r) => setTimeout(r, 500))
+        return newCode
+      })
+    })
   })
-  ipcMain.handle('workspaces:remove', (_e, id: string) => db.removeWorkspace(String(id)))
+  // Only the app window's own page may call: service webviews, popups and hidden windows never reach the router
+  createIPCHandler({ router: appRouter, preload: false, allow: (e) => Boolean(win) && e.senderFrame === win!.webContents.mainFrame })
 
   webviewsRef = webviews
   closeToTray = () => settings.get().closeToTray
@@ -711,7 +745,11 @@ void app.whenReady().then(async () => {
     void flushTraces()
   })
   app.on('will-quit', () => db.close())
-})
+  return appRouter
+}
+void app.whenReady().then(start)
+
+export type AppRouter = Awaited<ReturnType<typeof start>>
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()

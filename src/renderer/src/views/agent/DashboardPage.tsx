@@ -5,9 +5,10 @@ import type { GuardEvent, UsageRow, UsageTotal } from '../../../../main/desktop/
 import { inputClass } from '../../ui'
 import { Card, Page } from '../form'
 import { Runs } from '../Automation'
+import { api, onEvent, type Outputs } from '../../api'
 
-type CronRow = Awaited<ReturnType<typeof window.api.dashboard.cron>>[number]
-type Usage = Awaited<ReturnType<typeof window.api.dashboard.usage>>
+type CronRow = Outputs['dashboard']['cron'][number]
+type Usage = Outputs['dashboard']['usage']
 
 const POLL_MS = 2000
 const HISTORY = 60
@@ -78,7 +79,7 @@ function SystemCard(): React.ReactNode {
   const [hist, setHist] = useState({ appCpu: [] as number[], cpu: [] as number[], appMem: [] as number[], mem: [] as number[] })
   useEffect(() => {
     const tick = (): void =>
-      void window.api.dashboard.system().then((x) => {
+      void api.dashboard.system.query().then((x) => {
         setS(x)
         const keep = (a: number[], v: number): number[] => [...a, v].slice(-HISTORY)
         setHist((h) => ({
@@ -129,14 +130,14 @@ function CronCard({ onOpenJob }: { onOpenJob: (id: string) => void }): React.Rea
   const [jobs, setJobs] = useState<CronRow[]>([])
   const [open, setOpen] = useState<string | null>(null)
   const [q, setQ] = useState('')
-  const [hits, setHits] = useState<Awaited<ReturnType<typeof window.api.dashboard.searchReports>>>([])
+  const [hits, setHits] = useState<Outputs['dashboard']['searchReports']>([])
   useEffect(() => {
-    const load = (): void => void window.api.dashboard.cron().then(setJobs)
+    const load = (): void => void api.dashboard.cron.query().then(setJobs)
     load()
-    return window.api.jobs.onChanged(load)
+    return onEvent('jobs:changed', load)
   }, [])
   useEffect(() => {
-    const timer = setTimeout(() => void (q.trim() ? window.api.dashboard.searchReports(q) : Promise.resolve([])).then(setHits), 250)
+    const timer = setTimeout(() => void (q.trim() ? api.dashboard.searchReports.query(q) : Promise.resolve([])).then(setHits), 250)
     return () => clearTimeout(timer)
   }, [q])
   const total = jobs.reduce((n, j) => n + j.runCount, 0)
@@ -217,7 +218,7 @@ function UsageTiles({ label, u }: { label: string; u: UsageTotal }): React.React
 function UsageCard({ onOpenConversation, onOpenJob }: { onOpenConversation: (id: string) => void; onOpenJob: (id: string) => void }): React.ReactNode {
   const [u, setU] = useState<Usage | null>(null)
   useEffect(() => {
-    const load = (): void => void window.api.dashboard.usage().then(setU)
+    const load = (): void => void api.dashboard.usage.query().then(setU)
     load()
     const timer = setInterval(load, 10_000)
     return () => clearInterval(timer)
@@ -316,7 +317,7 @@ const ORIGIN: Record<GuardEvent['origin'], string> = { chat: 'Chat', telegram: '
 function GuardCard({ onOpenConversation, onOpenJob }: { onOpenConversation: (id: string) => void; onOpenJob: (id: string) => void }): React.ReactNode {
   const [events, setEvents] = useState<GuardEvent[] | null>(null)
   useEffect(() => {
-    const load = (): void => void window.api.dashboard.guard().then(setEvents)
+    const load = (): void => void api.dashboard.guard.query().then(setEvents)
     load()
     const timer = setInterval(load, 10_000)
     return () => clearInterval(timer)

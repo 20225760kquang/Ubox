@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { CATEGORY_LABEL, RECIPES, type CustomApp, type Recipe, type Service } from '../../../main/desktop/recipes'
 import { Button, Dialog, Icon, ICON_ACCEPT, inputClass, readIcon, ServiceIcon } from '../ui'
 import { errorText } from './form'
+import { api } from '../api'
 
 const CATEGORIES = (Object.keys(CATEGORY_LABEL) as Recipe['category'][]).filter((c) => c !== 'custom')
 
@@ -30,13 +31,13 @@ export function AddServicePanel({
   const [error, setError] = useState<string | null>(null)
   const [apps, setApps] = useState<CustomApp[]>([])
   const [creating, setCreating] = useState(false)
-  const reloadApps = useCallback(() => void window.api.customApps.list().then(setApps), [])
+  const reloadApps = useCallback(() => void api.customApps.list.query().then(setApps), [])
   useEffect(reloadApps, [reloadApps])
 
   const add = async (recipe: Recipe['id'], name: string, url?: string, icon?: string): Promise<void> => {
     setError(null)
     try {
-      onAdded(await window.api.services.add(recipe, name, workspaceId, url, icon))
+      onAdded(await api.services.add.mutate({ recipe, name, workspaceId, url, icon }))
     } catch (e) {
       setError(errorText(e))
     }
@@ -74,7 +75,7 @@ export function AddServicePanel({
                 title={t('Bỏ khỏi danh sách')}
                 onClick={() => {
                   if (confirm(t('Bỏ "{name}" khỏi mục Khác? Các dịch vụ đã thêm từ nó vẫn giữ nguyên.', { name: a.name })))
-                    void window.api.customApps.remove(a.id).then(reloadApps)
+                    void api.customApps.remove.mutate(a.id).then(reloadApps)
                 }}
                 className="absolute -top-1.5 -right-1.5 hidden rounded-full bg-white p-0.5 text-slate-500 shadow ring-1 ring-slate-200 group-focus-within:block group-hover:block hover:text-red-600"
               >
@@ -121,7 +122,7 @@ function CustomAppDialog({ onCreated, onClose }: { onCreated: (a: CustomApp) => 
   const submit = async (): Promise<void> => {
     setError(null)
     try {
-      onCreated(await window.api.customApps.add(name, url.trim(), icon))
+      onCreated(await api.customApps.add.mutate({ name, url: url.trim(), icon }))
     } catch (e) {
       setError(errorText(e))
     }

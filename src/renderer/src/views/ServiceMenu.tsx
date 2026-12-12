@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { t } from '../../../main/desktop/i18n'
 import { serviceUrl, type Service } from '../../../main/desktop/recipes'
 import { Icon, ICON_ACCEPT, readIcon, Switch } from '../ui'
+import { api } from '../api'
 
 /**
  * Right-click menu of a service in the rail (Rambox's quick panel): wake or hibernate it, sound, notifications,
@@ -43,7 +44,7 @@ export function ServiceMenu({
     }
   }, [onClose])
 
-  const setOption = (patch: Partial<Service['options']>): void => void window.api.services.update(service.id, { options: patch }).then(onChanged)
+  const setOption = (patch: Partial<Service['options']>): void => void api.services.update.mutate({ id: service.id, patch: { options: patch } }).then(onChanged)
   const avatar = service.options.avatar || service.options.avatarAuto
   const chooseAvatar = (file: File | undefined): void => {
     if (file) readIcon(file).then((avatar) => setOption({ avatar }), (e: Error) => alert(e.message))
@@ -95,7 +96,7 @@ export function ServiceMenu({
       <button
         onClick={() => {
           if (!confirm(t('Xoá "{name}"? Phiên đăng nhập của dịch vụ này cũng bị xoá.', { name: service.name }))) return
-          void window.api.services.remove(service.id).then(() => {
+          void api.services.remove.mutate(service.id).then(() => {
             onChanged()
             onClose()
           })

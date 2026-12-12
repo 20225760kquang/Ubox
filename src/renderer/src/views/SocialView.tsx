@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { DidFailLoadEvent, WebviewTag } from 'electron'
 import { partitionFor, serviceUrl, type Service } from '../../../main/desktop/recipes'
 import { Button } from '../ui'
+import { onEvent } from '../api'
 
 /** Parses the unread count sites put in the tab title, e.g. "(3) Facebook". */
 export function badgeFromTitle(title: string): number {
@@ -45,7 +46,7 @@ export default function SocialView({
     el.addEventListener('page-title-updated', onTitle)
     el.addEventListener('did-fail-load', onFail)
     el.addEventListener('did-navigate', onLoaded)
-    const offCrash = window.api.services.onCrashed((id, reason) => id === service.id && setFailure(t('Trang của dịch vụ đã dừng đột ngột ({reason}).', { reason })))
+    const offCrash = onEvent('service:crashed', (id, reason) => id === service.id && setFailure(t('Trang của dịch vụ đã dừng đột ngột ({reason}).', { reason })))
     return () => {
       el.removeEventListener('page-title-updated', onTitle)
       el.removeEventListener('did-fail-load', onFail)
