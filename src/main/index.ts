@@ -4,22 +4,16 @@ import { join } from 'node:path'
 import { createIPCHandler } from 'electron-trpc/main'
 import electronUpdater from 'electron-updater'
 import { app, BrowserWindow, Menu, nativeImage, nativeTheme, Notification, powerMonitor, safeStorage, shell, Tray } from 'electron'
-import { Db, type Delivery, type Job } from './desktop/db'
+import { Db, type Job } from './desktop/db'
 import { SettingsStore, type SecretCodec } from './desktop/settings'
 import { Webviews } from './desktop/connectors/social'
 import { RECIPES, SOURCES, type Source } from '../shared/recipes'
-import { PROVIDERS } from '../shared/providers'
-import { createLlm, fetchModels } from './agent/llm'
-import { costOf, Prices } from './agent/pricing'
-import type { RunStats } from './agent/agent_loop'
-import type { GuardEvent, UsageRow } from './desktop/db'
-import { checkRequest, type Verdict } from './agent/permissions/guardrail'
+import { createLlm } from './agent/llm'
 import { enableTracing, flushTraces } from './agent/trace'
 import { runBench } from './agent/bench'
-import { generateTitle } from './agent/build_session_title'
 import { parseAllowedUsers, TelegramBot, type BotStatus } from './agent/channels/telegram-bot'
 import { makeFetch } from './desktop/net'
-import { chat, validateImages, runAssistant, type AgentStep } from './agent/agent_loop'
+import { validateImages } from './agent/agent_loop'
 import { BrowserControl } from './agent/browser/control'
 import { HIDDEN_ARG } from './desktop/autostart'
 import { setAppMenu } from './desktop/menu'
@@ -28,13 +22,9 @@ import { AppLock } from './desktop/lock'
 import { Scheduler } from './agent/cron/scheduler'
 import { MemoryStore } from './agent/memory'
 import { SkillLibrary } from './agent/skills'
-import { Learning, REVIEW_MAX_TURNS } from './agent/learning'
-import { cronPrompt } from './agent/instructions/build'
-import { CRON_RUN_TOOLS, REVIEW_TOOLS } from './agent/tools'
-import { Approvals, type Decision } from './agent/permissions/approvals'
-import type { WriteRequest } from './agent/permissions/classify'
-import { pausableDeadline } from './agent/cron/deadline'
+import { Approvals } from './agent/permissions/approvals'
 import { send } from './ipc/trpc'
+import { createAgentRuntime } from './agent/runtime'
 import { createRouter } from './ipc/router'
 import trayIcon from '../../build/icon.png?asset'
 
@@ -176,10 +166,8 @@ async function start() {
   const old = JSON.parse(db.getSetting('app') ?? '{}') as { userProfile?: string; interestProfile?: string }
   memory.seed('user', [old.userProfile ?? '', ...(old.interestProfile ?? '').split('\n').map((l) => l.replace(/^[-•*\s]+/, ''))])
   const skills = new SkillLibrary(join(app.getPath('userData'), 'skills'))
-  const agentCtx = () => ({ db, browser, llm: createLlm(settings), memory, skills })
 
   // Every write on the user's accounts waits here for their answer; cron requests go out as notifications
-  const CRON_APPROVAL_MS = Number(process.env.UBOX_APPROVAL_TTL_MS) || 30 * 60_000
   const approvals = new Approvals((added) => {
     send('approvals:changed')
     if (!added) return
@@ -194,87 +182,9 @@ async function start() {
     }
   })
 
-  // What each agent run or title request cost, for the Dashboard; prices come from the provider's catalogue
-  const prices = new Prices((providerId) => fetchModels(settings, providerId))
-  const recordUsage = async (
-    kind: UsageRow['kind'],
-    ref: string | null,
-    label: string,
-    t: Pick<RunStats, 'inputTokens' | 'cachedTokens' | 'outputTokens' | 'ms'> & Partial<Pick<RunStats, 'requests' | 'toolCalls'>>,
-    status: UsageRow['status'] = 'ok'
-  ): Promise<void> => {
-    const { llmProvider: provider, llmModel: model } = settings.get()
-    // A self-hosted endpoint costs nothing per token: no cost, even if it lists prices
-    const price = PROVIDERS.find((p) => p.id === provider)?.custom ? null : await prices.of(provider, model).catch(() => null)
-    db.addUsage({
-      ts: Date.now(),
-      kind,
-      ref,
-      label,
-      provider,
-      model,
-      requests: t.requests ?? 1,
-      inputTokens: t.inputTokens,
-      cachedTokens: t.cachedTokens,
-      outputTokens: t.outputTokens,
-      toolCalls: t.toolCalls ?? 0,
-      ms: t.ms,
-      status,
-      costUsd: price ? costOf(price, t) : null
-    })
-  }
-
-  /** The misuse policy check for one origin: its cost goes to the Dashboard, and so does each blocked request. */
-  const guardFor =
-    (origin: GuardEvent['origin'], ref: string | null, label: string) =>
-    async (request: string, context = ''): Promise<Verdict> => {
-      const verdict = await checkRequest(createLlm(settings), request, context, (u) => void recordUsage('guard', origin === 'chat' || origin === 'telegram' ? ref : null, label, u))
-      if (verdict.block) db.addGuardEvent({ ts: Date.now(), origin, ref, label, request, reason: verdict.reason })
-      return verdict
-    }
-
   const scheduler = new Scheduler({
     db,
-    // Each run drives its own hidden windows, so a job never takes over the user's screen
-    runAgent: async (task, job) => {
-      const hidden = new BrowserControl(webviews, db, null)
-      // Waiting for the user's approval does not use up the job's working time
-      const deadline = pausableDeadline(20 * 60_000)
-      const approve = async (req: WriteRequest): Promise<Decision> => {
-        deadline.pause()
-        try {
-          const origin = { kind: 'cron' as const, id: job.id, label: job.name, ...(job.deliver.channel === 'telegram' && { telegram: null }) }
-          return await approvals.request(req, origin, CRON_APPROVAL_MS)
-        } finally {
-          deadline.resume()
-        }
-      }
-      const steps: AgentStep[] = []
-      let partial = false
-      let stats: RunStats | undefined
-      let status: UsageRow['status'] = 'error'
-      try {
-        const reply = await runAssistant([{ role: 'user', content: task }], { ...agentCtx(), browser: hidden }, {
-          extraInstructions: cronPrompt(),
-          trace: { workflow: 'Ubox cron', sessionId: `cron-${job.id}`, tags: ['cron'], metadata: { job: job.name } },
-          tools: CRON_RUN_TOOLS,
-          signal: deadline.signal,
-          guard: guardFor('cron', job.id, job.name),
-          approve,
-          onStep: (s) => steps.push(s),
-          onUsage: (s) => {
-            stats = s
-            partial = s.limited
-          }
-        })
-        status = partial ? 'partial' : 'ok'
-        return { reply, partial, steps }
-      } finally {
-        deadline.clear()
-        hidden.dispose()
-        if (stats) void recordUsage('cron', job.id, job.name, stats, status)
-      }
-    },
+    runAgent: (task, job) => runtime.runJob(task, job),
     notify: (job, text, isError) => {
       deliverReport(job, `${isError ? '⚠️' : '🤖'} ${job.name}`, text)
       const s = settings.get()
@@ -288,26 +198,7 @@ async function start() {
     },
     changed: () => send('jobs:changed')
   })
-
-  const learning = new Learning({
-    db,
-    run: (history, signal, conversationId) =>
-      runAssistant(history, agentCtx(), {
-        tools: REVIEW_TOOLS,
-        maxTurns: REVIEW_MAX_TURNS,
-        signal,
-        trace: { workflow: 'Ubox review', sessionId: conversationId, tags: ['review'] },
-        onUsage: (s) => void recordUsage('review', conversationId, '', s, signal.aborted ? 'stopped' : 'ok')
-      }),
-    onDone: (conversationId, summary) => {
-      db.setSetting('learning:last', JSON.stringify({ at: Date.now(), conversationId, summary }))
-      send('memory:changed')
-    },
-    every: Number(process.env.UBOX_REVIEW_EVERY) || undefined
-  })
-
-
-
+  const runtime = createAgentRuntime({ db, settings, webviews, browser, memory, skills, approvals, jobs: scheduler, llm: () => createLlm(settings), emit: send })
 
   /**
    * A job's report goes where the job says (Hermes' origin delivery). Telegram is used only while the bot runs;
@@ -331,81 +222,6 @@ async function start() {
     send('chat:updated', { conversationId: id })
   }
 
-  /**
-   * Hidden windows of one app conversation. They outlive the turn by CHAT_BROWSER_IDLE_MS, so a follow-up such as
-   * "now send it" finds the page as the last turn left it; then they close.
-   */
-  const CHAT_BROWSER_IDLE_MS = 15 * 60_000
-  const chatBrowsers = new Map<string, { browser: BrowserControl; timer?: NodeJS.Timeout }>()
-  const holdChatBrowser = (conversationId: string): BrowserControl => {
-    let e = chatBrowsers.get(conversationId)
-    if (!e) chatBrowsers.set(conversationId, (e = { browser: new BrowserControl(webviews, db, null, true) }))
-    clearTimeout(e.timer)
-    return e.browser
-  }
-  const releaseChatBrowser = (conversationId: string, after = CHAT_BROWSER_IDLE_MS): void => {
-    const e = chatBrowsers.get(conversationId)
-    if (!e) return
-    clearTimeout(e.timer)
-    e.timer = setTimeout(() => {
-      e.browser.dispose()
-      chatBrowsers.delete(conversationId)
-    }, after)
-  }
-
-  /** One chat turn, from the app or the Telegram bot: a new conversation is named in parallel with the answer. */
-  const runConversation = async (
-    conversationId: string | null,
-    text: string,
-    pictures: string[],
-    h: { signal: AbortSignal; onStep: (s: AgentStep) => void; onText: (t: string, fresh: boolean) => void; telegramChatId?: number },
-    channel?: string
-  ): Promise<{ conversationId: string; reply: string }> => {
-    const ctx = { ...agentCtx(), jobs: scheduler }
-    let id = conversationId
-    if (!id) {
-      // Created up front with a temporary title, so a generated one can replace it while the answer streams
-      const conversationId = db.createConversation(text.replace(/\s+/g, ' ').trim().slice(0, 60) || t('Ảnh'), channel).id
-      id = conversationId
-      send('chat:started', { conversationId, channel })
-      void generateTitle(ctx.llm, ctx.llm.model, text, pictures.length, (u) => void recordUsage('title', conversationId, '', u)).then((title) => {
-        if (title && db.renameConversation(conversationId, title, false)) send('chat:titled', { conversationId, title })
-      })
-    }
-    // Jobs made in this chat report back here: to the bot for Telegram, into this conversation in the app
-    const origin: Delivery = channel === 'telegram' ? { channel: 'telegram', conversationId: null } : { channel: 'chat', conversationId: id }
-    learning.beforeTurn(id)
-    const conv = id
-    const label = db.listConversations().find((c) => c.id === conv)?.title ?? ''
-    // Asked in the app, and in the Telegram chat when the turn came from the bot; Stop denies what is still waiting
-    const approve = (req: WriteRequest): Promise<Decision> =>
-      approvals.request(req, { kind: 'chat', id: conv, label, ...(h.telegramChatId !== undefined && { telegram: h.telegramChatId }) })
-    h.signal.addEventListener('abort', () => approvals.cancel(conv), { once: true })
-    // App chats work in hidden windows, so the user keeps their view; the Telegram bot still drives the visible webview
-    const hidden = channel === 'telegram' ? undefined : holdChatBrowser(conv)
-    let stats: RunStats | undefined
-    let status: UsageRow['status'] = 'error'
-    try {
-      const turn = await chat(
-        id,
-        text,
-        { ...ctx, origin, ...(hidden && { browser: hidden }) },
-        { ...h, approve, guard: guardFor(channel === 'telegram' ? 'telegram' : 'chat', conv, label), effort: settings.get().llmEffort || undefined, onUsage: (s) => (stats = s) },
-        pictures
-      )
-      status = stats?.limited ? 'partial' : 'ok'
-      learning.afterTurn(turn.conversationId)
-      return turn
-    } catch (err) {
-      if (h.signal.aborted) status = 'stopped'
-      throw err
-    } finally {
-      if (hidden) releaseChatBrowser(conv)
-      if (stats) void recordUsage('chat', conv, label, stats, status)
-    }
-  }
-
-
   const telegramChatKey = (chatId: number): string => `telegramBot:conversation:${chatId}`
   const startTelegramBot = (): void => {
     telegramBot?.stop()
@@ -427,7 +243,7 @@ async function start() {
       allowed,
       fetch: makeFetch(s.httpProxy),
       chat: async (conversationId, text, images, h) => {
-        const r = await runConversation(conversationId, text, validateImages(images), h, 'telegram')
+        const r = await runtime.chat(conversationId, text, validateImages(images), h, 'telegram')
         send('chat:updated', { conversationId: r.conversationId })
         return r
       },
@@ -469,9 +285,9 @@ async function start() {
     window: () => win,
     telegramStatus: () => telegramStatus,
     startTelegramBot,
-    runConversation,
-    releaseChatBrowser,
-    guardFor,
+    runConversation: runtime.chat,
+    releaseChatBrowser: runtime.releaseChat,
+    guardFor: runtime.guard,
     lockNow,
     languageChanged: () => {
       setAppMenu((name) => send('command', name))
@@ -493,7 +309,7 @@ async function start() {
   // Dev only: run the skill benchmark on the real webviews once they have mounted, then quit
   if (process.env.UBOX_BENCH)
     setTimeout(() => {
-      void runBench(process.env.UBOX_BENCH!, { ...agentCtx() })
+      void runBench(process.env.UBOX_BENCH!, runtime.context())
         .catch((err) => console.error('[bench]', err))
         .finally(() => flushTraces().finally(() => app.exit(0)))
     }, 10_000)
