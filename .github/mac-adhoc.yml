@@ -1,0 +1,6 @@
+# Used by CI when no Apple certificate is set: ad-hoc signing, because an unsigned arm64 app does not launch.
+# Hardened runtime is off since ad-hoc signing cannot satisfy its library validation.
+extends: ./electron-builder.yml
+mac:
+  identity: '-'
+  hardenedRuntime: false

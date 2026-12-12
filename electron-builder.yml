@@ -1,6 +1,7 @@
 appId: vn.edu.capstone.ubox
 productName: Ubox
-artifactName: ubox-${version}-${os}-${arch}.${ext}
+# No version in the name, so README links to releases/latest/download/<file> never go stale
+artifactName: ubox-${os}-${arch}.${ext}
 directories:
   output: dist
   buildResources: build
@@ -23,4 +24,4 @@ nsis:
 publish:
   provider: github
   owner: 20225760kquang
-  repo: capstone-project
+  repo: Ubox

@@ -1,98 +1,107 @@
-Đồ án tốt nghiệp
-20225760 - Nguyễn Khắc Quang
+# Ubox
 
-# Ubox (MVP)
+Ubox gom mạng xã hội, email và ứng dụng nhắn tin vào một cửa sổ desktop, kèm trợ lý AI làm việc ngay trên các tài khoản bạn đã đăng nhập.
 
-Ứng dụng desktop gom 12 nền tảng mạng xã hội, email và nhắn tin vào một giao diện (kiểu Ferdium/Rambox),
-kèm trợ lý AI: phân loại mức ưu tiên, nhắc tin chưa trả lời, soạn nháp, tìm kiếm và trả lời theo yêu cầu.
-Tài liệu thiết kế: [`.docs/OVERVIEW.md`](.docs/OVERVIEW.md), [`.docs/IMPLEMENTATION_PLAN.md`](.docs/IMPLEMENTATION_PLAN.md).
+## Tính năng
 
-| Nền tảng | Cách kết nối | Đọc | Ghi |
-|---|---|---|---|
-| Telegram | API chính thức MTProto (`teleproto`); có thể thêm web.telegram.org để xem | Tin mới + tin chưa đọc lúc khởi động | Gửi tin sau khi người dùng duyệt |
-| Facebook, Instagram, Threads, LinkedIn, Gmail, Outlook, Zalo, Messenger, Discord, Teams, Slack | Webview đăng nhập trên máy người dùng, mỗi tài khoản một phiên riêng | Thông báo mà trang tự hiển thị (Web Notifications); agent đọc trang khi được yêu cầu | Agent thao tác trên trang (click, gõ, gửi) khi người dùng yêu cầu trong khung chat |
+**Gom ứng dụng**
+- 12 nền tảng có sẵn: Facebook, Messenger, Instagram, Threads, LinkedIn, Gmail, Outlook, Zalo, Telegram, Discord, Teams, Slack. Thêm được web app bất kỳ bằng URL.
+- Mỗi tài khoản một phiên riêng, nên dùng được nhiều tài khoản trên cùng nền tảng.
+- Workspace để nhóm dịch vụ theo ngữ cảnh (công việc, cá nhân…).
+- Số tin chưa đọc trên thanh bên và khay hệ thống. Thông báo của trang hiện bằng thông báo hệ điều hành; bấm vào mở đúng dịch vụ.
+- Ngủ đông dịch vụ để tiết kiệm RAM. Tắt tiếng và tắt thông báo theo từng dịch vụ. Proxy và user agent riêng cho từng dịch vụ.
+- Chạy nền ở khay hệ thống, tự khởi động, khoá app bằng mật khẩu, giao diện sáng/tối, tiếng Anh và tiếng Việt.
 
-Dịch vụ được thêm qua UI (thêm cùng nền tảng nhiều lần = nhiều tài khoản) và nhóm theo Workspace.
+**Trợ lý AI**
+- Chat với agent để đọc, tìm và thao tác trên các web app đã đăng nhập. Agent chạy trong cửa sổ ẩn, không chiếm màn hình của bạn.
+- Mọi thao tác thay đổi tài khoản (gửi tin, đăng bài, bình luận, xoá…) đều chờ bạn duyệt. Guardrail chặn các yêu cầu lạm dụng như cào dữ liệu, spam hay mạo danh.
+- Câu trả lời kèm link nguồn và ảnh chụp trang làm bằng chứng.
+- Cronjob: theo dõi group, trang hay email theo lịch rồi báo cáo vào app hoặc Telegram. Có sẵn template để tạo nhanh.
+- Chat với trợ lý qua bot Telegram khi không ngồi ở máy.
+- Bộ nhớ và skill: agent tự ghi nhớ sở thích của bạn và cách thao tác trên từng trang.
+- Dùng được OpenAI, Anthropic, Google Gemini, OpenRouter, Together AI, hoặc endpoint tự triển khai tương thích OpenAI (vLLM, Ollama, LM Studio).
+- Dashboard theo dõi tài nguyên máy, lịch sử cronjob, token và chi phí.
 
-## Kiến trúc
+Dữ liệu nằm trên máy bạn, trong SQLite. Chỉ nội dung agent cần xử lý mới được gửi tới nhà cung cấp AI bạn chọn.
 
+## Tải về
+
+Bản mới nhất: [Releases](https://github.com/20225760kquang/Ubox/releases/latest)
+
+| Hệ điều hành | Bộ cài |
+|---|---|
+| Windows 10/11 (x64) | [ubox-win-x64.exe](https://github.com/20225760kquang/Ubox/releases/latest/download/ubox-win-x64.exe) |
+| macOS (Apple Silicon) | [ubox-mac-arm64.dmg](https://github.com/20225760kquang/Ubox/releases/latest/download/ubox-mac-arm64.dmg) |
+| Linux (x86_64) | [ubox-linux-x86_64.AppImage](https://github.com/20225760kquang/Ubox/releases/latest/download/ubox-linux-x86_64.AppImage) |
+
+Bản cài chưa được ký số bằng chứng chỉ trả phí, nên hệ điều hành sẽ cảnh báo ở lần mở đầu tiên. Sau khi cài, app tự tải bản mới và cài khi bạn thoát app.
+
+**Windows** (PowerShell)
+
+```powershell
+curl.exe -L -o ubox-setup.exe https://github.com/20225760kquang/Ubox/releases/latest/download/ubox-win-x64.exe
+.\ubox-setup.exe
 ```
-src/main/            tiến trình chính (Electron)
-  index.ts           điểm vào: nối desktop + agent, IPC
-  desktop/           phần không liên quan AI
-    recipes.ts       catalog nền tảng, kiểu Service/Workspace, danh sách nhà cung cấp AI
-    connectors/      webview (phiên theo dịch vụ, cửa sổ ẩn), avatar
-    db.ts            SQLite + FTS5 (tìm kiếm không dấu); dịch vụ, workspace, lịch sử chat, job
-    settings.ts      cài đặt; secret mã hoá bằng keyring hệ điều hành
-  agent/             trợ lý AI (harness OpenAI Agents SDK)
-    core/            vòng lặp agent, client LLM, tracing, đặt tiêu đề
-    tools/           định nghĩa tool
-    browser/         điều khiển <webview>: snapshot có ref, click/gõ bằng sự kiện input thật, chạy bước skill
-    skills/          skill theo web app (bundled/)
-    cron/            cronjob
-    channels/        Telegram
-    eval/            benchmark
-src/preload/         cầu nối IPC cho UI; hook thông báo cho webview
-src/renderer/        giao diện React + Tailwind
+
+Nếu SmartScreen chặn, chọn **More info → Run anyway**.
+
+**macOS**
+
+```bash
+curl -L -o ubox.dmg https://github.com/20225760kquang/Ubox/releases/latest/download/ubox-mac-arm64.dmg
+open ubox.dmg   # kéo Ubox vào Applications
+xattr -dr com.apple.quarantine /Applications/Ubox.app
 ```
 
-Nguyên tắc an toàn:
-- Tool hộp thư chỉ đọc dữ liệu đã có trong app, mỗi lần tối đa 100 mục; không có chức năng thu thập hàng loạt.
-- Gửi Telegram qua API cần người dùng bấm duyệt.
-- **Bản demo**: agent thao tác trình duyệt chưa có guardrail; nó làm đúng yêu cầu trong khung chat, kể cả bấm gửi
-  trên trang. Guardrail để giai đoạn 2 (xem `.docs/OVERVIEW.md` §3.4).
+Lệnh `xattr` bỏ cờ cách ly của macOS. Thiếu bước này, macOS sẽ báo app "bị hỏng" vì bản cài chưa được Apple công chứng.
 
-## Chạy thử
+**Linux**
+
+```bash
+curl -L -o ubox.AppImage https://github.com/20225760kquang/Ubox/releases/latest/download/ubox-linux-x86_64.AppImage
+chmod +x ubox.AppImage
+./ubox.AppImage
+```
+
+AppImage cần FUSE 2. Nếu báo lỗi `libfuse.so.2`, cài `sudo apt install libfuse2t64` (Ubuntu 24.04 trở lên; bản cũ hơn là `libfuse2`), hoặc chạy `./ubox.AppImage --appimage-extract-and-run`.
+
+## Phát triển
 
 Yêu cầu: Node 24, pnpm.
 
 ```bash
 pnpm install
-pnpm dev        # chạy chế độ phát triển
-pnpm test       # unit test (chạy trong Node của Electron vì better-sqlite3 là module native)
-pnpm build && pnpm start
+pnpm dev          # chạy chế độ phát triển
+pnpm lint         # ESLint
+pnpm typecheck
+pnpm test         # unit test, chạy trong Node của Electron (better-sqlite3 là module native)
+pnpm build && pnpm smoke   # mở bản build với profile tạm và kiểm tra cửa sổ (Linux)
+pnpm package      # đóng gói cho hệ điều hành đang dùng, kết quả trong dist/
 ```
 
-Script `dev` và `start` có `--noSandbox` vì Ubuntu 24.04+ chặn sandbox SUID của Electron trong thư mục
-`node_modules`. Khi đóng gói phát hành cần bỏ cờ này.
-
-### CI/CD (GitHub Actions)
-
-Workflow `.github/workflows/ci.yml`:
-
-| Sự kiện | Job chạy | Kết quả |
-|---|---|---|
-| push lên `main`/`dev`/`mvp`, PR vào `main`/`dev` | `check`: typecheck, lint, test, build, smoke test | Dấu ✓/✗ trên commit hoặc PR |
-| Chạy tay (Actions → CI → Run workflow) | `check` + `package` (Linux, Windows, macOS) | Bộ cài trong mục Artifacts của lượt chạy |
-| push tag `v*` (ví dụ `git tag v0.1.0 && git push origin v0.1.0`) | `check` + `package` + `release` | GitHub Release kèm `.AppImage`, `.exe`, `.dmg`, `.zip` và `latest*.yml` cho tự cập nhật |
-
-- **Smoke test:** `pnpm smoke` mở bản build `out/` với profile tạm, cổng CDP 9461, rồi kiểm tra preload, UI, IPC và lỗi trang. `pnpm smoke dist/linux-unpacked/unify-inbox` kiểm tra bản đóng gói. Chỉ chạy trên Linux; CI dùng `xvfb-run`.
-- **Ký số:** thêm secret của repo thì bản cài tự được ký. Thiếu secret thì vẫn build, nhưng ra bản chưa ký và Windows/macOS sẽ cảnh báo.
-  - macOS: `MAC_CSC_LINK` (file .p12 dạng base64), `MAC_CSC_KEY_PASSWORD`. Để notarize, thêm `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`.
-  - Windows: `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD`.
-- **Tự cập nhật:** bản cài kiểm tra GitHub Release khi mở, tải bản mới ngầm và cài khi thoát app. Có hai điều kiện:
-  - Repo phải public.
-  - Trên macOS, app phải được ký.
-
-Đóng gói tại máy: `pnpm package` (kết quả trong `dist/`). AppImage do electron-builder tạo cần `libfuse2`; nếu máy không có, chạy với `--appimage-extract-and-run`.
-
-### `.env` (chỉ khi phát triển)
-
-Đặt ở thư mục gốc, đã có trong `.gitignore` và không được đóng gói:
+Công nghệ: Electron, React, Tailwind, SQLite (Drizzle ORM, FTS5), OpenAI Agents SDK, IPC có kiểu bằng electron-trpc và zod.
 
 ```
-TOGETHER_API_KEY=...
-TOGETHER_DEFAULT_MODEL=zai-org/GLM-5.3-Flash
+src/main/desktop/   phần không liên quan AI: dịch vụ, webview, DB, cài đặt, khoá app, tải xuống
+src/main/agent/     trợ lý AI: vòng lặp agent, tool, điều khiển trình duyệt, skill, cron, Telegram, guardrail
+src/main/ipc/       router tRPC và sự kiện gửi lên giao diện
+src/preload/        cầu nối IPC; hook thông báo cho webview
+src/renderer/       giao diện React
 ```
 
-Key trong `.env` (`<PROVIDER>_API_KEY`) được dùng khi chưa nhập key trong Cài đặt; key nhập trong Cài đặt được ưu tiên.
+### Phát hành
 
-### Cấu hình trong app (mục Cài đặt)
+GitHub Actions (`.github/workflows/ci.yml`):
 
-- **Mô hình AI**: nhà cung cấp (bản MVP: OpenRouter hoặc Together AI), model (gợi ý từ danh sách của nhà cung cấp)
-  và API key riêng cho từng nhà cung cấp, tạo tại <https://openrouter.ai/keys> hoặc
-  <https://api.together.ai/settings/api-keys>. Proxy để trống thì dùng `HTTPS_PROXY`.
-- **Telegram**: `api_id`/`api_hash` tạo tại <https://my.telegram.org>. Mạng chặn Telegram thì đặt
-  proxy dạng `http://host:port` (HTTP CONNECT) hoặc `socks5://host:port`. Sau đó đăng nhập ở mục Tài khoản.
-- **Dịch vụ**: "Thêm / quản lý dịch vụ" ở thanh bên → chọn nền tảng, đặt tên, gán workspace; mở dịch vụ, đăng nhập
-  và bật thông báo trình duyệt trong cài đặt của trang.
+| Sự kiện | Việc chạy |
+|---|---|
+| Push hoặc PR vào `main`/`dev` | typecheck, lint, test, build, smoke test |
+| Push tag `v*` | Như trên, rồi đóng gói cho Windows, macOS, Linux; smoke bản Linux đã đóng gói; tạo GitHub Release |
+
+Để phát hành bản mới: tăng `version` trong `package.json`, sau đó chạy `git tag vX.Y.Z && git push origin vX.Y.Z`.
+
+Ký số chỉ bật khi có secret của repo:
+- macOS: `MAC_CSC_LINK`, `MAC_CSC_KEY_PASSWORD`; để công chứng thêm `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`.
+- Windows: `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD`.
+
+Không có chứng chỉ thì bản macOS được ký ad-hoc. Khi đó tự cập nhật trên macOS không chạy, vì Squirrel.Mac cần chữ ký thật.

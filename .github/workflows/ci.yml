@@ -50,10 +50,14 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           # electron-builder treats an empty CSC_LINK as set, so missing secrets must be unset, not empty
-          if [ "$RUNNER_OS" = macOS ] && [ -n "$MAC_CSC_LINK" ]; then export CSC_LINK="$MAC_CSC_LINK" CSC_KEY_PASSWORD="$MAC_CSC_KEY_PASSWORD"; else export CSC_IDENTITY_AUTO_DISCOVERY=false; fi
+          args=()
+          if [ "$RUNNER_OS" = macOS ]; then
+            if [ -n "$MAC_CSC_LINK" ]; then export CSC_LINK="$MAC_CSC_LINK" CSC_KEY_PASSWORD="$MAC_CSC_KEY_PASSWORD"
+            else args=(-c .github/mac-adhoc.yml); fi
+          fi
           [ -n "$WIN_CSC_LINK" ] || unset WIN_CSC_LINK WIN_CSC_KEY_PASSWORD
           unset MAC_CSC_LINK MAC_CSC_KEY_PASSWORD
-          pnpm package
+          pnpm package "${args[@]}"
       # The packaged app is where a missing preload or native module shows up
       - if: runner.os == 'Linux'
         run: xvfb-run -a pnpm smoke dist/linux-unpacked/unify-inbox

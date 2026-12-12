@@ -5,6 +5,7 @@ dist/
 .env
 .claude
 tests/eval/
+report/
 
 
 # Self-hosted Langfuse for dev tracing (own clone, secrets in its .env)
