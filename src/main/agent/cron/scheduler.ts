@@ -234,16 +234,24 @@ const toInput = (j: Job): JobInput => ({
   deliver: j.deliver
 })
 
-/** The services (accounts) a job's runs worked on, by name, from the steps each run stored. */
-export function accountsUsed(runs: JobRun[], services: { id: string; name: string }[]): string[] {
-  const named = new Set<string>()
+type Named = { id: string; name: string }
+
+/** The services (accounts) a job's runs worked on, from the steps each run stored; most used first. */
+export function servicesUsed<S extends Named>(runs: JobRun[], services: S[]): S[] {
+  const count = new Map<S, number>()
   for (const r of runs)
     for (const s of r.steps ?? []) {
       const v = s.args.service
       if (typeof v !== 'string' || !v.trim()) continue
       // Only real services: the model sometimes passes a platform name ("facebook") that is no account
       const svc = services.find((x) => x.id === v || x.name.toLowerCase() === v.trim().toLowerCase())
-      if (svc) named.add(svc.name)
+      if (svc) count.set(svc, (count.get(svc) ?? 0) + 1)
     }
-  return [...named].sort((a, b) => a.localeCompare(b))
+  return [...count].sort((a, b) => b[1] - a[1]).map(([s]) => s)
 }
+
+/** Names of the accounts a job worked on, sorted, for the Dashboard. */
+export const accountsUsed = (runs: JobRun[], services: Named[]): string[] =>
+  servicesUsed(runs, services)
+    .map((s) => s.name)
+    .sort((a, b) => a.localeCompare(b))

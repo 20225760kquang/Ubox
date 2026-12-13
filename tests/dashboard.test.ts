@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Db } from '../src/main/desktop/db'
 import { costOf, parsePrices, Prices } from '../src/main/agent/pricing'
 import { cpuPercent } from '../src/main/desktop/system-stats'
-import { accountsUsed, Scheduler } from '../src/main/agent/cron/scheduler'
+import { accountsUsed, Scheduler, servicesUsed } from '../src/main/agent/cron/scheduler'
 
 describe('pricing', () => {
   it('reads OpenRouter prices per token and Together prices per million tokens', () => {
@@ -119,6 +119,8 @@ describe('dashboard data', () => {
     const step = (service: unknown) => ({ tool: 'browser_snapshot', args: { service } })
     const run = (steps: ReturnType<typeof step>[]) => ({ id: 1, jobId: 'j', startedAt: 0, finishedAt: 0, status: 'ok' as const, output: '', note: null, steps })
     expect(accountsUsed([run([step('g2'), step('gmail 2')]), run([step('Facebook 2'), step(undefined), step('facebook')])], services)).toEqual(['Facebook 2', 'Gmail 2'])
+    // The Scheduled page shows the most used one first
+    expect(servicesUsed([run([step('fb'), step('g2'), step('g2')])], services).map((s) => s.id)).toEqual(['g2', 'fb'])
   })
 
   it('measures machine CPU as busy time over all time between two samples', () => {

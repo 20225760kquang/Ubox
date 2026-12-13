@@ -18,12 +18,9 @@ export function scheduleText(display: string): string {
   }
 }
 
-/** "in 13 hours" / "13 giờ nữa", for the next run */
-export function fromNow(ms: number): string {
-  const diff = ms - Date.now()
-  const rtf = new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' })
-  const abs = Math.abs(diff)
-  if (abs < 3_600_000) return rtf.format(Math.round(diff / 60_000), 'minute')
-  if (abs < 86_400_000) return rtf.format(Math.round(diff / 3_600_000), 'hour')
-  return rtf.format(Math.round(diff / 86_400_000), 'day')
+/** A moment as "9h00 14/12/2026" (Vietnamese) or "9:00 14/12/2026": the clock first, then the day. */
+export function clockDate(ms: number): string {
+  const d = new Date(ms)
+  const two = (n: number): string => String(n).padStart(2, '0')
+  return `${d.getHours()}${locale().startsWith('vi') ? 'h' : ':'}${two(d.getMinutes())} ${two(d.getDate())}/${two(d.getMonth() + 1)}/${d.getFullYear()}`
 }
