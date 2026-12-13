@@ -14,7 +14,7 @@ import { listModels, normalizeBaseUrl } from '../agent/llm'
 import { blockedReply, validateImages, type AgentStep } from '../agent/agent_loop'
 import type { BrowserControl } from '../agent/browser/control'
 import type { BotStatus } from '../agent/channels/telegram-bot'
-import { accountsUsed, type JobInput, type Scheduler } from '../agent/cron/scheduler'
+import { accountsUsed, servicesUsed, type JobInput, type Scheduler } from '../agent/cron/scheduler'
 import { parseSchedule } from '../agent/cron/schedule'
 import { MEMORY_LIMITS, type MemoryStore, type MemoryTarget } from '../agent/memory'
 import type { Approvals } from '../agent/permissions/approvals'
@@ -56,9 +56,18 @@ export function createRouter(deps: RouterDeps) {
   // One agent run at a time; the chat UI disables sending while busy
   let running: AbortController | null = null
 
-  const jobView = (j: ReturnType<typeof db.listJobs>[number]): typeof j & { running: boolean } => ({
+  /** Services a job works on, so its row shows their logos: from its runs, else named in its name or task (never run yet) */
+  const jobServices = (j: ReturnType<typeof db.listJobs>[number], services = db.listServices()): string[] => {
+    const used = servicesUsed(db.listJobRuns(j.id, 20), services)
+    if (used.length) return used.map((s) => s.id)
+    const text = `${j.name} ${j.prompt ?? ''}`.toLowerCase()
+    const named = services.find((s) => text.includes(s.name.toLowerCase())) ?? RECIPES.map((r) => services.find((s) => s.recipe === r.id && text.includes(r.name.toLowerCase()))).find(Boolean)
+    return named ? [named.id] : []
+  }
+  const jobView = (j: ReturnType<typeof db.listJobs>[number], services?: ReturnType<typeof db.listServices>): typeof j & { running: boolean; services: string[] } => ({
     ...j,
-    running: scheduler.isRunning(j.id)
+    running: scheduler.isRunning(j.id),
+    services: jobServices(j, services)
   })
   const userTemplates = (): CronTemplate[] => JSON.parse(db.getSetting('cron:templates') ?? '[]') as CronTemplate[]
   // A job's task is checked when it is written in the form; jobs the agent makes come from a chat turn already checked
@@ -285,7 +294,10 @@ export function createRouter(deps: RouterDeps) {
       remove: procedure.input(id).mutation(({ input }) => db.setSetting('cron:templates', JSON.stringify(userTemplates().filter((x) => x.id !== input))))
     }),
     jobs: router({
-      list: procedure.query(() => ({ jobs: db.listJobs().map(jobView), lastTickAt: scheduler.lastTickAt })),
+      list: procedure.query(() => {
+        const services = db.listServices()
+        return { jobs: db.listJobs().map((j) => jobView(j, services)), lastTickAt: scheduler.lastTickAt }
+      }),
       runs: procedure.input(id).query(({ input }) => db.listJobRuns(input, 20)),
       create: procedure.input(fields<JobInput>()).mutation(async ({ input }) => {
         await guardJob(input.name, input.prompt, null)

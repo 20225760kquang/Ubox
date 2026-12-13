@@ -21,12 +21,14 @@ import type { Delivery, Job, JobRun, JobStatus } from '../../../main/desktop/db'
 import type { JobInput } from '../../../main/agent/cron/scheduler'
 import { BLANKS, blanksOf, fillTemplate, type CronTemplate } from '../../../shared/cron-templates'
 import type { Service } from '../../../shared/recipes'
-import { Button, Dialog, inputClass } from '../ui'
+import { Button, Dialog, inputClass, ServiceIcon } from '../ui'
 import { api, onEvent } from '../api'
-import { errorText, Page, Stat, StatusPill, type Tone } from '../ui/form'
-import { fromNow, scheduleText } from './schedule-text'
+import { Card, errorText, Page, StatusPill, type Tone } from '../ui/form'
+import { clockDate, scheduleText } from './schedule-text'
 
-type JobView = Job & { running: boolean }
+type JobView = Job & { running: boolean; services: string[] }
+/** A paused job's state; not t('Tạm dừng'), which is the "Pause" button in English */
+const paused = (): string => (locale().startsWith('vi') ? 'Tạm dừng' : 'Paused')
 
 const STATUS: Record<JobStatus, [string, Tone]> = {
   ok: ['Đã báo cáo', 'ok'],
@@ -360,141 +362,134 @@ export function Runs({ jobId }: { jobId: string }): React.ReactNode {
   )
 }
 
-const DOT: Record<Tone, string> = {
-  ok: 'bg-green-600',
-  warn: 'bg-amber-500',
-  bad: 'bg-red-600',
-  info: 'bg-indigo-600',
-  mute: 'bg-slate-400'
-}
-
 /** One job as a row: state, name, schedule in words, next run and where reports go; opens to its task and reports. */
 function JobRow({
   j,
+  services,
   open,
   onToggle,
   act,
   onOpenConversation
 }: {
   j: JobView
+  /** Where it works, most used first: its logos say what the job is about at a glance */
+  services: Service[]
   open: boolean
   onToggle: () => void
   act: (fn: () => Promise<unknown>) => void
   onOpenConversation: (id: string) => void
 }): React.ReactNode {
-  const tone: Tone = j.running ? 'info' : !j.enabled ? 'mute' : j.lastStatus ? STATUS[j.lastStatus][1] : 'mute'
-  const next = !j.schedule ? '—' : !j.enabled ? (j.nextRunAt === null ? t('đã kết thúc') : t('Tạm dừng')) : j.nextRunAt ? fromNow(j.nextRunAt) : '—'
-  const iconBtn = 'rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40'
+  const next = !j.enabled ? (j.nextRunAt === null && j.schedule ? t('đã kết thúc') : '—') : j.nextRunAt ? clockDate(j.nextRunAt) : '—'
   return (
-    <li className="border-t border-slate-200 first:border-t-0">
-      <div className="flex flex-wrap items-center gap-3 px-4 py-3.5 sm:flex-nowrap">
-        <span className={`size-2.5 shrink-0 rounded-full ${DOT[tone]} ${j.running ? 'animate-pulse motion-reduce:animate-none' : ''}`} aria-hidden />
-        <button type="button" className="min-w-0 flex-1 text-left" aria-expanded={open} onClick={onToggle}>
-          <span className="flex items-center gap-1.5 font-semibold">
-            <span className="truncate">{j.name}</span>
-            <ChevronDown className={`size-4 shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
-          </span>
-          <span className="flex flex-wrap items-center gap-x-2 text-sm text-slate-500">
-            {j.schedule ? scheduleText(j.schedule.display) : t('Chạy một lần')}
-            <span className="inline-flex items-center gap-1 rounded-full px-2 text-xs ring-1 ring-slate-200">
-              {j.deliver.channel === 'telegram' ? <Send className="size-3" aria-hidden /> : <MessageSquare className="size-3" aria-hidden />}
-              {t(DELIVERY_LABEL[j.deliver.channel])}
-            </span>
-          </span>
-        </button>
-        <div className="hidden text-right text-sm whitespace-nowrap sm:block">
-          <div className="text-slate-700">{next}</div>
-          <div className="text-xs text-slate-400">{t('lần tới')}</div>
-        </div>
-        {j.running ? (
-          <StatusPill tone="info" live>
-            {t('Đang chạy…')}
-          </StatusPill>
-        ) : (
-          <StatusBadge status={j.lastStatus} />
-        )}
-        <div className="flex">
-          <button
-            type="button"
-            className={iconBtn}
-            aria-label={t('Chạy ngay')}
-            title={t('Chạy ngay')}
-            disabled={j.running}
-            onClick={() => act(() => api.jobs.run.mutate(j.id))}
-          >
-            <Play className="size-4" aria-hidden />
-          </button>
-          <button
-            type="button"
-            className={iconBtn}
-            aria-label={j.enabled ? t('Tạm dừng') : t('Tiếp tục')}
-            title={j.enabled ? t('Tạm dừng') : t('Tiếp tục')}
-            onClick={() =>
-              act(() =>
-                api.jobs.update.mutate({
-                  id: j.id,
-                  patch: { enabled: !j.enabled }
-                })
-              )
-            }
-          >
-            {j.enabled ? <Pause className="size-4" aria-hidden /> : <Play className="size-4 text-green-700" aria-hidden />}
-          </button>
-          <button
-            type="button"
-            className={`${iconBtn} hover:bg-red-50 hover:text-red-600`}
-            aria-label={t('Xoá')}
-            title={t('Xoá')}
-            onClick={() => confirm(t('Xoá "{name}" và lịch sử của nó?', { name: j.name })) && act(() => api.jobs.remove.mutate(j.id))}
-          >
-            <Trash2 className="size-4" aria-hidden />
-          </button>
-        </div>
-      </div>
-      {open && (
-        <div className="space-y-4 px-4 pb-4 sm:pl-10">
-          <p className="rounded-lg bg-slate-50 p-3 text-sm whitespace-pre-wrap text-slate-700">{j.prompt}</p>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-slate-500">
-            {j.expiresAt && (
-              <span>
-                {t('Dừng lúc:')} {time(j.expiresAt)}
+    <tbody className="border-t border-slate-200">
+      {/* The whole row opens the job; its actions only show then */}
+      <tr className={`cursor-pointer align-middle hover:bg-slate-50 ${open ? 'bg-slate-50' : ''}`} onClick={onToggle}>
+        <td className="py-3 pr-3 pl-5">
+          <span className={`flex w-12 shrink-0 items-center ${j.enabled ? '' : 'opacity-50 grayscale'}`} title={services.map((s) => s.name).join(', ')}>
+            {services.length ? (
+              services.slice(0, 3).map((s) => (
+                <span key={s.id} className="-ml-2 rounded-lg bg-white p-0.5 first:ml-0">
+                  <ServiceIcon source={s.recipe} name={s.name} icon={s.options.icon} size="size-7" />
+                </span>
+              ))
+            ) : (
+              <span className="flex size-8 items-center justify-center rounded-lg bg-slate-100 text-slate-500">
+                <AlarmClock className="size-4" aria-hidden />
               </span>
             )}
-            <span>
-              {t('Lần gần nhất:')} {time(j.lastRunAt)}
+          </span>
+        </td>
+        <td className="max-w-0 py-3 pr-3">
+          <button type="button" className="w-full min-w-0 text-left" aria-expanded={open}>
+            <span className="flex items-center gap-1.5 font-semibold">
+              <span className="truncate">{j.name}</span>
+              <ChevronDown className={`size-4 shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
             </span>
-            <span className="flex items-center gap-2">
-              {t('Báo kết quả về')}
-              <DeliverySelect
-                id={`deliver-${j.id}`}
-                value={j.deliver.channel}
-                onChange={(channel) =>
-                  act(() =>
-                    api.jobs.update.mutate({
-                      id: j.id,
-                      patch: { deliver: { ...j.deliver, channel } }
-                    })
-                  )
-                }
-              />
+            <span className="flex flex-wrap items-center gap-x-2 text-sm text-slate-500">
+              {j.schedule ? scheduleText(j.schedule.display) : t('Chạy một lần')}
+              <span className="inline-flex items-center gap-1 rounded-full px-2 text-xs ring-1 ring-slate-200">
+                {j.deliver.channel === 'telegram' ? <Send className="size-3" aria-hidden /> : <MessageSquare className="size-3" aria-hidden />}
+                {t(DELIVERY_LABEL[j.deliver.channel])}
+              </span>
             </span>
-            {j.deliver.conversationId && (
-              <button className="font-medium text-indigo-700 hover:underline" onClick={() => onOpenConversation(j.deliver.conversationId!)}>
-                {t('Mở phiên chat')}
-              </button>
-            )}
-          </div>
-          {j.lastStatus === 'error' && j.lastError && <p className="text-sm text-red-600">{j.lastError}</p>}
-          <Runs jobId={j.id} />
-        </div>
+          </button>
+        </td>
+        <td className="py-3 pr-3 whitespace-nowrap">{j.enabled ? <StatusPill tone="ok">{t('Sẵn sàng')}</StatusPill> : <StatusPill>{paused()}</StatusPill>}</td>
+        <td className="py-3 pr-3 text-sm whitespace-nowrap text-slate-700">{next}</td>
+      </tr>
+      {open && (
+        <tr>
+          <td colSpan={4} className="space-y-4 bg-slate-50 px-5 pb-4">
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="secondary"
+                className="inline-flex items-center gap-1.5"
+                disabled={j.running}
+                onClick={() => act(() => api.jobs.run.mutate(j.id))}
+              >
+                <Play className="size-4" aria-hidden />
+                {j.running ? t('Đang chạy…') : t('Chạy ngay')}
+              </Button>
+              <Button
+                variant="secondary"
+                className="inline-flex items-center gap-1.5"
+                onClick={() => act(() => api.jobs.update.mutate({ id: j.id, patch: { enabled: !j.enabled } }))}
+              >
+                {j.enabled ? <Pause className="size-4" aria-hidden /> : <Play className="size-4" aria-hidden />}
+                {j.enabled ? t('Tạm dừng') : t('Tiếp tục')}
+              </Button>
+              <Button
+                variant="danger"
+                className="inline-flex items-center gap-1.5"
+                onClick={() => confirm(t('Xoá "{name}" và lịch sử của nó?', { name: j.name })) && act(() => api.jobs.remove.mutate(j.id))}
+              >
+                <Trash2 className="size-4" aria-hidden />
+                {t('Xoá')}
+              </Button>
+            </div>
+            <p className="rounded-lg bg-white p-3 text-sm whitespace-pre-wrap text-slate-700 ring-1 ring-slate-200">{j.prompt}</p>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-slate-500">
+              {j.expiresAt && (
+                <span>
+                  {t('Dừng lúc:')} {time(j.expiresAt)}
+                </span>
+              )}
+              <span>
+                {t('Lần gần nhất:')} {time(j.lastRunAt)}
+              </span>
+              <span className="flex items-center gap-2">
+                {t('Báo kết quả về')}
+                <DeliverySelect
+                  id={`deliver-${j.id}`}
+                  value={j.deliver.channel}
+                  onChange={(channel) =>
+                    act(() =>
+                      api.jobs.update.mutate({
+                        id: j.id,
+                        patch: { deliver: { ...j.deliver, channel } }
+                      })
+                    )
+                  }
+                />
+              </span>
+              {j.deliver.conversationId && (
+                <button className="font-medium text-indigo-700 hover:underline" onClick={() => onOpenConversation(j.deliver.conversationId!)}>
+                  {t('Mở phiên chat')}
+                </button>
+              )}
+            </div>
+            {j.lastStatus === 'error' && j.lastError && <p className="text-sm text-red-600">{j.lastError}</p>}
+            <Runs jobId={j.id} />
+          </td>
+        </tr>
       )}
-    </li>
+    </tbody>
   )
 }
 
 export default function Automation({ focusJobId, onOpenConversation }: { focusJobId?: string; onOpenConversation: (id: string) => void }): React.ReactNode {
   const [jobs, setJobs] = useState<JobView[]>([])
-  const [lastTickAt, setLastTickAt] = useState(0)
+  const [services, setServices] = useState<Service[]>([])
   const [open, setOpen] = useState<string | null>(focusJobId ?? null)
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -502,7 +497,9 @@ export default function Automation({ focusJobId, onOpenConversation }: { focusJo
   const load = useCallback(async () => {
     const r = await api.jobs.list.query()
     setJobs(r.jobs)
-    setLastTickAt(r.lastTickAt)
+  }, [])
+  useEffect(() => {
+    void api.services.list.query().then(setServices)
   }, [])
 
   useEffect(() => {
@@ -520,31 +517,13 @@ export default function Automation({ focusJobId, onOpenConversation }: { focusJo
     fn().then(load, (e: unknown) => setError(errorText(e)))
   }
 
-  const stale = Date.now() - lastTickAt > 3 * 60_000
-  const enabled = jobs.filter((j) => j.enabled)
-  const upcoming = enabled.filter((j) => j.nextRunAt).sort((a, b) => a.nextRunAt! - b.nextRunAt!)[0]
-  const weekAgo = Date.now() - 7 * 86_400_000
-
   return (
     <Page
       title="Scheduled"
-      description={t('Việc trợ lý tự làm theo lịch, kể cả mở dịch vụ đã đăng nhập trong cửa sổ ẩn.')}
+      wide
+      description={t('Thực hiện các yêu cầu tự động hóa trình duyệt, các tác vụ được lập lịch rõ ràng')}
       actions={
         <>
-          <span role="status">
-            {stale ? (
-              <StatusPill tone="warn">{t('Bộ lập lịch chưa chạy gần đây')}</StatusPill>
-            ) : (
-              <StatusPill tone="ok" live>
-                {t('Bộ lập lịch đang chạy · {time}', {
-                  time: new Date(lastTickAt).toLocaleTimeString(locale(), {
-                    hour: '2-digit',
-                    minute: '2-digit'
-                  })
-                })}
-              </StatusPill>
-            )}
-          </span>
           <Button className="inline-flex items-center gap-1.5" onClick={() => setCreating(true)}>
             <Plus className="size-4" aria-hidden />
             New job
@@ -552,28 +531,6 @@ export default function Automation({ focusJobId, onOpenConversation }: { focusJo
         </>
       }
     >
-      {jobs.length > 0 && (
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3">
-          <Stat
-            label={t('Đang bật')}
-            value={`${enabled.length} / ${jobs.length}`}
-            sub={jobs.length - enabled.length ? t('{n} job tạm dừng', { n: jobs.length - enabled.length }) : t('tất cả đang chạy')}
-          />
-          <Stat
-            label={t('Lần chạy tới')}
-            value={
-              upcoming
-                ? new Date(upcoming.nextRunAt!).toLocaleTimeString(locale(), {
-                    hour: '2-digit',
-                    minute: '2-digit'
-                  })
-                : '—'
-            }
-            sub={upcoming?.name}
-          />
-          <Stat label={t('Chạy trong 7 ngày')} value={String(jobs.filter((j) => (j.lastRunAt ?? 0) > weekAgo).length)} sub={t('job có báo cáo gần đây')} />
-        </div>
-      )}
       {error && (
         <p role="alert" className="text-sm text-red-600">
           {error}
@@ -586,18 +543,35 @@ export default function Automation({ focusJobId, onOpenConversation }: { focusJo
           <Button onClick={() => setCreating(true)}>New job</Button>
         </div>
       ) : (
-        <ul className="rounded-2xl bg-white ring-1 ring-slate-200">
-          {jobs.map((j) => (
-            <JobRow
-              key={j.id}
-              j={j}
-              open={open === j.id}
-              onToggle={() => setOpen(open === j.id ? null : j.id)}
-              act={act}
-              onOpenConversation={onOpenConversation}
-            />
-          ))}
-        </ul>
+        <Card flat title={t('Danh sách job')}>
+          <table className="w-full table-fixed text-left">
+            <colgroup>
+              <col className="w-28" />
+              <col />
+              <col className="w-36" />
+              <col className="w-44" />
+            </colgroup>
+            <thead className="text-xs font-medium text-slate-500">
+              <tr>
+                <th className="py-2.5 pr-3 pl-5 font-medium whitespace-nowrap">{t('Nền tảng')}</th>
+                <th className="py-2.5 pr-3 font-medium">{t('Tác vụ')}</th>
+                <th className="py-2.5 pr-3 font-medium">{t('Trạng thái')}</th>
+                <th className="py-2.5 pr-3 font-medium">{t('Lần chạy tới')}</th>
+              </tr>
+            </thead>
+            {jobs.map((j) => (
+              <JobRow
+                key={j.id}
+                j={j}
+                services={j.services.map((id) => services.find((s) => s.id === id)).filter((s) => s !== undefined)}
+                open={open === j.id}
+                onToggle={() => setOpen(open === j.id ? null : j.id)}
+                act={act}
+                onOpenConversation={onOpenConversation}
+              />
+            ))}
+          </table>
+        </Card>
       )}
       {creating && (
         <Dialog title="New job" wide onClose={() => setCreating(false)}>
