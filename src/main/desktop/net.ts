@@ -32,7 +32,10 @@ export function makeFetch(proxySetting: string): typeof fetch {
       dispatcher = agents.get(proxy) ?? new ProxyAgent(proxy)
       agents.set(proxy, dispatcher)
     } else {
-      dispatcher = direct ??= new Agent()
+      // Happy eyeballs off: Node abandons each address after 250 ms, so a far server (Telegram, ~300 ms to connect
+      // from Vietnam) behind a DNS answer with an unroutable IPv6 address never connects. The resolver already
+      // lists the reachable family first, and the first address then gets the full connect timeout.
+      dispatcher = direct ??= new Agent({ connect: { autoSelectFamily: false } })
     }
     // undici's fetch accepts the same shapes as the global one plus `dispatcher`
     return undiciFetch(input as never, { ...(init as object), dispatcher })
