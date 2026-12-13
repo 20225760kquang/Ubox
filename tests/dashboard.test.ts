@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Db } from '../src/main/desktop/db'
 import { costOf, parsePrices, Prices } from '../src/main/agent/pricing'
 import { cpuPercent } from '../src/main/desktop/system-stats'
-import { accountsUsed, Scheduler, servicesUsed } from '../src/main/agent/cron/scheduler'
+import { Scheduler, servicesUsed } from '../src/main/agent/cron/scheduler'
 
 describe('pricing', () => {
   it('reads OpenRouter prices per token and Together prices per million tokens', () => {
@@ -114,12 +114,12 @@ describe('dashboard data', () => {
     expect(db.usageByDay(at(10, 0)).map((d) => d.day)).toEqual(['2026-12-10'])
   })
 
-  it('names the accounts a job worked on from the steps of its runs', () => {
+  it('finds the accounts a job worked on from the steps of its runs, most used first', () => {
     const services = [{ id: 'g2', name: 'Gmail 2' }, { id: 'fb', name: 'Facebook 2' }]
     const step = (service: unknown) => ({ tool: 'browser_snapshot', args: { service } })
     const run = (steps: ReturnType<typeof step>[]) => ({ id: 1, jobId: 'j', startedAt: 0, finishedAt: 0, status: 'ok' as const, output: '', note: null, steps })
-    expect(accountsUsed([run([step('g2'), step('gmail 2')]), run([step('Facebook 2'), step(undefined), step('facebook')])], services)).toEqual(['Facebook 2', 'Gmail 2'])
-    // The Scheduled page shows the most used one first
+    // Ids or names both count; a platform name ("facebook") is no account
+    expect(servicesUsed([run([step('g2'), step('gmail 2')]), run([step('Facebook 2'), step(undefined), step('facebook')])], services).map((s) => s.id)).toEqual(['g2', 'fb'])
     expect(servicesUsed([run([step('fb'), step('g2'), step('g2')])], services).map((s) => s.id)).toEqual(['g2', 'fb'])
   })
 

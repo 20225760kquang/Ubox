@@ -2,15 +2,11 @@ import { locale, t } from '../../../../shared/i18n'
 import { useEffect, useState } from 'react'
 import * as Tabs from '@radix-ui/react-tabs'
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Search } from 'lucide-react'
 import type { SystemSample } from '../../../../main/desktop/system-stats'
 import type { UsageRow } from '../../../../main/desktop/db'
 import { Card, Page, Segmented, Stat, StatusPill, type Tone } from '../../ui/form'
-import { Runs } from '../Automation'
-import { scheduleText } from '../schedule-text'
-import { api, onEvent, type Outputs } from '../../api'
+import { api, type Outputs } from '../../api'
 
-type CronRow = Outputs['dashboard']['cron'][number]
 type Usage = Outputs['dashboard']['usage']
 
 const POLL_MS = 2000
@@ -234,101 +230,6 @@ function ModelTable({ u }: { u: Usage }): React.ReactNode {
   )
 }
 
-/** Every cron job with how often it ran and on which accounts; its reports one click away, and a search over them. */
-function CronTab({ jobs, onOpenJob }: { jobs: CronRow[]; onOpenJob: (id: string) => void }): React.ReactNode {
-  const [open, setOpen] = useState<string | null>(null)
-  const [q, setQ] = useState('')
-  const [hits, setHits] = useState<Outputs['dashboard']['searchReports']>([])
-  useEffect(() => {
-    const timer = setTimeout(() => void (q.trim() ? api.dashboard.searchReports.query(q) : Promise.resolve([])).then(setHits), 250)
-    return () => clearTimeout(timer)
-  }, [q])
-  return (
-    <>
-      <Card
-        title={t('Job và số lần chạy')}
-        aside={
-          <label className="flex w-72 max-w-full items-center gap-2 rounded-md border border-slate-300 bg-white px-2.5 focus-within:border-indigo-500">
-            <Search className="size-4 text-slate-400" aria-hidden />
-            <input
-              id="dashboard-report-search"
-              aria-label={t('Tìm trong báo cáo cron')}
-              className="min-w-0 flex-1 bg-transparent py-1.5 text-sm outline-none"
-              placeholder={t('Tìm trong báo cáo cron…')}
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-            />
-          </label>
-        }
-      >
-        {hits.length > 0 && (
-          <div className="space-y-2">
-            {hits.map((h, i) => (
-              <div key={i} className="rounded-lg p-3 text-sm ring-1 ring-slate-200">
-                <div className="text-xs text-slate-500">
-                  {h.title} · {when(h.ts)}
-                </div>
-                <p className="line-clamp-3 whitespace-pre-wrap">{h.text}</p>
-              </div>
-            ))}
-          </div>
-        )}
-        {!jobs.length ? (
-          <p className="text-sm text-slate-400">{t('Chưa có cronjob nào.')}</p>
-        ) : (
-          <div className="-mx-5 overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="border-b border-slate-200">
-                <tr>
-                  <th className={`${th} pl-5`}>Job</th>
-                  <th className={th}>{t('Lịch')}</th>
-                  <th className={th}>{t('Số lần chạy')}</th>
-                  <th className={th}>{t('Tài khoản')}</th>
-                  <th className={`${th} pr-5`}>{t('Lần gần nhất')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {jobs.map((j) => (
-                  <tr key={j.id} className="align-top">
-                    <td className={`${td} pl-5`}>
-                      <button
-                        className="text-left font-medium text-indigo-700 hover:underline"
-                        aria-expanded={open === j.id}
-                        onClick={() => setOpen(open === j.id ? null : j.id)}
-                      >
-                        {j.name}
-                      </button>
-                      <div className="text-xs text-slate-500">{j.running ? t('Đang chạy…') : j.enabled ? t('Đang bật') : t('Đã tắt')}</div>
-                    </td>
-                    <td className={`${td} text-slate-600`}>{j.schedule ? scheduleText(j.schedule.display) : '—'}</td>
-                    <td className={`${td} tabular-nums`}>{j.runCount}</td>
-                    <td className={`${td} text-slate-600`}>{j.accounts.join(', ') || '—'}</td>
-                    <td className={`${td} pr-5 whitespace-nowrap`}>
-                      <Badge s={j.lastStatus} /> <span className="text-xs text-slate-500">{when(j.lastRunAt)}</span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
-      {open && (
-        <Card
-          title={jobs.find((j) => j.id === open)?.name}
-          aside={
-            <button className="text-sm font-medium text-indigo-700 hover:underline" onClick={() => onOpenJob(open)}>
-              {t('Mở trong Cron')}
-            </button>
-          }
-        >
-          <Runs jobId={open} />
-        </Card>
-      )}
-    </>
-  )
-}
-
 /** The last HISTORY samples as a small line (recharts), scaled to their own peak so a quiet machine still shows a shape. */
 const Spark = ({ values, color }: { values: number[]; color: string }): React.ReactNode => (
   <div className="h-8 w-28 shrink-0" aria-hidden>
@@ -449,9 +350,9 @@ function SystemTab(): React.ReactNode {
   )
 }
 
-type Tab = 'overview' | 'usage' | 'cron' | 'system'
+type Tab = 'overview' | 'usage' | 'system'
 
-/** Model cost, agent runs, cron and machine resources in one place, one tab each; Overview first. */
+/** Model cost, agent runs and machine resources, one tab each; cron jobs live on the Scheduled page. */
 export default function DashboardPage({
   onOpenConversation,
   onOpenJob
@@ -461,26 +362,18 @@ export default function DashboardPage({
 }): React.ReactNode {
   const [tab, setTab] = useState<Tab>('overview')
   const [u, setU] = useState<Usage | null>(null)
-  const [jobs, setJobs] = useState<CronRow[]>([])
   useEffect(() => {
     const load = (): void => {
       void api.dashboard.usage.query().then(setU)
     }
-    const loadJobs = (): void => void api.dashboard.cron.query().then(setJobs)
     load()
-    loadJobs()
     const timer = setInterval(load, 10_000)
-    const off = onEvent('jobs:changed', loadJobs)
-    return () => {
-      clearInterval(timer)
-      off()
-    }
+    return () => clearInterval(timer)
   }, [])
 
   const tabs: { value: Tab; label: string }[] = [
     { value: 'overview', label: 'Overview' },
     { value: 'usage', label: 'Usage' },
-    { value: 'cron', label: 'Cron' },
     { value: 'system', label: 'System' }
   ]
   return (
@@ -513,7 +406,6 @@ export default function DashboardPage({
                   sub={`${tokens(u.month.total.inputTokens)} in · ${tokens(u.month.total.outputTokens)} out`}
                 />
                 <Stat label={t('Lượt agent 30 ngày')} value={u.month.total.runs} sub={t('{n} trong 7 ngày', { n: u.week.total.runs })} />
-                <Stat label={t('Cron đang bật')} value={jobs.filter((j) => j.enabled).length} sub={t('{n} job', { n: jobs.length })} />
               </div>
               <DailyChart days={u.days} />
               <Card
@@ -539,9 +431,6 @@ export default function DashboardPage({
               </Card>
             </>
           )}
-        </Tabs.Content>
-        <Tabs.Content value="cron" className="space-y-4 outline-none">
-          <CronTab jobs={jobs} onOpenJob={onOpenJob} />
         </Tabs.Content>
         <Tabs.Content value="system" className="space-y-4 outline-none">
           <SystemTab />

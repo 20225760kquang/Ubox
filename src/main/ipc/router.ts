@@ -14,7 +14,7 @@ import { listModels, normalizeBaseUrl } from '../agent/llm'
 import { blockedReply, validateImages, type AgentStep } from '../agent/agent_loop'
 import type { BrowserControl } from '../agent/browser/control'
 import type { BotStatus } from '../agent/channels/telegram-bot'
-import { accountsUsed, servicesUsed, type JobInput, type Scheduler } from '../agent/cron/scheduler'
+import { servicesUsed, type JobInput, type Scheduler } from '../agent/cron/scheduler'
 import { parseSchedule } from '../agent/cron/schedule'
 import { MEMORY_LIMITS, type MemoryStore, type MemoryTarget } from '../agent/memory'
 import type { Approvals } from '../agent/permissions/approvals'
@@ -229,20 +229,9 @@ export function createRouter(deps: RouterDeps) {
       }),
       remove: procedure.input(id).mutation(({ input }) => db.removeWorkspace(input))
     }),
-    // Dashboard: resources, cron jobs, LLM usage and agent sessions
+    // Dashboard: resources, LLM usage and agent sessions
     dashboard: router({
       system: procedure.query(() => systemSample()),
-      cron: procedure.query(() => {
-        const totals = db.jobTotals()
-        const services = db.listServices()
-        return db.listJobs().map((j) => ({
-          ...j,
-          running: scheduler.isRunning(j.id),
-          runCount: totals.get(j.id)?.runCount ?? 0,
-          firstRunAt: totals.get(j.id)?.firstRunAt ?? null,
-          accounts: accountsUsed(db.listJobRuns(j.id, 50), services)
-        }))
-      }),
       usage: procedure.query(() => {
         const now = new Date()
         const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
@@ -257,7 +246,6 @@ export function createRouter(deps: RouterDeps) {
           recent: db.recentUsage(50).map((r) => ({ ...r, label: (r.ref && titles.get(r.ref)) || r.label }))
         }
       }),
-      searchReports: procedure.input(z.string()).query(({ input }) => db.searchMemory(input.slice(0, 200), 20).filter((h) => h.kind === 'report'))
     }),
     approvals: router({
       list: procedure.query(() => approvals.list()),
