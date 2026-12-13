@@ -10,10 +10,10 @@ const IMAGE_TYPES = /^image\/(png|jpeg|webp|gif)$/
 
 type Effort = AppSettings['llmEffort']
 const EFFORTS: { value: Effort; label: string }[] = [
-  { value: '', label: 'Mặc định' },
-  { value: 'low', label: 'Thấp' },
-  { value: 'medium', label: 'Trung bình' },
-  { value: 'high', label: 'Cao' }
+  { value: '', label: 'Default' },
+  { value: 'low', label: 'Low' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'high', label: 'High' }
 ]
 
 const readAsDataUrl = (file: File): Promise<string> =>
@@ -171,17 +171,17 @@ export function Composer({
           }}
         />
         <div className="flex items-center gap-1 px-2 pb-2">
-          <span className="flex-1 px-2 text-xs text-slate-400">{t('Enter để gửi · Shift+Enter xuống dòng · Ctrl+V dán ảnh')}</span>
+          <span className="flex-1" />
           {s && (
             <>
               {/* Shown, not editable here: the provider's list is long, so the model is chosen in Settings */}
               <span className="max-w-48 truncate px-2 text-xs text-slate-500" title={t('Model: {model} · đổi trong trang Model của trợ lý', { model: s.llmModel })}>
                 {s.llmModel.split('/').pop()}
               </span>
-              <Popover label={t('Suy luận: {level}', { level: t(EFFORTS.find((x) => x.value === s.llmEffort)?.label ?? 'Mặc định') })} title={t('Mức suy luận (reasoning effort)')}>
+              <Popover label={`Effort: ${EFFORTS.find((x) => x.value === s.llmEffort)?.label ?? 'Default'}`} title="Reasoning effort">
                 {(close) => (
                   <>
-                    <div className="px-2 py-1 text-xs text-slate-400">{t('Mức suy luận')}</div>
+                    <div className="px-2 py-1 text-xs text-slate-400">Effort</div>
                     {EFFORTS.map((x) => (
                       <button
                         key={x.value}
@@ -192,7 +192,7 @@ export function Composer({
                           close()
                         }}
                       >
-                        {t(x.label)}
+                        {x.label}
                       </button>
                     ))}
                   </>
@@ -200,18 +200,10 @@ export function Composer({
               </Popover>
             </>
           )}
-          {busy ? (
+          {/* Enter sends; only a running reply needs a button, to stop it */}
+          {busy && (
             <button type="button" className="rounded-lg px-3 py-1.5 text-sm font-medium text-red-600 ring-1 ring-red-200 hover:bg-red-50" onClick={onStop}>
               {t('Dừng')}
-            </button>
-          ) : (
-            <button
-              type="submit"
-              aria-label={t('Gửi')}
-              disabled={!input.trim() && !images.length}
-              className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              {t('Gửi')}
             </button>
           )}
         </div>

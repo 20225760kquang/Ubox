@@ -35,7 +35,7 @@ export default function ChannelsPage(): React.ReactNode {
 
   if (!s) return null
   return (
-    <Page title={t('Kênh')}>
+    <Page title="Channels">
       <Card title="Telegram" aside={<BotState bot={bot} />}>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={s.telegramBotEnabled} onChange={(e) => set('telegramBotEnabled', e.target.checked)} />
