@@ -250,8 +250,3 @@ export function servicesUsed<S extends Named>(runs: JobRun[], services: S[]): S[
   return [...count].sort((a, b) => b[1] - a[1]).map(([s]) => s)
 }
 
-/** Names of the accounts a job worked on, sorted, for the Dashboard. */
-export const accountsUsed = (runs: JobRun[], services: Named[]): string[] =>
-  servicesUsed(runs, services)
-    .map((s) => s.name)
-    .sort((a, b) => a.localeCompare(b))

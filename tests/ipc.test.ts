@@ -30,7 +30,7 @@ describe('ipc router', () => {
   const PATHS = [
     'ai.models', 'approvals.decide', 'approvals.list', 'chat.cron', 'chat.get', 'chat.list', 'chat.remove', 'chat.rename', 'chat.send', 'chat.stop',
     'cronTemplates.list', 'cronTemplates.remove', 'cronTemplates.save', 'customApps.add', 'customApps.list', 'customApps.remove',
-    'dashboard.cron', 'dashboard.searchReports', 'dashboard.system', 'dashboard.usage',
+    'dashboard.system', 'dashboard.usage',
     'downloads.chooseDir', 'downloads.open', 'downloads.show', 'events',
     'jobs.create', 'jobs.list', 'jobs.remove', 'jobs.run', 'jobs.runs', 'jobs.update',
     'memory.change', 'memory.get', 'memory.remove',
