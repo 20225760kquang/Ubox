@@ -17,9 +17,9 @@ import { api, onEvent } from '../../api'
 import { errorText } from '../../ui/form'
 
 const SUGGESTIONS = [
-  'Theo dõi group Facebook tôi hay xem',
-  'Nhắc tôi nộp báo cáo lúc 9h sáng thứ Hai',
-  'Mở Facebook và cho tôi biết trên màn hình đang có gì'
+  'Báo cáo email được gửi tới tôi trong ngày hôm nay',
+  'Giúp tôi tạo lịch hẹn nhắc công việc',
+  'Theo dõi 1 bài post'
 ]
 
 /**
@@ -125,10 +125,10 @@ export interface AgentTarget {
 }
 
 const SECTIONS: { id: AgentSection; label: string; icon: Parameters<typeof Icon>[0]['name'] }[] = [
-  { id: 'chat', label: 'Chat', icon: 'chat' },
-  { id: 'channels', label: 'Kênh', icon: 'channels' },
+  { id: 'chat', label: 'New Chat', icon: 'chat' },
+  { id: 'channels', label: 'Channels', icon: 'channels' },
   { id: 'model', label: 'Model', icon: 'chip' },
-  { id: 'memory', label: 'Bộ nhớ', icon: 'book' },
+  { id: 'memory', label: 'Memory', icon: 'book' },
   { id: 'cron', label: 'Cron', icon: 'clock' },
   { id: 'dashboard', label: 'Dashboard', icon: 'chart' }
 ]
@@ -267,7 +267,7 @@ export default function Assistant({ target }: { target: AgentTarget | null }): R
                 }`}
                 title={x.id === 'chat' ? t('Cuộc trò chuyện mới') : undefined}
                 onClick={() => {
-                  // Chat starts a new conversation (Claude's "New chat"); older ones are under "Gần đây".
+                  // Chat starts a new conversation (Claude's "New chat"); older ones are under "Recent".
                   // While a reply is streaming it just returns to that conversation.
                   if (x.id === 'chat' && !busy) return void open(null)
                   setView(x.id)
@@ -275,12 +275,12 @@ export default function Assistant({ target }: { target: AgentTarget | null }): R
                 }}
               >
                 <Icon name={x.icon} className="size-4" />
-                {t(x.label)}
+                {x.label}
               </button>
             </li>
           ))}
         </ul>
-        <div className="px-4 pt-3 pb-1 text-xs font-medium text-slate-400">{t('Gần đây')}</div>
+        <div className="px-4 pt-3 pb-1 text-xs font-medium text-slate-400">Recent</div>
         <ul className="flex-1 overflow-y-auto px-2 pb-2">
           {conversations.slice(0, SIDEBAR_CONVERSATIONS).map((c) => (
             <ConversationRow key={c.id} c={c} active={view === 'chat' && c.id === current} {...rowActions} />

@@ -55,7 +55,7 @@ export default function MemoryPage(): React.ReactNode {
   }
 
   return (
-    <Page title={t('Bộ nhớ')}>
+    <Page title="Memory">
       {data.last && (
         <Card title={t('Lần học gần nhất')} aside={<span className="text-xs text-slate-400">{new Date(data.last.at).toLocaleString()}</span>}>
           <p className="text-sm whitespace-pre-wrap text-slate-600">{data.last.summary}</p>
