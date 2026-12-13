@@ -18,47 +18,8 @@ webview {
   height: 100%;
 }
 
-/* nativeTheme.themeSource drives this query, so the Settings choice also reaches native menus and webviews.
-   Remapping the palette themes every utility class in one place. */
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --color-white: #172033;
-    --color-slate-50: #0f172a;
-    --color-slate-100: #263244;
-    --color-slate-200: #334155;
-    --color-slate-300: #475569;
-    --color-slate-400: #7c8ba1;
-    --color-slate-500: #94a3b8;
-    --color-slate-600: #cbd5e1;
-    --color-slate-700: #e2e8f0;
-    --color-slate-800: #f1f5f9;
-    --color-slate-900: #f8fafc;
-    --color-indigo-50: #312e81;
-    --color-red-50: #450a0a;
-    --color-red-100: #7f1d1d;
-    --color-red-200: #991b1b;
-    --color-red-600: #fca5a5;
-    --color-red-700: #fecaca;
-    --color-amber-50: #451a03;
-    --color-green-100: #14532d;
-    --color-green-700: #bbf7d0;
-    --color-amber-100: #78350f;
-    --color-amber-200: #92400e;
-    --color-amber-800: #fde68a;
-  }
-  /* Only as text: bg-indigo-700 is the primary button's hover colour */
-  .text-indigo-700 {
-    --color-indigo-700: #c7d2fe;
-  }
-  /* These sit on coloured backgrounds and must stay truly white */
-  .text-white {
-    --color-white: #fff;
-  }
-}
-
 /* Assistant replies rendered from Markdown (views/agent/Markdown.tsx); spacing follows Hermes WebUI's .msg-body.
-   Only palette variables, so the dark-mode remap above applies here too. */
+   Only palette variables. */
 .md {
   font-size: 0.875rem;
   line-height: 1.65;
@@ -182,10 +143,5 @@ webview {
 @media (prefers-reduced-motion: reduce) {
   .md-live > :last-child::after {
     animation: none;
-  }
-}
-@media (prefers-color-scheme: dark) {
-  .md a {
-    color: #a5b4fc;
   }
 }

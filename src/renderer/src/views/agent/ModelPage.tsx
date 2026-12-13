@@ -14,7 +14,7 @@ const EFFORTS: { value: AppSettings['llmEffort']; label: string }[] = [
   { value: 'high', label: 'Cao' }
 ]
 
-/** Provider, model, key and proxy the agent uses everywhere: chat, Telegram, background jobs, titles. */
+/** Provider, base URL, key, model and effort the agent uses everywhere, in Cline's order. */
 export default function ModelPage(): React.ReactNode {
   const { s, set, save, hasSecret, status } = useSettingsForm()
   const [apiKey, setApiKey] = useState('')
@@ -35,12 +35,13 @@ export default function ModelPage(): React.ReactNode {
   const current = PROVIDERS.find((p) => p.id === s.llmProvider) ?? PROVIDERS[0]
 
   return (
-    <Page title="Model">
-      <Card title={t('Nhà cung cấp và model')}>
+    <Page title="Model" description={t('Nhà cung cấp và model trợ lý dùng ở mọi nơi: chat, Telegram, cron, đặt tên cuộc trò chuyện.')}>
+      <Card>
         <Field label={t('Nhà cung cấp')}>
           <select
+            id="llm-provider"
             className={inputClass}
-            value={s.llmProvider}
+            value={current.id}
             onChange={(e) => {
               const p = PROVIDERS.find((x) => x.id === e.target.value)!
               set('llmProvider', p.id)
@@ -49,48 +50,20 @@ export default function ModelPage(): React.ReactNode {
             }}
           >
             {PROVIDERS.map((p) => (
-              <option key={p.id} value={p.id} disabled={!p.available}>
+              <option key={p.id} value={p.id}>
                 {p.name}
-                {p.available ? '' : ` ${t('(sắp có)')}`}
               </option>
             ))}
           </select>
         </Field>
-        <Field label="Model">
-          <ModelSelect value={s.llmModel} models={models} onChange={(m) => set('llmModel', m)} />
-        </Field>
-        <Field label={t('Mức suy luận mặc định')}>
-          <select className={inputClass} value={s.llmEffort} onChange={(e) => set('llmEffort', e.target.value as AppSettings['llmEffort'])}>
-            {EFFORTS.map((x) => (
-              <option key={x.value} value={x.value}>
-                {t(x.label)}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={s.llmVision} onChange={(e) => set('llmVision', e.target.checked)} />
-          {t('Model đọc được ảnh: trợ lý nhìn ảnh trang khi thao tác trình duyệt (tắt với model chỉ nhận chữ)')}
-        </label>
-      </Card>
-      <Card title={t('Kết nối')}>
         {current.custom && (
           <Field label="Base URL">
-            <input
-              className={inputClass}
-              placeholder="http://localhost:11434/v1"
-              value={s.llmBaseUrl}
-              onChange={(e) => set('llmBaseUrl', e.target.value)}
-            />
-            <span className="block text-xs text-slate-500">
-              {t('Endpoint tương thích OpenAI (vLLM, Ollama, LM Studio, llama.cpp…), thường kết thúc bằng /v1. Không tính chi phí.')}
-            </span>
+            <input id="llm-base-url" className={inputClass} placeholder="http://localhost:11434/v1" value={s.llmBaseUrl} onChange={(e) => set('llmBaseUrl', e.target.value)} />
           </Field>
         )}
-        <Field
-          label={`API key ${current.name}${current.custom ? ` ${t('(không bắt buộc)')}` : ''}`}
-        >
+        <Field label={`${current.name} API key${current.custom ? ` ${t('(không bắt buộc)')}` : ''}`}>
           <input
+            id="llm-api-key"
             className={inputClass}
             type="password"
             autoComplete="off"
@@ -99,8 +72,17 @@ export default function ModelPage(): React.ReactNode {
             onChange={(e) => setApiKey(e.target.value)}
           />
         </Field>
-        <Field label="Proxy HTTP">
-          <input className={inputClass} value={s.httpProxy} onChange={(e) => set('httpProxy', e.target.value)} />
+        <Field label="Model ID">
+          <ModelSelect value={s.llmModel} models={models} onChange={(m) => set('llmModel', m)} />
+        </Field>
+        <Field label="Reasoning effort">
+          <select id="llm-effort" className={inputClass} value={s.llmEffort} onChange={(e) => set('llmEffort', e.target.value as AppSettings['llmEffort'])}>
+            {EFFORTS.map((x) => (
+              <option key={x.value} value={x.value}>
+                {t(x.label)}
+              </option>
+            ))}
+          </select>
         </Field>
       </Card>
       <SaveBar status={status} onSave={() => void save({ llmApiKey: apiKey }).then((ok) => ok && setApiKey(''))} />

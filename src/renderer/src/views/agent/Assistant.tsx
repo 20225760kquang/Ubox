@@ -15,6 +15,50 @@ import Approvals from './Approvals'
 import { AllConversations, ConversationRow, SIDEBAR_CONVERSATIONS } from './Conversations'
 import { api, onEvent } from '../../api'
 import { errorText } from '../../ui/form'
+import { Group, Panel, Separator } from 'react-resizable-panels'
+import * as Collapsible from '@radix-ui/react-collapsible'
+import { ChevronDown } from 'lucide-react'
+
+/** The sidebar can be dragged wider to read long chat names, up to this; it never gets narrower than it was */
+const NAV_MIN = 224
+const NAV_MAX = 420
+const NAV_WIDTH_KEY = 'assistant:navWidth'
+
+/** Per-viewer conveniences (sidebar width, folded lists): lost storage only means the defaults */
+const stored = (key: string): string | null => {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+const store = (key: string, value: string): void => {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    /* defaults next time */
+  }
+}
+
+/** A titled list in the sidebar that folds away, like Claude's "Recents"; remembers being folded. */
+function SidebarSection({ id, title, children }: { id: string; title: string; children: React.ReactNode }): React.ReactNode {
+  const [open, setOpen] = useState(() => stored(`assistant:fold:${id}`) !== 'closed')
+  return (
+    <Collapsible.Root
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o)
+        store(`assistant:fold:${id}`, o ? 'open' : 'closed')
+      }}
+    >
+      <Collapsible.Trigger className="group flex items-center gap-1 rounded px-4 pt-3 pb-1 text-xs font-medium text-slate-400 outline-none hover:text-slate-600 focus-visible:ring-2 focus-visible:ring-indigo-500">
+        {title}
+        <ChevronDown className="size-3.5 transition-transform group-data-[state=closed]:-rotate-90" aria-hidden />
+      </Collapsible.Trigger>
+      <Collapsible.Content>{children}</Collapsible.Content>
+    </Collapsible.Root>
+  )
+}
 
 const SUGGESTIONS = [
   'Báo cáo email được gửi tới tôi trong ngày hôm nay',
@@ -129,7 +173,7 @@ const SECTIONS: { id: AgentSection; label: string; icon: Parameters<typeof Icon>
   { id: 'channels', label: 'Channels', icon: 'channels' },
   { id: 'model', label: 'Model', icon: 'chip' },
   { id: 'memory', label: 'Memory', icon: 'book' },
-  { id: 'cron', label: 'Cron', icon: 'clock' },
+  { id: 'cron', label: 'Scheduled', icon: 'clock' },
   { id: 'dashboard', label: 'Dashboard', icon: 'chart' }
 ]
 
@@ -139,6 +183,8 @@ const SECTIONS: { id: AgentSection; label: string; icon: Parameters<typeof Icon>
  */
 export default function Assistant({ target }: { target: AgentTarget | null }): React.ReactNode {
   const [conversations, setConversations] = useState<Conversation[]>([])
+  /** Each cron job's report conversation, listed apart from chats */
+  const [cronConversations, setCronConversations] = useState<Conversation[]>([])
   const [current, setCurrent] = useState<string | null>(null)
   const [view, setView] = useState<AgentSection | 'all'>('chat')
   const [cronFocus, setCronFocus] = useState<string | undefined>()
@@ -163,7 +209,10 @@ export default function Assistant({ target }: { target: AgentTarget | null }): R
   const stick = useRef(true)
 
   // One more than shown, to know whether older conversations exist
-  const reloadList = useCallback(() => void api.chat.list.query(SIDEBAR_CONVERSATIONS + 1).then(setConversations), [])
+  const reloadList = useCallback(() => {
+    void api.chat.list.query(SIDEBAR_CONVERSATIONS + 1).then(setConversations)
+    void api.chat.cron.query().then(setCronConversations)
+  }, [])
 
   useEffect(() => {
     reloadList()
@@ -255,143 +304,166 @@ export default function Assistant({ target }: { target: AgentTarget | null }): R
   }
 
   return (
-    <div className="flex h-full">
-      <nav aria-label={t('Trợ lý Ubox')} className="flex w-56 shrink-0 flex-col border-r border-slate-200 bg-white">
-        <ul className="space-y-0.5 border-b border-slate-100 p-2">
-          {SECTIONS.map((x) => (
-            <li key={x.id}>
-              <button
-                aria-current={view === x.id || (x.id === 'chat' && view === 'all') ? 'page' : undefined}
-                className={`flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-sm ${
-                  view === x.id || (x.id === 'chat' && view === 'all') ? 'bg-indigo-50 font-medium text-indigo-700' : 'text-slate-700 hover:bg-slate-100'
-                }`}
-                title={x.id === 'chat' ? t('Cuộc trò chuyện mới') : undefined}
-                onClick={() => {
-                  // Chat starts a new conversation (Claude's "New chat"); older ones are under "Recent".
-                  // While a reply is streaming it just returns to that conversation.
-                  if (x.id === 'chat' && !busy) return void open(null)
-                  setView(x.id)
-                  if (x.id === 'cron') setCronFocus(undefined)
-                }}
-              >
-                <Icon name={x.icon} className="size-4" />
-                {x.label}
-              </button>
-            </li>
-          ))}
-        </ul>
-        <div className="px-4 pt-3 pb-1 text-xs font-medium text-slate-400">Recent</div>
-        <ul className="flex-1 overflow-y-auto px-2 pb-2">
-          {conversations.slice(0, SIDEBAR_CONVERSATIONS).map((c) => (
-            <ConversationRow key={c.id} c={c} active={view === 'chat' && c.id === current} {...rowActions} />
-          ))}
-          {conversations.length > SIDEBAR_CONVERSATIONS && (
-            <li>
-              <button
-                className={`w-full rounded-md px-2 py-1.5 text-left text-sm ${view === 'all' ? 'bg-indigo-50 text-indigo-700' : 'text-slate-500 hover:bg-slate-100'}`}
-                onClick={() => setView('all')}
-              >
-                {t('Xem tất cả')}
-              </button>
-            </li>
-          )}
-        </ul>
-      </nav>
-
-      <section className="flex min-w-0 flex-1 flex-col">
-        {view === 'all' ? (
-          <AllConversations current={current} onNew={() => void open(null)} {...rowActions} />
-        ) : view === 'channels' ? (
-          <ChannelsPage />
-        ) : view === 'model' ? (
-          <ModelPage />
-        ) : view === 'memory' ? (
-<MemoryPage />
-        ) : view === 'cron' ? (
-          <Automation key={cronFocus} focusJobId={cronFocus} onOpenConversation={(id) => void open(id)} />
-        ) : view === 'dashboard' ? (
-          <DashboardPage
-            onOpenConversation={(id) => void open(id)}
-            onOpenJob={(id) => {
-              setCronFocus(id)
-              setView('cron')
-            }}
-          />
-        ) : (
-          <>
-        <div
-          ref={scroller}
-          className="flex-1 overflow-y-auto"
-          onScroll={(e) => {
-            const el = e.currentTarget
-            stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
-          }}
-        >
-          <div className="mx-auto max-w-3xl space-y-6 px-6 py-6">
-          {messages.length === 0 && !busy && (
-            <div className="mx-auto mt-16 max-w-md text-center">
-              <h2 className="text-lg font-semibold">{t('Trợ lý Ubox')}</h2>
-              <p className="mt-1 text-sm text-slate-500">
-                {t('Nhờ trợ lý thao tác trực tiếp trên các dịch vụ bạn đã thêm, theo dõi group hay bài viết, hoặc nhắc việc theo lịch. Trước mỗi lần gửi tin, đăng bài hay thay đổi gì trên tài khoản, trợ lý sẽ hỏi bạn.')}
-              </p>
-              <div className="mt-4 flex flex-col gap-2">
-                {SUGGESTIONS.map((s) => (
-                  <Button key={s} variant="secondary" onClick={() => void ask(t(s))}>
-                    {t(s)}
-                  </Button>
+    <Group orientation="horizontal" className="h-full">
+      <Panel
+        id="assistant-nav"
+        defaultSize={Math.min(NAV_MAX, Math.max(NAV_MIN, Number(stored(NAV_WIDTH_KEY)) || NAV_MIN))}
+        minSize={NAV_MIN}
+        maxSize={NAV_MAX}
+        groupResizeBehavior="preserve-pixel-size"
+        onResize={(size) => store(NAV_WIDTH_KEY, String(Math.round(size.inPixels)))}
+      >
+        <nav aria-label={t('Trợ lý Ubox')} className="flex h-full flex-col bg-white">
+          <ul className="space-y-0.5 border-b border-slate-100 p-2">
+            {SECTIONS.map((x) => (
+              <li key={x.id}>
+                <button
+                  aria-current={view === x.id || (x.id === 'chat' && view === 'all') ? 'page' : undefined}
+                  className={`flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-sm ${
+                    view === x.id || (x.id === 'chat' && view === 'all') ? 'bg-indigo-50 font-medium text-indigo-700' : 'text-slate-700 hover:bg-slate-100'
+                  }`}
+                  title={x.id === 'chat' ? t('Cuộc trò chuyện mới') : undefined}
+                  onClick={() => {
+                    // Chat starts a new conversation (Claude's "New chat"); older ones are under "Recent".
+                    // While a reply is streaming it just returns to that conversation.
+                    if (x.id === 'chat' && !busy) return void open(null)
+                    setView(x.id)
+                    if (x.id === 'cron') setCronFocus(undefined)
+                  }}
+                >
+                  <Icon name={x.icon} className="size-4" />
+                  {x.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="flex-1 overflow-y-auto">
+            <SidebarSection id="recent" title="Recent">
+              <ul className="px-2 pb-2">
+                {conversations.slice(0, SIDEBAR_CONVERSATIONS).map((c) => (
+                  <ConversationRow key={c.id} c={c} active={view === 'chat' && c.id === current} {...rowActions} />
                 ))}
-              </div>
-            </div>
-          )}
-          {messages.map((m, i) =>
-            m.role === 'user' ? (
-              <div key={i} className="ml-auto flex w-fit max-w-[85%] flex-col items-end gap-1.5">
-                {m.images && (
-                  <div className="flex flex-wrap justify-end gap-1.5">
-                    {m.images.map((src, j) => (
-                      <img key={j} src={src} alt={t('Ảnh {n}', { n: j + 1 })} className="max-h-40 max-w-60 rounded-lg object-cover ring-1 ring-slate-200" />
-                    ))}
-                  </div>
+                {conversations.length > SIDEBAR_CONVERSATIONS && (
+                  <li>
+                    <button
+                      className={`w-full rounded-md px-2 py-1.5 text-left text-sm ${view === 'all' ? 'bg-indigo-50 text-indigo-700' : 'text-slate-500 hover:bg-slate-100'}`}
+                      onClick={() => setView('all')}
+                    >
+                      {t('Xem tất cả')}
+                    </button>
+                  </li>
                 )}
-                {m.content && <div className="rounded-2xl bg-indigo-600 px-4 py-2 text-sm whitespace-pre-wrap text-white">{m.content}</div>}
-              </div>
-            ) : (
-              <div key={i} className="group">
-                <Activity steps={m.steps ?? []} live={false} />
-                {m.content && <Markdown text={m.content} done />}
-                <Evidence steps={m.steps ?? []} />
-                {m.stopped ? (
-                  <p className="mt-1.5 text-sm text-slate-400">{t('Bạn đã dừng câu trả lời.')}</p>
-                ) : (
-                  <CopyButton text={m.content} />
-                )}
-              </div>
-            )
-          )}
-          {busy && (
-            <div>
-              {(steps.length > 0 || !draft) && <Activity steps={steps} live />}
-              {draft && <Markdown text={draft} done={false} className="md-live" />}
-            </div>
-          )}
-          </div>
-        </div>
-        {error && (
-          <div className="px-6 pb-2 text-sm text-red-600">
-            {error}{' '}
-            {/API key|model|nhà cung cấp|provider/i.test(error) && (
-              <button className="underline" onClick={() => setView('model')}>
-                {t('Mở trang Model')}
-              </button>
+              </ul>
+            </SidebarSection>
+            {cronConversations.length > 0 && (
+              <SidebarSection id="cron" title="Cron">
+                <ul className="px-2 pb-2">
+                  {cronConversations.map((c) => (
+                    <ConversationRow key={c.id} c={c} active={view === 'chat' && c.id === current} {...rowActions} />
+                  ))}
+                </ul>
+              </SidebarSection>
             )}
           </div>
-        )}
-        <Approvals />
-        <Composer busy={busy} onSend={(text, images) => void ask(text, images)} onStop={() => void api.chat.stop.mutate()} onError={setError} />
-          </>
-        )}
-      </section>
-
-    </div>
+        </nav>
+      </Panel>
+      {/* Drag to widen the sidebar; the line is the border between sidebar and content */}
+      <Separator className="w-px bg-slate-200 outline-none transition-colors hover:bg-indigo-400 focus-visible:bg-indigo-500 data-[separator=active]:bg-indigo-500" />
+      <Panel id="assistant-main" minSize={360}>
+        <section className="flex h-full min-w-0 flex-col">
+          {view === 'all' ? (
+            <AllConversations current={current} onNew={() => void open(null)} {...rowActions} />
+          ) : view === 'channels' ? (
+            <ChannelsPage />
+          ) : view === 'model' ? (
+            <ModelPage />
+          ) : view === 'memory' ? (
+  <MemoryPage />
+          ) : view === 'cron' ? (
+            <Automation key={cronFocus} focusJobId={cronFocus} onOpenConversation={(id) => void open(id)} />
+          ) : view === 'dashboard' ? (
+            <DashboardPage
+              onOpenConversation={(id) => void open(id)}
+              onOpenJob={(id) => {
+                setCronFocus(id)
+                setView('cron')
+              }}
+            />
+          ) : (
+            <>
+          <div
+            ref={scroller}
+            className="flex-1 overflow-y-auto"
+            onScroll={(e) => {
+              const el = e.currentTarget
+              stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+            }}
+          >
+            <div className="mx-auto max-w-3xl space-y-6 px-6 py-6">
+            {messages.length === 0 && !busy && (
+              <div className="mx-auto mt-16 max-w-md text-center">
+                <h2 className="text-lg font-semibold">{t('Trợ lý Ubox')}</h2>
+                <p className="mt-1 text-sm text-slate-500">
+                  {t('Nhờ trợ lý thao tác trực tiếp trên các dịch vụ bạn đã thêm, theo dõi group hay bài viết, hoặc nhắc việc theo lịch. Trước mỗi lần gửi tin, đăng bài hay thay đổi gì trên tài khoản, trợ lý sẽ hỏi bạn.')}
+                </p>
+                <div className="mt-4 flex flex-col gap-2">
+                  {SUGGESTIONS.map((s) => (
+                    <Button key={s} variant="secondary" onClick={() => void ask(t(s))}>
+                      {t(s)}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {messages.map((m, i) =>
+              m.role === 'user' ? (
+                <div key={i} className="ml-auto flex w-fit max-w-[85%] flex-col items-end gap-1.5">
+                  {m.images && (
+                    <div className="flex flex-wrap justify-end gap-1.5">
+                      {m.images.map((src, j) => (
+                        <img key={j} src={src} alt={t('Ảnh {n}', { n: j + 1 })} className="max-h-40 max-w-60 rounded-lg object-cover ring-1 ring-slate-200" />
+                      ))}
+                    </div>
+                  )}
+                  {m.content && <div className="rounded-2xl bg-indigo-600 px-4 py-2 text-sm whitespace-pre-wrap text-white">{m.content}</div>}
+                </div>
+              ) : (
+                <div key={i} className="group">
+                  <Activity steps={m.steps ?? []} live={false} />
+                  {m.content && <Markdown text={m.content} done />}
+                  <Evidence steps={m.steps ?? []} />
+                  {m.stopped ? (
+                    <p className="mt-1.5 text-sm text-slate-400">{t('Bạn đã dừng câu trả lời.')}</p>
+                  ) : (
+                    <CopyButton text={m.content} />
+                  )}
+                </div>
+              )
+            )}
+            {busy && (
+              <div>
+                {(steps.length > 0 || !draft) && <Activity steps={steps} live />}
+                {draft && <Markdown text={draft} done={false} className="md-live" />}
+              </div>
+            )}
+            </div>
+          </div>
+          {error && (
+            <div className="px-6 pb-2 text-sm text-red-600">
+              {error}{' '}
+              {/API key|model|nhà cung cấp|provider/i.test(error) && (
+                <button className="underline" onClick={() => setView('model')}>
+                  {t('Mở trang Model')}
+                </button>
+              )}
+            </div>
+          )}
+          <Approvals />
+          <Composer busy={busy} onSend={(text, images) => void ask(text, images)} onStop={() => void api.chat.stop.mutate()} onError={setError} />
+            </>
+          )}
+        </section>
+      </Panel>
+    </Group>
   )
 }

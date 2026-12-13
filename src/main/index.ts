@@ -18,7 +18,6 @@ import { BrowserControl } from './agent/browser/control'
 import { HIDDEN_ARG } from './desktop/autostart'
 import { setAppMenu } from './desktop/menu'
 import { Downloads } from './desktop/downloads'
-import { AppLock } from './desktop/lock'
 import { Scheduler } from './agent/cron/scheduler'
 import { MemoryStore } from './agent/memory'
 import { SkillLibrary } from './agent/skills'
@@ -134,7 +133,8 @@ async function start() {
   const settings = new SettingsStore(db, await makeCodec())
   setLang(settings.get().language)
   await settings.load()
-  nativeTheme.themeSource = settings.get().theme
+  // One look, light: the renderer has no dark palette
+  nativeTheme.themeSource = 'light'
   // The Telegram bot channel; declared early because job reports reach it
   let telegramBot: TelegramBot | null = null
   let telegramStatus: BotStatus = { state: 'off' }
@@ -201,23 +201,21 @@ async function start() {
   const runtime = createAgentRuntime({ db, settings, webviews, browser, memory, skills, approvals, jobs: scheduler, llm: () => createLlm(settings), emit: send })
 
   /**
-   * A job's report goes where the job says (Hermes' origin delivery). Telegram is used only while the bot runs;
-   * otherwise, and for `chat`, it is posted into the job's conversation, so the user can ask about it right there.
+   * Every report lands in the job's own conversation, named after the job and listed under "Cron" in the sidebar, so
+   * reports can always be read and asked about there. Telegram, when the job chose it and the bot runs, gets a copy.
    * Sent even when desktop notifications are muted: it is a place to read reports, not a popup.
    */
   const deliverReport = (job: Job, title: string, text: string): void => {
-    if (job.deliver.channel === 'telegram' && telegramBot && telegramStatus.state === 'connected') {
-      void telegramBot.notify(title, text).catch(() => {})
-      return
-    }
+    if (job.deliver.channel === 'telegram' && telegramBot && telegramStatus.state === 'connected') void telegramBot.notify(title, text).catch(() => {})
+    const name = job.name.slice(0, 100)
     let id = job.deliver.conversationId
-    if (!id || !db.conversationExists(id)) {
-      const name = `${t('Báo cáo')}: ${job.name}`.slice(0, 60)
-      id = db.createConversation(name).id
-      db.renameConversation(id, name, true) // a report conversation keeps its name
+    // A job made in a chat points at that chat; its reports still get a conversation of their own
+    if (!id || db.conversationChannel(id) !== 'cron') {
+      id = db.createConversation(name, 'cron').id
       const latest = db.getJob(job.id)
       if (latest) db.saveJob({ ...latest, deliver: { ...latest.deliver, conversationId: id } })
     }
+    db.renameConversation(id, name, true) // keeps the job's name, also after the job is renamed
     db.addChatMessage(id, 'assistant', `**${title}** · ${new Date().toLocaleString(locale())}\n\n${text}`)
     send('chat:updated', { conversationId: id })
   }
@@ -259,16 +257,6 @@ async function start() {
   }
   startTelegramBot()
 
-  const lock = new AppLock(db)
-  const lockNow = (): void => {
-    lock.lock()
-    send('lock:changed', lock.locked)
-  }
-  setInterval(() => {
-    const minutes = settings.get().lockIdleMinutes
-    if (minutes > 0 && lock.enabled && !lock.locked && powerMonitor.getSystemIdleTime() >= minutes * 60) lockNow()
-  }, 30_000)
-
   powerMonitor.on('resume', () => scheduler.tick())
 
   const appRouter = createRouter({
@@ -279,16 +267,14 @@ async function start() {
     scheduler,
     approvals,
     memory,
-    skills,
     downloads,
-    lock,
     window: () => win,
     telegramStatus: () => telegramStatus,
     startTelegramBot,
     runConversation: runtime.chat,
     releaseChatBrowser: runtime.releaseChat,
+    changeMemory: runtime.changeMemory,
     guardFor: runtime.guard,
-    lockNow,
     languageChanged: () => {
       setAppMenu((name) => send('command', name))
       setTrayMenu()

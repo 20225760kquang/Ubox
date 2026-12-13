@@ -155,7 +155,6 @@ export class BrowserControl {
   listServices(): string {
     const lines = this.db
       .listServices()
-      .filter((s) => s.enabled)
       .map((s) => {
         const guest = this.page(s)
         const seen = !this.show && this.fromVisible ? this.webviews.guest(s.id)?.getURL() : undefined
@@ -361,7 +360,7 @@ export class BrowserControl {
 
   /** Accepts the service id or its name, since models often pass whichever they saw last. */
   private async open(service: string, anywhere = false): Promise<Page> {
-    const all = this.db.listServices().filter((s) => s.enabled)
+    const all = this.db.listServices()
     const q = service.trim().toLowerCase()
     const svc = all.find((s) => s.id === service) ?? all.find((s) => s.name.toLowerCase() === q)
     if (!svc) throw new Error(`Không tìm thấy dịch vụ "${service}". Gọi browser_list_services để xem danh sách.`)

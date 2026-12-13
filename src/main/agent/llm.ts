@@ -29,7 +29,7 @@ const baseUrlOf = (provider: Provider, configured: string): string => (provider.
 /** Builds an OpenAI-compatible client for the provider chosen in settings. */
 export function createLlm(settings: SettingsStore): Llm {
   const s = settings.get()
-  const provider = PROVIDERS.find((p) => p.id === s.llmProvider && p.available)
+  const provider = PROVIDERS.find((p) => p.id === s.llmProvider)
   if (!provider) throw new Error(t('Nhà cung cấp AI chưa được hỗ trợ; hãy chọn OpenRouter hoặc Together AI trong trang Model của trợ lý'))
   const baseURL = baseUrlOf(provider, s.llmBaseUrl)
   if (!baseURL) throw new Error(t('Chưa nhập base URL của endpoint OpenAI-compatible trong trang Model của trợ lý'))
@@ -81,7 +81,7 @@ function escapeControlCharsInStrings(json: string): string {
  * bare array instead of `{ data: [...] }`. Used for the model list and for prices.
  */
 export async function fetchModels(settings: SettingsStore, providerId: string, baseUrl = settings.get().llmBaseUrl): Promise<Model[]> {
-  const provider = PROVIDERS.find((p) => p.id === providerId && p.available)
+  const provider = PROVIDERS.find((p) => p.id === providerId)
   if (!provider) return []
   const base = baseUrlOf(provider, baseUrl)
   if (!base) return []

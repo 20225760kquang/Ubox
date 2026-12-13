@@ -163,7 +163,22 @@ export function Switch({ icon, label, on, onChange }: { icon?: keyof typeof ICON
  * A modal on the native <dialog>: the browser gives it the top layer (above webviews), Esc to close and a focus trap.
  * Clicking the backdrop closes it too.
  */
-export function Dialog({ title, onClose, children, footer }: { title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode }): ReactNode {
+export function Dialog({
+  title,
+  onClose,
+  children,
+  footer,
+  wide = false,
+  side = false
+}: {
+  title: ReactNode
+  onClose: () => void
+  children: ReactNode
+  footer?: ReactNode
+  wide?: boolean
+  /** A panel along the right edge, full height, for an item's details */
+  side?: boolean
+}): ReactNode {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const d = ref.current
@@ -177,9 +192,9 @@ export function Dialog({ title, onClose, children, footer }: { title: ReactNode;
       tabIndex={-1}
       onClose={onClose}
       onClick={(e) => e.target === ref.current && ref.current.close()}
-      className="m-auto w-[34rem] max-w-[calc(100vw-2rem)] rounded-xl bg-white p-0 text-slate-900 shadow-xl outline-none backdrop:bg-slate-900/40"
+      className={`${side ? 'my-0 mr-0 ml-auto h-full max-h-none w-[28rem] max-w-full rounded-none' : `m-auto ${wide ? 'w-[46rem]' : 'w-[34rem]'} max-w-[calc(100vw-2rem)] rounded-xl`} bg-white p-0 text-slate-900 shadow-xl outline-none backdrop:bg-slate-900/40`}
     >
-      <div className="flex max-h-[80vh] flex-col">
+      <div className={`flex flex-col ${side ? 'h-full' : 'max-h-[80vh]'}`}>
         <div className="flex items-center gap-3 border-b border-slate-200 px-5 py-3">
           <h2 className="min-w-0 flex-1 truncate font-semibold">{title}</h2>
           <button aria-label={t('Đóng')} onClick={() => ref.current?.close()} className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700">

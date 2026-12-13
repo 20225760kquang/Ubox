@@ -26,9 +26,6 @@ export interface AppSettings {
   downloadDir: string
   /** Ask where to save each file instead of using downloadDir */
   askDownloadPath: boolean
-  theme: 'system' | 'light' | 'dark'
-  /** Lock after this much system idle time; 0 = never (needs a password) */
-  lockIdleMinutes: number
   closeToTray: boolean
   /** App-wide mute, on top of each service's own Sound switch */
   soundMuted: boolean
@@ -48,8 +45,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   hibernateMinutes: 0,
   downloadDir: '',
   askDownloadPath: false,
-  theme: 'system',
-  lockIdleMinutes: 0,
   closeToTray: true,
   soundMuted: false,
   autoStart: false

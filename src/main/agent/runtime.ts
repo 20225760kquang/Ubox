@@ -216,7 +216,31 @@ export function createAgentRuntime(deps: RuntimeDeps) {
     }
   }
 
-  return { chat: runConversation, runJob, guard: guardFor, releaseChat: releaseChatBrowser, context: agentCtx }
+  /**
+   * "Tell Ubox what to change" on the Memory page: the agent edits one memory file with the memory tool only, the
+   * same tool and content checks as when it writes memory itself. Returns its one-line answer.
+   */
+  const changeMemory = async (target: 'user' | 'memory', request: string): Promise<string> => {
+    const file = target === 'user' ? 'USER.md' : 'MEMORY.md'
+    let stats: RunStats | undefined
+    try {
+      return await runAssistant(
+        [
+          {
+            role: 'user',
+            content: `Người dùng yêu cầu sửa ${file} (target "${target}"): ${request}\nDùng tool memory để thêm, sửa hoặc xoá đúng mục được nói tới, chỉ trong ${file}. Xong thì trả lời một câu ngắn nói đã đổi gì; không làm được thì nói lý do.`
+          }
+        ],
+        agentCtx(),
+        { tools: ['memory'], maxTurns: 6, trace: { workflow: 'Ubox memory edit', tags: ['memory'] }, onUsage: (s) => (stats = s) }
+      )
+    } finally {
+      emit('memory:changed')
+      if (stats) void recordUsage('review', null, `Sửa ${file}`, stats)
+    }
+  }
+
+  return { chat: runConversation, runJob, guard: guardFor, releaseChat: releaseChatBrowser, context: agentCtx, changeMemory }
 }
 
 export type AgentRuntime = ReturnType<typeof createAgentRuntime>
