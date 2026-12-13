@@ -1,6 +1,6 @@
 {
   "name": "unify-inbox",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Hộp thư hợp nhất thông báo từ nhiều nền tảng, kèm trợ lý AI",
   "productName": "Ubox",
