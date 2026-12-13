@@ -206,6 +206,10 @@ export class Db {
     addColumn('conversations', 'channel', 'TEXT')
     addColumn('jobs', 'deliver_channel', "TEXT NOT NULL DEFAULT 'chat'")
     addColumn('jobs', 'deliver_conversation', 'TEXT')
+    // A job's report conversation is listed apart from chats ("Cron" in the sidebar). Report conversations made before
+    // were named "Báo cáo: <job>" / "Report: <job>"; a job made from a chat may point at that chat, which stays a chat
+    this.db.exec(`UPDATE conversations SET channel = 'cron' WHERE channel IS NULL AND (title LIKE 'Báo cáo: %' OR title LIKE 'Report: %')
+      AND id IN (SELECT deliver_conversation FROM jobs WHERE deliver_conversation IS NOT NULL)`)
     // job_runs keeps only the last 50 runs, so the total and the first run are counted on the job;
     // jobs from before start from the runs still kept
     const counted = (this.db.pragma('table_info(jobs)') as { name: string }[]).some((c) => c.name === 'run_count')
@@ -475,6 +479,28 @@ export class Db {
     }
   }
 
+  /**
+   * Totals per local calendar day since a time, oldest first, for the Dashboard chart. Days with no run are left out;
+   * the chart fills them in.
+   */
+  usageByDay(since: number): { day: string; runs: number; inputTokens: number; outputTokens: number; costUsd: number | null }[] {
+    const u = s.llmUsage
+    const day = sql<string>`date(${u.ts} / 1000, 'unixepoch', 'localtime')`
+    return this.orm
+      .select({
+        day,
+        runs: sql<number>`COUNT(*)`,
+        inputTokens: sql<number>`COALESCE(SUM(${u.inputTokens}), 0)`,
+        outputTokens: sql<number>`COALESCE(SUM(${u.outputTokens}), 0)`,
+        costUsd: sql<number | null>`SUM(${u.costUsd})`
+      })
+      .from(u)
+      .where(gte(u.ts, since))
+      .groupBy(day)
+      .orderBy(day)
+      .all()
+  }
+
   listJobRuns(jobId: string, limit = 20): JobRun[] {
     const r = s.jobRuns
     return this.orm
@@ -511,11 +537,13 @@ export class Db {
     return [...reports, ...chats].sort((a, b) => b.ts - a.ts).slice(0, n)
   }
 
-  listConversations(limit = MAX_ROWS): Conversation[] {
+  /** Newest first; `cron` = the report conversations of cron jobs, otherwise every other conversation */
+  listConversations(limit = MAX_ROWS, cron = false): Conversation[] {
     const c = s.conversations
     return this.orm
       .select({ id: c.id, title: c.title, updatedAt: c.updatedAt, channel: c.channel })
       .from(c)
+      .where(cron ? sql`${c.channel} = 'cron'` : sql`${c.channel} IS NULL OR ${c.channel} != 'cron'`)
       .orderBy(desc(c.updatedAt))
       .limit(Number.isFinite(limit) ? Math.min(Math.max(1, Math.floor(limit)), MAX_CONVERSATIONS) : MAX_ROWS)
       .all()
@@ -537,6 +565,11 @@ export class Db {
     const conv: Conversation = { id: randomUUID(), title, updatedAt: Date.now(), channel: channel ?? null }
     this.orm.insert(s.conversations).values(conv).run()
     return conv
+  }
+
+  /** Where a conversation is held ('telegram', 'cron'), null for an app chat, undefined when it does not exist */
+  conversationChannel(id: string): string | null | undefined {
+    return this.orm.select({ channel: s.conversations.channel }).from(s.conversations).where(eq(s.conversations.id, id)).get()?.channel
   }
 
   conversationExists(id: string): boolean {

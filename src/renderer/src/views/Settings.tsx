@@ -1,132 +1,81 @@
 import { LANGUAGES, t } from '../../../shared/i18n'
-import { useEffect, useState } from 'react'
+import { AppWindow, Download, Languages } from 'lucide-react'
 import type { AppSettings } from '../../../main/desktop/settings'
-import { RecoveryCode } from './LockScreen'
 import { Button, inputClass } from '../ui'
-import { Field, SaveBar, useSettingsForm } from '../ui/form'
+import { useEffect } from 'react'
+import { Card, Page, Row, Toggle, useSettingsForm } from '../ui/form'
 import { api } from '../api'
 
-function AppLockSection(): React.ReactNode {
-  const [enabled, setEnabled] = useState(false)
-  const [current, setCurrent] = useState('')
-  const [next, setNext] = useState('')
-  const [message, setMessage] = useState('')
-  const [code, setCode] = useState<string | null>(null)
-
-  useEffect(() => {
-    void api.lock.status.query().then((s) => setEnabled(s.enabled))
-  }, [])
-
-  const apply = async (password: string): Promise<void> => {
-    try {
-      setCode(await api.lock.set.mutate({ next: password, current }))
-      setEnabled(Boolean(password))
-      setCurrent('')
-      setNext('')
-      setMessage(password ? t('Đã đặt mật khẩu. Nhấn Ctrl+Shift+L để khoá.') : t('Đã bỏ khoá ứng dụng.'))
-    } catch {
-      setMessage(t('Mật khẩu hiện tại không đúng'))
-    }
-  }
-
-  return (
-    <section className="space-y-3 rounded-lg bg-white p-5 ring-1 ring-slate-200">
-      <h2 className="font-medium">{t('Khoá ứng dụng')}</h2>
-      {code && <RecoveryCode code={code} onDone={() => setCode(null)} />}
-      {enabled && <input aria-label={t('Mật khẩu hiện tại')} className={inputClass} type="password" placeholder={t('Mật khẩu hiện tại')} value={current} onChange={(e) => setCurrent(e.target.value)} />}
-      <input aria-label={t('Mật khẩu mới')} className={inputClass} type="password" placeholder={t('Mật khẩu mới')} value={next} onChange={(e) => setNext(e.target.value)} />
-      <div className="flex items-center gap-2">
-        <Button type="button" disabled={!next} onClick={() => void apply(next)}>
-          {enabled ? t('Đổi mật khẩu') : t('Đặt mật khẩu')}
-        </Button>
-        {enabled && (
-          <Button type="button" variant="danger" onClick={() => void apply('')}>
-            {t('Bỏ khoá')}
-          </Button>
-        )}
-        <span role="status" className="text-sm text-slate-500">{message}</span>
-      </div>
-    </section>
-  )
-}
+const minutes = (id: string, value: number, onChange: (n: number) => void, label: string): React.ReactNode => (
+  <span className="flex items-center gap-2 text-sm text-slate-500">
+    <input
+      id={id}
+      aria-label={label}
+      className={`${inputClass.replace('w-full', '')} w-20 text-right tabular-nums`}
+      type="number"
+      min={0}
+      value={value}
+      onChange={(e) => onChange(Number(e.target.value))}
+    />
+    {t('phút')}
+  </span>
+)
 
 export default function Settings(): React.ReactNode {
   const { s, set, save, status } = useSettingsForm()
+  // Every change saves itself; typing a number waits for a pause instead of saving each keystroke
+  useEffect(() => {
+    const timer = setTimeout(() => void save(), 500)
+    return () => clearTimeout(timer)
+  }, [s]) // eslint-disable-line react-hooks/exhaustive-deps -- save changes with s, which is what triggers this
   if (!s) return null
 
   return (
-    <div className="h-full overflow-y-auto p-8">
-      <div className="mx-auto max-w-2xl space-y-6">
-        <div>
-          <h1 className="text-xl font-semibold">{t('Cài đặt')}</h1>
-        </div>
+    <Page
+      title={t('Cài đặt')}
+      actions={
+        <span role="status" className={`text-sm ${status.error ? 'text-red-600' : 'text-green-700'}`}>
+          {status.error || (status.saved ? t('Đã lưu') : '')}
+        </span>
+      }
+    >
+      <Card icon={Languages} title="Language · Ngôn ngữ">
+        <select id="settings-language" aria-label="Language · Ngôn ngữ" className={inputClass} value={s.language} onChange={(e) => set('language', e.target.value as AppSettings['language'])}>
+          {LANGUAGES.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.name}
+            </option>
+          ))}
+        </select>
+      </Card>
+
+      <Card flat icon={AppWindow} title={t('Hành vi')}>
+        <Row title={t('Chạy nền trong khay hệ thống')} hint={t('Đóng cửa sổ không thoát app; cron và Telegram vẫn chạy.')}>
+          <Toggle checked={s.closeToTray} onChange={(v) => set('closeToTray', v)} label={t('Chạy nền trong khay hệ thống')} />
+        </Row>
+        <Row title={t('Tự khởi động cùng hệ thống')} hint={t('Mở ẩn trong khay khi đăng nhập máy.')}>
+          <Toggle checked={s.autoStart} onChange={(v) => set('autoStart', v)} label={t('Tự khởi động cùng hệ thống')} />
+        </Row>
+        <Row title={t('Tắt âm thanh toàn app')}>
+          <Toggle checked={s.soundMuted} onChange={(v) => set('soundMuted', v)} label={t('Tắt âm thanh toàn app')} />
+        </Row>
+        <Row title={t('Tự ngủ đông dịch vụ không dùng sau')} hint={t('Giải phóng RAM cho dịch vụ lâu không mở; 0 là không bao giờ.')}>
+          {minutes('settings-hibernate', s.hibernateMinutes, (n) => set('hibernateMinutes', n), t('Tự ngủ đông dịch vụ không dùng sau'))}
+        </Row>
+      </Card>
+
+      <Card flat icon={Download} title={t('Tải xuống')}>
+        <Row title={t('Thư mục lưu')} hint={<span className="font-mono text-xs break-all">{s.downloadDir || '—'}</span>}>
+          <Button variant="secondary" type="button" onClick={() => void api.downloads.chooseDir.mutate().then((dir) => dir && set('downloadDir', dir))}>
+            {t('Chọn…')}
+          </Button>
+        </Row>
+        <Row title={t('Luôn hỏi nơi lưu khi tải tệp')}>
+          <Toggle checked={s.askDownloadPath} onChange={(v) => set('askDownloadPath', v)} label={t('Luôn hỏi nơi lưu khi tải tệp')} />
+        </Row>
+      </Card>
 
 
-        <section className="space-y-3 rounded-lg bg-white p-5 ring-1 ring-slate-200">
-          <h2 className="font-medium">{t('Ứng dụng')}</h2>
-          <Field label="Language · Ngôn ngữ">
-            <select className={inputClass} value={s.language} onChange={(e) => set('language', e.target.value as AppSettings['language'])}>
-              {LANGUAGES.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label={t('Giao diện')}>
-            <select className={inputClass} value={s.theme} onChange={(e) => set('theme', e.target.value as AppSettings['theme'])}>
-              <option value="system">{t('Theo hệ thống')}</option>
-              <option value="light">{t('Sáng')}</option>
-              <option value="dark">{t('Tối')}</option>
-            </select>
-          </Field>
-          <Field label={t('Tự ngủ đông dịch vụ không dùng sau (phút)')}>
-            <input className={inputClass} type="number" min={0} value={s.hibernateMinutes} onChange={(e) => set('hibernateMinutes', Number(e.target.value))} />
-          </Field>
-          <Field label={t('Thư mục tải xuống')}>
-            <div className="flex gap-2">
-              <input className={inputClass} value={s.downloadDir} onChange={(e) => set('downloadDir', e.target.value)} />
-              <Button
-                variant="secondary"
-                type="button"
-                onClick={(e) => {
-                  e.preventDefault()
-                  void api.downloads.chooseDir.mutate().then((dir) => dir && set('downloadDir', dir))
-                }}
-              >
-                {t('Chọn')}
-              </Button>
-            </div>
-          </Field>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={s.askDownloadPath} onChange={(e) => set('askDownloadPath', e.target.checked)} />
-            {t('Luôn hỏi nơi lưu khi tải tệp')}
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={s.closeToTray} onChange={(e) => set('closeToTray', e.target.checked)} />
-            {t('Đóng cửa sổ thì chạy nền trong khay hệ thống')}
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={s.autoStart} onChange={(e) => set('autoStart', e.target.checked)} />
-            {t('Tự khởi động cùng hệ thống (ẩn trong khay)')}
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={s.soundMuted} onChange={(e) => set('soundMuted', e.target.checked)} />
-            {t('Tắt âm thanh toàn app')}
-          </label>
-        </section>
-
-        <section className="space-y-3 rounded-lg bg-white p-5 ring-1 ring-slate-200">
-          <h2 className="font-medium">{t('Tự khoá')}</h2>
-          <Field label={t('Khoá sau khi máy không dùng (phút)')}>
-            <input className={inputClass} type="number" min={0} value={s.lockIdleMinutes} onChange={(e) => set('lockIdleMinutes', Number(e.target.value))} />
-          </Field>
-        </section>
-
-        <SaveBar status={status} label={t('Lưu cài đặt')} onSave={() => void save()} />
-
-        <AppLockSection />
-      </div>
-    </div>
+    </Page>
   )
 }

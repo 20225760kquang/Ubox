@@ -1,10 +1,13 @@
 import { locale, t } from '../../../../shared/i18n'
 import { useEffect, useState } from 'react'
+import * as Tabs from '@radix-ui/react-tabs'
+import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Search } from 'lucide-react'
 import type { SystemSample } from '../../../../main/desktop/system-stats'
-import type { GuardEvent, UsageRow, UsageTotal } from '../../../../main/desktop/db'
-import { inputClass } from '../../ui'
-import { Card, Page } from '../../ui/form'
+import type { UsageRow } from '../../../../main/desktop/db'
+import { Card, Page, Segmented, Stat, StatusPill, type Tone } from '../../ui/form'
 import { Runs } from '../Automation'
+import { scheduleText } from '../schedule-text'
 import { api, onEvent, type Outputs } from '../../api'
 
 type CronRow = Outputs['dashboard']['cron'][number]
@@ -17,8 +20,16 @@ const gb = (b: number): string => `${(b / 1024 ** 3).toFixed(1)} GB`
 const mb = (b: number): string => (b >= 1024 ** 3 ? gb(b) : `${Math.round(b / 1024 ** 2)} MB`)
 const pct = (n: number): string => `${n.toFixed(1)}%`
 const tokens = (n: number): string => (n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n))
-const usd = (n: number | null): string => (n === null ? '—' : n > 0 && n < 0.0001 ? '<$0.0001' : n < 0.01 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`)
-const when = (ms: number | null): string => (ms ? new Date(ms).toLocaleString(locale()) : '—')
+const usd = (n: number | null): string => (n === null ? '—' : n === 0 ? '$0' : n < 0.0001 ? '<$0.0001' : n < 0.01 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`)
+const when = (ms: number | null): string =>
+  ms
+    ? new Date(ms).toLocaleString(locale(), {
+        day: '2-digit',
+        month: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit'
+      })
+    : '—'
 const uptime = (s: number): string => {
   const d = Math.floor(s / 86400)
   const h = Math.floor((s % 86400) / 3600)
@@ -26,57 +37,358 @@ const uptime = (s: number): string => {
   return d ? `${d}d ${h}h` : `${h}h ${m}m`
 }
 
-/** The last HISTORY values as a small line, scaled to their own peak (at least 10%) so a quiet machine still shows a shape. */
-function Sparkline({ values, className }: { values: number[]; className: string }): React.ReactNode {
-  const w = 120
-  const h = 28
-  const top = Math.max(10, ...values)
-  // Newest sample on the right edge, like a scrolling chart
-  const pts = values.map((v, i) => `${w - ((values.length - 1 - i) / (HISTORY - 1)) * w},${h - 2 - (Math.max(0, v) / top) * (h - 4)}`).join(' ')
+const KIND: Record<UsageRow['kind'], string> = {
+  chat: 'Chat',
+  cron: 'Cron',
+  review: 'Review',
+  title: 'Title',
+  guard: 'Guardrail'
+}
+const RUN_TONE: Record<string, Tone> = {
+  ok: 'ok',
+  silent: 'mute',
+  partial: 'warn',
+  error: 'bad',
+  stopped: 'mute',
+  no_change: 'mute'
+}
+const Badge = ({ s }: { s: string | null }): React.ReactNode =>
+  s ? <StatusPill tone={RUN_TONE[s] ?? 'mute'}>{s}</StatusPill> : <span className="text-xs text-slate-400">—</span>
+
+const th = 'px-3 py-2 text-left text-xs font-medium whitespace-nowrap text-slate-500'
+const td = 'px-3 py-2.5'
+
+/** The last 30 local days, filling days with no run, so the chart has one bar per day. */
+function thirtyDays(days: Usage['days']): { label: string; cost: number; tokens: number; today: boolean }[] {
+  const byDay = new Map(days.map((d) => [d.day, d]))
+  const now = new Date()
+  return Array.from({ length: 30 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29 + i)
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    const u = byDay.get(key)
+    return {
+      label: `${d.getDate()}/${d.getMonth() + 1}`,
+      cost: u?.costUsd ?? 0,
+      tokens: (u?.inputTokens ?? 0) + (u?.outputTokens ?? 0),
+      today: i === 29
+    }
+  })
+}
+
+/** Cost or tokens per day for 30 days, today's bar in full colour. */
+function DailyChart({ days }: { days: Usage['days'] }): React.ReactNode {
+  const [metric, setMetric] = useState<'cost' | 'tokens'>('cost')
+  const data = thirtyDays(days)
+  const peak = data.reduce((a, b) => (b[metric] > a[metric] ? b : a), data[0])
+  const fmt = (v: number): string => (metric === 'cost' ? usd(v) : tokens(v))
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="h-7 w-28 shrink-0" aria-hidden="true">
-      <polyline points={pts} fill="none" strokeWidth="1.5" className={className} />
-    </svg>
+    <Card
+      title={t('Chi phí và token 30 ngày qua')}
+      description={
+        peak[metric] > 0
+          ? t('Cao nhất ngày {day}: {value}', {
+              day: peak.label,
+              value: fmt(peak[metric])
+            })
+          : t('Chưa có lượt nào được ghi.')
+      }
+      aside={
+        <Segmented
+          label={t('Số liệu')}
+          value={metric}
+          onChange={setMetric}
+          options={[
+            { value: 'cost', label: t('Chi phí') },
+            { value: 'tokens', label: 'Token' }
+          ]}
+        />
+      }
+    >
+      <div className="h-60">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={data} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
+            <CartesianGrid vertical={false} stroke="currentColor" className="text-slate-200" />
+            <XAxis
+              dataKey="label"
+              tickLine={false}
+              axisLine={false}
+              interval="preserveStartEnd"
+              minTickGap={24}
+              tick={{ fill: 'currentColor', fontSize: 12 }}
+              className="text-slate-500"
+            />
+            <YAxis tickLine={false} axisLine={false} width={56} tickFormatter={fmt} tick={{ fill: 'currentColor', fontSize: 12 }} className="text-slate-500" />
+            <Tooltip cursor={{ fillOpacity: 0.08 }} formatter={(v) => [fmt(Number(v)), metric === 'cost' ? t('Chi phí') : 'Token']} />
+            <Bar dataKey={metric} radius={[4, 4, 0, 0]} maxBarSize={18}>
+              {data.map((d) => (
+                <Cell key={d.label} fill="#4f46e5" fillOpacity={d.today ? 1 : 0.4} />
+              ))}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    </Card>
   )
 }
 
-function Meter({ label, app, machine, appHistory, machineHistory }: { label: string; app: string; machine: string; appHistory: number[]; machineHistory: number[] }): React.ReactNode {
+function SessionsTable({
+  rows,
+  onOpenConversation,
+  onOpenJob
+}: {
+  rows: Usage['recent']
+  onOpenConversation: (id: string) => void
+  onOpenJob: (id: string) => void
+}): React.ReactNode {
+  if (!rows.length) return <p className="text-sm text-slate-400">{t('Chưa có phiên nào được ghi.')}</p>
   return (
-    <div className="space-y-1.5 rounded-md p-3 ring-1 ring-slate-200">
-      <div className="text-xs font-medium tracking-wide text-slate-500 uppercase">{label}</div>
-      <div className="flex items-center gap-3">
-        <span className="w-20 text-xs text-slate-500">Ubox</span>
-        <span className="w-40 text-sm font-semibold whitespace-nowrap tabular-nums text-indigo-700">{app}</span>
-        <Sparkline values={appHistory} className="stroke-indigo-500" />
-      </div>
-      <div className="flex items-center gap-3">
-        <span className="w-20 text-xs text-slate-500">{t('Toàn máy')}</span>
-        <span className="w-40 text-sm font-semibold whitespace-nowrap tabular-nums">{machine}</span>
-        <Sparkline values={machineHistory} className="stroke-slate-400" />
-      </div>
+    <div className="-mx-5 overflow-x-auto">
+      <table className="w-full text-sm tabular-nums">
+        <thead className="border-b border-slate-200">
+          <tr>
+            <th className={`${th} pl-5`}>{t('Lúc')}</th>
+            <th className={th}>{t('Loại')}</th>
+            <th className={th}>{t('Phiên')}</th>
+            <th className={th}>Token</th>
+            <th className={th}>Tool</th>
+            <th className={th}>{t('Thời gian')}</th>
+            <th className={th}>{t('Chi phí')}</th>
+            <th className={`${th} pr-5`}>{t('Trạng thái')}</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100">
+          {rows.map((r) => (
+            <tr key={r.id}>
+              <td className={`${td} pl-5 whitespace-nowrap text-slate-600`}>{when(r.ts)}</td>
+              <td className={td}>
+                <span className="rounded-full px-2 py-0.5 text-xs ring-1 ring-slate-200">{KIND[r.kind]}</span>
+              </td>
+              <td className={`${td} max-w-64`}>
+                {r.ref ? (
+                  <button
+                    className="block max-w-full truncate font-medium text-indigo-700 hover:underline"
+                    onClick={() => (r.kind === 'cron' ? onOpenJob(r.ref!) : onOpenConversation(r.ref!))}
+                  >
+                    {r.label || r.ref.slice(0, 8)}
+                  </button>
+                ) : (
+                  <span className="text-slate-600">{r.label || '—'}</span>
+                )}
+              </td>
+              <td className={`${td} whitespace-nowrap`}>
+                {tokens(r.inputTokens)} / {tokens(r.outputTokens)}
+              </td>
+              <td className={td}>{r.toolCalls}</td>
+              <td className={td}>{(r.ms / 1000).toFixed(1)}s</td>
+              <td className={td}>{usd(r.costUsd)}</td>
+              <td className={`${td} pr-5`}>
+                <Badge s={r.status} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   )
 }
 
-const Fact = ({ label, value }: { label: string; value: string }): React.ReactNode => (
-  <div className="min-w-0">
-    <div className="text-xs tracking-wide text-slate-500 uppercase">{label}</div>
-    <div className="truncate text-sm tabular-nums">{value}</div>
+function ModelTable({ u }: { u: Usage }): React.ReactNode {
+  return (
+    <Card
+      title={t('Theo model · 30 ngày')}
+      aside={<span className="text-xs text-slate-400">{t('chi phí theo giá provider công bố; endpoint tự triển khai không tính')}</span>}
+    >
+      {!u.month.byModel.length ? (
+        <p className="text-sm text-slate-400">{t('Chưa có phiên nào được ghi.')}</p>
+      ) : (
+        <div className="-mx-5 overflow-x-auto">
+          <table className="w-full text-sm tabular-nums">
+            <thead className="border-b border-slate-200">
+              <tr>
+                <th className={`${th} pl-5`}>Model</th>
+                <th className={th}>{t('Lượt')}</th>
+                <th className={th}>Input</th>
+                <th className={th}>Cached</th>
+                <th className={th}>Output</th>
+                <th className={`${th} pr-5`}>{t('Chi phí')}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {u.month.byModel.map((m) => (
+                <tr key={m.provider + m.model}>
+                  <td className={`${td} pl-5`}>
+                    <span className="font-medium">{m.model}</span> <span className="text-xs text-slate-500">{m.provider}</span>
+                  </td>
+                  <td className={td}>{m.runs}</td>
+                  <td className={td}>{tokens(m.inputTokens)}</td>
+                  <td className={td}>{tokens(m.cachedTokens)}</td>
+                  <td className={td}>{tokens(m.outputTokens)}</td>
+                  <td className={`${td} pr-5`}>{usd(m.costUsd)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  )
+}
+
+/** Every cron job with how often it ran and on which accounts; its reports one click away, and a search over them. */
+function CronTab({ jobs, onOpenJob }: { jobs: CronRow[]; onOpenJob: (id: string) => void }): React.ReactNode {
+  const [open, setOpen] = useState<string | null>(null)
+  const [q, setQ] = useState('')
+  const [hits, setHits] = useState<Outputs['dashboard']['searchReports']>([])
+  useEffect(() => {
+    const timer = setTimeout(() => void (q.trim() ? api.dashboard.searchReports.query(q) : Promise.resolve([])).then(setHits), 250)
+    return () => clearTimeout(timer)
+  }, [q])
+  return (
+    <>
+      <Card
+        title={t('Job và số lần chạy')}
+        aside={
+          <label className="flex w-72 max-w-full items-center gap-2 rounded-md border border-slate-300 bg-white px-2.5 focus-within:border-indigo-500">
+            <Search className="size-4 text-slate-400" aria-hidden />
+            <input
+              id="dashboard-report-search"
+              aria-label={t('Tìm trong báo cáo cron')}
+              className="min-w-0 flex-1 bg-transparent py-1.5 text-sm outline-none"
+              placeholder={t('Tìm trong báo cáo cron…')}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+          </label>
+        }
+      >
+        {hits.length > 0 && (
+          <div className="space-y-2">
+            {hits.map((h, i) => (
+              <div key={i} className="rounded-lg p-3 text-sm ring-1 ring-slate-200">
+                <div className="text-xs text-slate-500">
+                  {h.title} · {when(h.ts)}
+                </div>
+                <p className="line-clamp-3 whitespace-pre-wrap">{h.text}</p>
+              </div>
+            ))}
+          </div>
+        )}
+        {!jobs.length ? (
+          <p className="text-sm text-slate-400">{t('Chưa có cronjob nào.')}</p>
+        ) : (
+          <div className="-mx-5 overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="border-b border-slate-200">
+                <tr>
+                  <th className={`${th} pl-5`}>Job</th>
+                  <th className={th}>{t('Lịch')}</th>
+                  <th className={th}>{t('Số lần chạy')}</th>
+                  <th className={th}>{t('Tài khoản')}</th>
+                  <th className={`${th} pr-5`}>{t('Lần gần nhất')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {jobs.map((j) => (
+                  <tr key={j.id} className="align-top">
+                    <td className={`${td} pl-5`}>
+                      <button
+                        className="text-left font-medium text-indigo-700 hover:underline"
+                        aria-expanded={open === j.id}
+                        onClick={() => setOpen(open === j.id ? null : j.id)}
+                      >
+                        {j.name}
+                      </button>
+                      <div className="text-xs text-slate-500">{j.running ? t('Đang chạy…') : j.enabled ? t('Đang bật') : t('Đã tắt')}</div>
+                    </td>
+                    <td className={`${td} text-slate-600`}>{j.schedule ? scheduleText(j.schedule.display) : '—'}</td>
+                    <td className={`${td} tabular-nums`}>{j.runCount}</td>
+                    <td className={`${td} text-slate-600`}>{j.accounts.join(', ') || '—'}</td>
+                    <td className={`${td} pr-5 whitespace-nowrap`}>
+                      <Badge s={j.lastStatus} /> <span className="text-xs text-slate-500">{when(j.lastRunAt)}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+      {open && (
+        <Card
+          title={jobs.find((j) => j.id === open)?.name}
+          aside={
+            <button className="text-sm font-medium text-indigo-700 hover:underline" onClick={() => onOpenJob(open)}>
+              {t('Mở trong Cron')}
+            </button>
+          }
+        >
+          <Runs jobId={open} />
+        </Card>
+      )}
+    </>
+  )
+}
+
+/** The last HISTORY samples as a small line (recharts), scaled to their own peak so a quiet machine still shows a shape. */
+const Spark = ({ values, color }: { values: number[]; color: string }): React.ReactNode => (
+  <div className="h-8 w-28 shrink-0" aria-hidden>
+    <ResponsiveContainer width="100%" height="100%">
+      <LineChart data={values.map((v, i) => ({ i, v }))}>
+        <YAxis hide domain={[0, (max: number) => Math.max(10, max)]} />
+        <Line type="monotone" dataKey="v" stroke={color} strokeWidth={1.5} dot={false} isAnimationActive={false} />
+      </LineChart>
+    </ResponsiveContainer>
   </div>
 )
 
-const Tile = ({ label, value, sub }: { label: string; value: string; sub?: string }): React.ReactNode => (
-  <div className="rounded-md p-3 ring-1 ring-slate-200">
-    <div className="text-xs text-slate-500">{label}</div>
-    <div className="text-xl font-semibold tabular-nums">{value}</div>
-    {sub && <div className="text-xs text-slate-500 tabular-nums">{sub}</div>}
-  </div>
-)
+function Meter({
+  label,
+  aside,
+  app,
+  machine,
+  appShare,
+  machineShare,
+  appHistory,
+  machineHistory
+}: {
+  label: string
+  aside: string
+  app: string
+  machine: string
+  appShare: number
+  machineShare: number
+  appHistory: number[]
+  machineHistory: number[]
+}): React.ReactNode {
+  const line = (name: string, value: string, share: number, hist: number[], color: string, bar: string): React.ReactNode => (
+    <div className="space-y-1.5">
+      <div className="flex items-center gap-3 text-sm">
+        <span className="w-28 shrink-0 text-slate-500">{name}</span>
+        <span className="flex-1 font-semibold whitespace-nowrap tabular-nums">{value}</span>
+        <Spark values={hist} color={color} />
+      </div>
+      <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+        <div className={`h-full rounded-full ${bar}`} style={{ width: `${Math.min(100, share)}%` }} />
+      </div>
+    </div>
+  )
+  return (
+    <Card title={label} aside={<span className="rounded-full px-2 text-xs text-slate-500 ring-1 ring-slate-200">{aside}</span>}>
+      {line('Ubox', app, appShare, appHistory, '#6366f1', 'bg-indigo-600')}
+      {line(t('Toàn máy'), machine, machineShare, machineHistory, '#94a3b8', 'bg-slate-400')}
+    </Card>
+  )
+}
 
-/** What Ubox and the whole machine use, sampled every 2 s while the tab is open. */
-function SystemCard(): React.ReactNode {
+/** What Ubox and the whole machine use, sampled every 2 s while this tab is open. */
+function SystemTab(): React.ReactNode {
   const [s, setS] = useState<SystemSample | null>(null)
-  const [hist, setHist] = useState({ appCpu: [] as number[], cpu: [] as number[], appMem: [] as number[], mem: [] as number[] })
+  const [hist, setHist] = useState({
+    appCpu: [] as number[],
+    cpu: [] as number[],
+    appMem: [] as number[],
+    mem: [] as number[]
+  })
   useEffect(() => {
     const tick = (): void =>
       void api.dashboard.system.query().then((x) => {
@@ -93,286 +405,148 @@ function SystemCard(): React.ReactNode {
     const timer = setInterval(tick, POLL_MS)
     return () => clearInterval(timer)
   }, [])
-  if (!s) return <Card title={t('Hệ thống')} />
-  const memShare = (b: number): string => `${mb(b)} (${pct((b / s.system.memoryTotal) * 100)})`
+  if (!s) return null
+  const memPct = (b: number): number => (b / s.system.memoryTotal) * 100
   return (
-    <Card title={t('Hệ thống')} aside={<span className="text-xs text-slate-400">{t('cập nhật mỗi 2 giây')}</span>}>
-      <div className="grid gap-3 md:grid-cols-2">
-        <Meter label="CPU" app={pct(s.app.cpu)} machine={`${pct(s.system.cpu)} · ${s.system.cores} cores`} appHistory={hist.appCpu} machineHistory={hist.cpu} />
-        <Meter label="RAM" app={memShare(s.app.memory)} machine={`${gb(s.system.memoryUsed)} / ${gb(s.system.memoryTotal)}`} appHistory={hist.appMem} machineHistory={hist.mem} />
+    <>
+      <div className="grid gap-4 md:grid-cols-2">
+        <Meter
+          label="CPU"
+          aside={`${s.system.cores} cores`}
+          app={pct(s.app.cpu)}
+          machine={pct(s.system.cpu)}
+          appShare={s.app.cpu}
+          machineShare={s.system.cpu}
+          appHistory={hist.appCpu}
+          machineHistory={hist.cpu}
+        />
+        <Meter
+          label="RAM"
+          aside={gb(s.system.memoryTotal)}
+          app={`${mb(s.app.memory)} · ${pct(memPct(s.app.memory))}`}
+          machine={`${gb(s.system.memoryUsed)} · ${pct(memPct(s.system.memoryUsed))}`}
+          appShare={memPct(s.app.memory)}
+          machineShare={memPct(s.system.memoryUsed)}
+          appHistory={hist.appMem}
+          machineHistory={hist.mem}
+        />
       </div>
-      <div className="grid grid-cols-2 gap-x-6 gap-y-3 pt-1 md:grid-cols-3">
-        <Fact label="OS" value={s.host.os} />
-        <Fact label="Arch" value={s.host.arch} />
-        <Fact label="Host" value={s.host.hostname} />
-        <Fact label="Ubox" value={`v${s.host.appVersion} · Electron ${s.host.electron}`} />
-        <Fact label={t('Tiến trình của Ubox')} value={String(s.app.processes)} />
-        <Fact label="Load avg" value={s.system.load.map((l) => l.toFixed(2)).join(' / ')} />
-        <Fact label="Disk" value={s.system.diskTotal ? `${gb(s.system.diskUsed!)} / ${gb(s.system.diskTotal)} (${pct((s.system.diskUsed! / s.system.diskTotal) * 100)})` : '—'} />
-        <Fact label="Uptime" value={uptime(s.system.uptime)} />
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-3">
+        <Stat label={t('Hệ điều hành')} value={<span className="text-base">{s.host.os}</span>} sub={`${s.host.arch} · ${s.host.hostname}`} />
+        <Stat label="Ubox" value={<span className="text-base">v{s.host.appVersion}</span>} sub={`Electron ${s.host.electron}`} />
+        <Stat
+          label={t('Tiến trình của Ubox')}
+          value={<span className="text-base">{s.app.processes}</span>}
+          sub={`Load ${s.system.load.map((l) => l.toFixed(2)).join(' / ')}`}
+        />
+        <Stat
+          label="Disk"
+          value={<span className="text-base">{s.system.diskTotal ? `${gb(s.system.diskUsed!)} / ${gb(s.system.diskTotal)}` : '—'}</span>}
+          sub={`Uptime ${uptime(s.system.uptime)}`}
+        />
       </div>
-    </Card>
+    </>
   )
 }
 
-const STATUS_STYLE: Record<string, string> = {
-  ok: 'bg-green-100 text-green-700',
-  silent: 'bg-slate-100 text-slate-600',
-  partial: 'bg-amber-100 text-amber-800',
-  error: 'bg-red-100 text-red-700',
-  stopped: 'bg-slate-100 text-slate-600'
-}
-const Badge = ({ s }: { s: string | null }): React.ReactNode =>
-  s ? <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[s] ?? 'bg-slate-100 text-slate-600'}`}>{s}</span> : <span className="text-xs text-slate-400">—</span>
+type Tab = 'overview' | 'usage' | 'cron' | 'system'
 
-/** Every cron job with how often it ran, since when and on which accounts; its reports one click away. */
-function CronCard({ onOpenJob }: { onOpenJob: (id: string) => void }): React.ReactNode {
-  const [jobs, setJobs] = useState<CronRow[]>([])
-  const [open, setOpen] = useState<string | null>(null)
-  const [q, setQ] = useState('')
-  const [hits, setHits] = useState<Outputs['dashboard']['searchReports']>([])
-  useEffect(() => {
-    const load = (): void => void api.dashboard.cron.query().then(setJobs)
-    load()
-    return onEvent('jobs:changed', load)
-  }, [])
-  useEffect(() => {
-    const timer = setTimeout(() => void (q.trim() ? api.dashboard.searchReports.query(q) : Promise.resolve([])).then(setHits), 250)
-    return () => clearTimeout(timer)
-  }, [q])
-  const total = jobs.reduce((n, j) => n + j.runCount, 0)
-  return (
-    <Card title="Cron">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Tile label={t('Tổng số job')} value={String(jobs.length)} />
-        <Tile label={t('Đang bật')} value={String(jobs.filter((j) => j.enabled).length)} />
-        <Tile label={t('Đang chạy')} value={String(jobs.filter((j) => j.running).length)} />
-        <Tile label={t('Tổng lần chạy')} value={String(total)} />
-      </div>
-      {jobs.length > 0 && (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="text-xs text-slate-500">
-              <tr>
-                <th className="py-1.5 pr-3 font-medium">{t('Job')}</th>
-                <th className="py-1.5 pr-3 font-medium">{t('Lịch')}</th>
-                <th className="py-1.5 pr-3 font-medium">{t('Số lần chạy')}</th>
-                <th className="py-1.5 pr-3 font-medium">{t('Chạy từ')}</th>
-                <th className="py-1.5 pr-3 font-medium">{t('Tài khoản')}</th>
-                <th className="py-1.5 pr-3 font-medium">{t('Lần gần nhất')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {jobs.map((j) => (
-                <tr key={j.id} className="border-t border-slate-100 align-top">
-                  <td className="py-2 pr-3">
-                    <button className="text-left font-medium text-indigo-700 hover:underline" aria-expanded={open === j.id} onClick={() => setOpen(open === j.id ? null : j.id)}>
-                      {j.name}
-                    </button>
-                    <div className="text-xs text-slate-500">{j.running ? t('Đang chạy…') : j.enabled ? t('Đang bật') : t('Đã tắt')}</div>
-                  </td>
-                  <td className="py-2 pr-3 font-mono text-xs whitespace-nowrap text-slate-600">{j.schedule?.display ?? '—'}</td>
-                  <td className="py-2 pr-3 tabular-nums">{j.runCount}</td>
-                  <td className="py-2 pr-3 text-slate-600">{when(j.firstRunAt)}</td>
-                  <td className="py-2 pr-3 text-slate-600">{j.accounts.join(', ') || '—'}</td>
-                  <td className="py-2 pr-3">
-                    <Badge s={j.lastStatus} /> <span className="text-xs text-slate-500">{when(j.lastRunAt)}</span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {open && (
-        <div className="space-y-2 rounded-md bg-slate-50 p-3">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-medium">{t('Lịch sử báo cáo')}</span>
-            <button className="text-xs text-indigo-700 hover:underline" onClick={() => onOpenJob(open)}>
-              {t('Mở trong Cron')}
-            </button>
-          </div>
-          <Runs jobId={open} />
-        </div>
-      )}
-      <input id="dashboard-report-search" aria-label={t('Tìm trong báo cáo cron')} className={inputClass} placeholder={t('Tìm trong báo cáo cron…')} value={q} onChange={(e) => setQ(e.target.value)} />
-      {hits.map((h, i) => (
-        <div key={i} className="rounded-md p-3 text-sm ring-1 ring-slate-200">
-          <div className="text-xs text-slate-500">
-            {h.title} · {when(h.ts)}
-          </div>
-          <p className="line-clamp-3 whitespace-pre-wrap">{h.text}</p>
-        </div>
-      ))}
-    </Card>
-  )
-}
-
-const KIND: Record<UsageRow['kind'], string> = { chat: 'Chat', cron: 'Cron', review: 'Review', title: 'Title', guard: 'Guardrail' }
-
-function UsageTiles({ label, u }: { label: string; u: UsageTotal }): React.ReactNode {
-  return <Tile label={label} value={usd(u.costUsd)} sub={`${tokens(u.inputTokens)} in · ${tokens(u.outputTokens)} out · ${u.runs} ${t('lượt')}`} />
-}
-
-/** What the model cost and every agent run behind it (chat turns, cron runs, reviews, titles). */
-function UsageCard({ onOpenConversation, onOpenJob }: { onOpenConversation: (id: string) => void; onOpenJob: (id: string) => void }): React.ReactNode {
+/** Model cost, agent runs, cron and machine resources in one place, one tab each; Overview first. */
+export default function DashboardPage({
+  onOpenConversation,
+  onOpenJob
+}: {
+  onOpenConversation: (id: string) => void
+  onOpenJob: (id: string) => void
+}): React.ReactNode {
+  const [tab, setTab] = useState<Tab>('overview')
   const [u, setU] = useState<Usage | null>(null)
+  const [jobs, setJobs] = useState<CronRow[]>([])
   useEffect(() => {
-    const load = (): void => void api.dashboard.usage.query().then(setU)
+    const load = (): void => {
+      void api.dashboard.usage.query().then(setU)
+    }
+    const loadJobs = (): void => void api.dashboard.cron.query().then(setJobs)
     load()
+    loadJobs()
     const timer = setInterval(load, 10_000)
-    return () => clearInterval(timer)
+    const off = onEvent('jobs:changed', loadJobs)
+    return () => {
+      clearInterval(timer)
+      off()
+    }
   }, [])
-  if (!u) return <Card title={t('LLM & phiên agent')} />
-  return (
-    <Card title={t('LLM & phiên agent')} aside={<span className="text-xs text-slate-400">{t('chi phí theo giá provider công bố; endpoint tự triển khai không tính')}</span>}>
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-        <UsageTiles label={t('Hôm nay')} u={u.today.total} />
-        <UsageTiles label={t('7 ngày')} u={u.week.total} />
-        <UsageTiles label={t('30 ngày')} u={u.month.total} />
-      </div>
-      {u.month.byModel.length > 0 && (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="text-xs text-slate-500">
-              <tr>
-                <th className="py-1.5 pr-3 font-medium">{t('Model (30 ngày)')}</th>
-                <th className="py-1.5 pr-3 font-medium">{t('Lượt')}</th>
-                <th className="py-1.5 pr-3 font-medium">Input</th>
-                <th className="py-1.5 pr-3 font-medium">Cached</th>
-                <th className="py-1.5 pr-3 font-medium">Output</th>
-                <th className="py-1.5 pr-3 font-medium">{t('Chi phí')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {u.month.byModel.map((m) => (
-                <tr key={m.provider + m.model} className="border-t border-slate-100">
-                  <td className="py-1.5 pr-3">
-                    {m.model} <span className="text-xs text-slate-500">· {m.provider}</span>
-                  </td>
-                  <td className="py-1.5 pr-3 tabular-nums">{m.runs}</td>
-                  <td className="py-1.5 pr-3 tabular-nums">{tokens(m.inputTokens)}</td>
-                  <td className="py-1.5 pr-3 tabular-nums">{tokens(m.cachedTokens)}</td>
-                  <td className="py-1.5 pr-3 tabular-nums">{tokens(m.outputTokens)}</td>
-                  <td className="py-1.5 pr-3 tabular-nums">{usd(m.costUsd)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <div className="text-sm font-medium">{t('Phiên gần đây')}</div>
-      {!u.recent.length && <p className="text-sm text-slate-400">{t('Chưa có phiên nào được ghi.')}</p>}
-      {u.recent.length > 0 && (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="text-xs text-slate-500">
-              <tr>
-                <th className="py-1.5 pr-3 font-medium">{t('Lúc')}</th>
-                <th className="py-1.5 pr-3 font-medium">{t('Loại')}</th>
-                <th className="py-1.5 pr-3 font-medium">{t('Phiên')}</th>
-                <th className="py-1.5 pr-3 font-medium">Token</th>
-                <th className="py-1.5 pr-3 font-medium">Tool</th>
-                <th className="py-1.5 pr-3 font-medium">{t('Thời gian')}</th>
-                <th className="py-1.5 pr-3 font-medium">{t('Chi phí')}</th>
-                <th className="py-1.5 pr-3 font-medium">{t('Trạng thái')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {u.recent.map((r) => (
-                <tr key={r.id} className="border-t border-slate-100">
-                  <td className="py-1.5 pr-3 whitespace-nowrap text-slate-600">{when(r.ts)}</td>
-                  <td className="py-1.5 pr-3">{KIND[r.kind]}</td>
-                  <td className="max-w-56 truncate py-1.5 pr-3">
-                    {r.ref ? (
-                      <button className="truncate text-indigo-700 hover:underline" onClick={() => (r.kind === 'cron' ? onOpenJob(r.ref!) : onOpenConversation(r.ref!))}>
-                        {r.label || r.ref.slice(0, 8)}
-                      </button>
-                    ) : (
-                      '—'
-                    )}
-                  </td>
-                  <td className="py-1.5 pr-3 whitespace-nowrap tabular-nums">
-                    {tokens(r.inputTokens)} / {tokens(r.outputTokens)}
-                  </td>
-                  <td className="py-1.5 pr-3 tabular-nums">{r.toolCalls}</td>
-                  <td className="py-1.5 pr-3 tabular-nums">{(r.ms / 1000).toFixed(1)}s</td>
-                  <td className="py-1.5 pr-3 tabular-nums">{usd(r.costUsd)}</td>
-                  <td className="py-1.5 pr-3">
-                    <Badge s={r.status} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </Card>
-  )
-}
 
-const ORIGIN: Record<GuardEvent['origin'], string> = { chat: 'Chat', telegram: 'Telegram', cron: 'Cron', 'cron-form': 'Form Cron' }
-
-/** Requests the misuse policy blocked: where they came from, what was asked and why it was refused. */
-function GuardCard({ onOpenConversation, onOpenJob }: { onOpenConversation: (id: string) => void; onOpenJob: (id: string) => void }): React.ReactNode {
-  const [events, setEvents] = useState<GuardEvent[] | null>(null)
-  useEffect(() => {
-    const load = (): void => void api.dashboard.guard.query().then(setEvents)
-    load()
-    const timer = setInterval(load, 10_000)
-    return () => clearInterval(timer)
-  }, [])
+  const tabs: { value: Tab; label: string }[] = [
+    { value: 'overview', label: 'Overview' },
+    { value: 'usage', label: 'Usage' },
+    { value: 'cron', label: 'Cron' },
+    { value: 'system', label: 'System' }
+  ]
   return (
-    <Card title="Guardrail" aside={<span className="text-xs text-slate-400">{t('yêu cầu bị chặn vì dùng tự động hoá sai mục đích')}</span>}>
-      {events && !events.length && <p className="text-sm text-slate-400">{t('Chưa có yêu cầu nào bị chặn.')}</p>}
-      {events && events.length > 0 && (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="text-xs text-slate-500">
-              <tr>
-                <th className="py-1.5 pr-3 font-medium">{t('Lúc')}</th>
-                <th className="py-1.5 pr-3 font-medium">{t('Nguồn')}</th>
-                <th className="py-1.5 pr-3 font-medium">{t('Yêu cầu')}</th>
-                <th className="py-1.5 pr-3 font-medium">{t('Lý do')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {events.map((e) => (
-                <tr key={e.id} className="border-t border-slate-100 align-top">
-                  <td className="py-1.5 pr-3 whitespace-nowrap text-slate-600">{when(e.ts)}</td>
-                  <td className="py-1.5 pr-3 whitespace-nowrap">
-                    {e.ref ? (
-                      <button className="text-indigo-700 hover:underline" onClick={() => (e.origin.startsWith('cron') ? onOpenJob(e.ref!) : onOpenConversation(e.ref!))}>
-                        {ORIGIN[e.origin]}
-                      </button>
-                    ) : (
-                      ORIGIN[e.origin]
-                    )}
-                  </td>
-                  <td className="max-w-80 py-1.5 pr-3">
-                    <span className="line-clamp-2" title={e.request}>
-                      {e.request}
-                    </span>
-                  </td>
-                  <td className="py-1.5 pr-3 text-rose-700">{e.reason || '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </Card>
-  )
-}
-
-/** Resources, cron jobs, and LLM cost with the agent sessions behind it, in one place. */
-export default function DashboardPage({ onOpenConversation, onOpenJob }: { onOpenConversation: (id: string) => void; onOpenJob: (id: string) => void }): React.ReactNode {
-  return (
-    <Page title="Dashboard" wide>
-      <SystemCard />
-      <CronCard onOpenJob={onOpenJob} />
-      <UsageCard onOpenConversation={onOpenConversation} onOpenJob={onOpenJob} />
-      <GuardCard onOpenConversation={onOpenConversation} onOpenJob={onOpenJob} />
-    </Page>
+    <Tabs.Root value={tab} onValueChange={(v) => setTab(v as Tab)} className="h-full">
+      <Page
+        title="Dashboard"
+        wide
+        actions={
+          <Tabs.List aria-label="Dashboard" className="inline-flex flex-wrap gap-0.5 rounded-lg bg-slate-100 p-0.5">
+            {tabs.map((x) => (
+              <Tabs.Trigger
+                key={x.value}
+                value={x.value}
+                className="rounded-md px-3 py-1.5 text-sm font-medium text-slate-600 outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-sm"
+              >
+                {x.label}
+              </Tabs.Trigger>
+            ))}
+          </Tabs.List>
+        }
+      >
+        <Tabs.Content value="overview" className="space-y-4 outline-none">
+          {u && (
+            <>
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3">
+                <Stat label={t('Chi phí hôm nay')} value={usd(u.today.total.costUsd)} sub={t('{n} lượt agent', { n: u.today.total.runs })} />
+                <Stat
+                  label={t('Chi phí 30 ngày')}
+                  value={usd(u.month.total.costUsd)}
+                  sub={`${tokens(u.month.total.inputTokens)} in · ${tokens(u.month.total.outputTokens)} out`}
+                />
+                <Stat label={t('Lượt agent 30 ngày')} value={u.month.total.runs} sub={t('{n} trong 7 ngày', { n: u.week.total.runs })} />
+                <Stat label={t('Cron đang bật')} value={jobs.filter((j) => j.enabled).length} sub={t('{n} job', { n: jobs.length })} />
+              </div>
+              <DailyChart days={u.days} />
+              <Card
+                title={t('Phiên gần đây')}
+                aside={
+                  <button className="text-sm font-medium text-indigo-700 hover:underline" onClick={() => setTab('usage')}>
+                    {t('Xem tất cả')}
+                  </button>
+                }
+              >
+                <SessionsTable rows={u.recent.slice(0, 5)} onOpenConversation={onOpenConversation} onOpenJob={onOpenJob} />
+              </Card>
+            </>
+          )}
+        </Tabs.Content>
+        <Tabs.Content value="usage" className="space-y-4 outline-none">
+          {u && (
+            <>
+              <DailyChart days={u.days} />
+              <ModelTable u={u} />
+              <Card title={t('Phiên gần đây')}>
+                <SessionsTable rows={u.recent} onOpenConversation={onOpenConversation} onOpenJob={onOpenJob} />
+              </Card>
+            </>
+          )}
+        </Tabs.Content>
+        <Tabs.Content value="cron" className="space-y-4 outline-none">
+          <CronTab jobs={jobs} onOpenJob={onOpenJob} />
+        </Tabs.Content>
+        <Tabs.Content value="system" className="space-y-4 outline-none">
+          <SystemTab />
+        </Tabs.Content>
+      </Page>
+    </Tabs.Root>
   )
 }

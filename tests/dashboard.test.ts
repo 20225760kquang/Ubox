@@ -78,6 +78,42 @@ describe('dashboard data', () => {
     expect(db.recentUsage(2).map((r) => r.ts)).toEqual([300, 200])
   })
 
+  it('lists cron report conversations apart from chats, and marks old report conversations on open', async () => {
+    const { mkdtempSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    const Database = (await import('better-sqlite3')).default
+    const file = join(mkdtempSync(join(tmpdir(), 'ubox-db-')), 'u.db')
+    const raw = new Db(file)
+    const chat = raw.createConversation('Hỏi về mail')
+    const old = raw.createConversation('Báo cáo: Mail')
+    const fresh = raw.createConversation('Theo dõi bài', 'cron')
+    raw.close()
+    const sql = new Database(file)
+    sql.exec(`INSERT INTO jobs (id, name, kind, created_at, deliver_conversation) VALUES ('a', 'Mail', 'prompt', 0, '${old.id}'), ('b', 'Hỏi', 'prompt', 0, '${chat.id}');`)
+    sql.close()
+    const db = new Db(file)
+    expect(db.listConversations(10).map((c) => c.id)).toEqual([chat.id])
+    expect(db.listConversations(10, true).map((c) => c.id).sort()).toEqual([old.id, fresh.id].sort())
+    expect(db.conversationChannel(chat.id)).toBeNull()
+    expect(db.conversationChannel('missing')).toBeUndefined()
+    db.close()
+  })
+
+  it('groups usage by local calendar day for the cost chart', () => {
+    const db = new Db(':memory:')
+    const row = { kind: 'cron' as const, ref: 'j', label: 'Mail', provider: 'together', model: 'a', requests: 1, cachedTokens: 0, toolCalls: 0, ms: 1, status: 'ok' as const }
+    const at = (d: number, h: number) => new Date(2026, 11, d, h).getTime()
+    db.addUsage({ ...row, ts: at(9, 0), inputTokens: 100, outputTokens: 10, costUsd: 0.01 })
+    db.addUsage({ ...row, ts: at(9, 23), inputTokens: 50, outputTokens: 5, costUsd: null })
+    db.addUsage({ ...row, ts: at(10, 1), inputTokens: 7, outputTokens: 1, costUsd: 0.002 })
+    expect(db.usageByDay(at(1, 0))).toEqual([
+      { day: '2026-12-09', runs: 2, inputTokens: 150, outputTokens: 15, costUsd: 0.01 },
+      { day: '2026-12-10', runs: 1, inputTokens: 7, outputTokens: 1, costUsd: 0.002 }
+    ])
+    expect(db.usageByDay(at(10, 0)).map((d) => d.day)).toEqual(['2026-12-10'])
+  })
+
   it('names the accounts a job worked on from the steps of its runs', () => {
     const services = [{ id: 'g2', name: 'Gmail 2' }, { id: 'fb', name: 'Facebook 2' }]
     const step = (service: unknown) => ({ tool: 'browser_snapshot', args: { service } })

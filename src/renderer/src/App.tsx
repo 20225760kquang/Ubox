@@ -14,7 +14,6 @@ import { DownloadToasts } from './views/DownloadToasts'
 import { AddServiceDialog } from './views/services/AddService'
 import { WorkspaceDialog } from './views/services/WorkspaceDialog'
 import QuickSwitcher from './views/QuickSwitcher'
-import LockScreen from './views/LockScreen'
 import { Icon, ServiceIcon, WorkspaceMark } from './ui'
 import googleMark from './assets/google.svg'
 import uboxLogo from './assets/ubox.svg'
@@ -108,8 +107,6 @@ export default function App(): React.ReactNode {
   const [dialog, setDialog] = useState<{ kind: 'workspaces'; edit?: string } | { kind: 'addService' } | null>(null)
   const lastUsed = useRef(new Map<string, number>())
   const startedAt = useRef(Date.now())
-  // null until the main process answers, so nothing flashes on screen before the lock appears
-  const [locked, setLocked] = useState<boolean | null>(null)
   const [finding, setFinding] = useState(false)
   const [switching, setSwitching] = useState(false)
   const dragged = useRef<string | null>(null)
@@ -123,7 +120,6 @@ export default function App(): React.ReactNode {
 
   useEffect(() => {
     void reloadServices()
-    void api.lock.status.query().then((s) => setLocked(s.locked))
   }, [reloadServices])
 
   // Covers every way of arriving at a service, including the agent navigating there
@@ -141,16 +137,23 @@ export default function App(): React.ReactNode {
     return () => void used.set(id, Date.now())
   }, [view])
 
-  const hibernate = (id: string): void => {
-    setSleeping((s) => new Set(s).add(id))
-    if (view === `service:${id}`) setView('assistant')
-  }
-  const wake = (id: string): void =>
+  // Opening a service switched off by hand (also when the agent opens it) turns it back on
+  useEffect(() => {
+    const id = view.startsWith('service:') ? view.slice('service:'.length) : ''
+    if (services.find((s) => s.id === id)?.enabled === false) void api.services.update.mutate({ id, patch: { enabled: true } }).then(reloadServices)
+  }, [view, services, reloadServices])
+
+  /** The one on/off switch of a service, wherever it is flipped: off = hibernated (grey in the rail), saved so it lasts */
+  const setAwake = async (id: string, awake: boolean): Promise<void> => {
+    if (!awake && view === `service:${id}`) setView('assistant')
     setSleeping((s) => {
       const next = new Set(s)
       next.delete(id)
       return next
     })
+    await api.services.update.mutate({ id, patch: { enabled: awake } })
+    await reloadServices()
+  }
 
   useEffect(() => {
     const tick = async (): Promise<void> => {
@@ -168,7 +171,6 @@ export default function App(): React.ReactNode {
 
   useEffect(() => {
     const offs = [
-      onEvent('lock:changed', setLocked),
       onEvent('services:changed', () => void reloadServices()),
       onEvent('navigate', (t) => {
         // Cron now lives in the assistant's area
@@ -192,18 +194,17 @@ export default function App(): React.ReactNode {
 
   // A workspace deleted in the meantime falls back to showing everything
   const workspace = PRESETS.some((p) => p.id === savedWorkspace) || workspaces.some((w) => w.id === savedWorkspace) ? savedWorkspace : ALL
-  const enabled = services.filter((s) => s.enabled)
+  // Off by hand or put to sleep after idle time: no webview, grey icon
+  const asleep = new Set([...sleeping, ...services.filter((s) => !s.enabled).map((s) => s.id)])
   const preset = PRESETS.find((p) => p.id === workspace)
   // Like Ferdium: a workspace shows only the services put in it; "All services" shows every one
-  const shown = enabled.filter((s) => (preset ? preset.recipes.includes(s.recipe) : !workspace || s.workspaceId === workspace))
+  const shown = services.filter((s) => (preset ? preset.recipes.includes(s.recipe) : !workspace || s.workspaceId === workspace))
   /** Accounts of the same platform (or the same web app); the account picture only shows when there are several */
   const accountsOf = (s: Service): number => services.filter((x) => x.recipe === s.recipe && (s.recipe !== 'custom' || x.url === s.url)).length
   const current = view.startsWith('service:') ? services.find((s) => `service:${s.id}` === view) : undefined
   const currentView = current ? webviews.current.get(current.id) : undefined
 
   const runCommand = (name: string): void => {
-    if (locked !== false) return
-    if (name === 'lock') return void api.lock.now.mutate()
     if (name === 'next' || name === 'prev') {
       if (!shown.length) return
       const at = shown.findIndex((s) => s.id === current?.id)
@@ -234,10 +235,8 @@ export default function App(): React.ReactNode {
 
   return (
     <>
-    {locked && <LockScreen onUnlocked={() => setLocked(false)} />}
-    {locked === false && <DownloadToasts />}
-    {/* display:none rather than unmounting: webviews keep running and receive no keyboard input */}
-    <div className={locked === false ? 'flex h-full flex-col' : 'hidden'}>
+    <DownloadToasts />
+    <div className="flex h-full flex-col">
       <header className="flex h-12 shrink-0 items-center gap-3 bg-[#0F3B3C] px-3 text-white">
         <div className="flex items-center gap-2 font-semibold">
           <img src={uboxLogo} alt="" className="size-6" />
@@ -317,7 +316,7 @@ export default function App(): React.ReactNode {
             return (
               <button
                 key={s.id}
-                title={`${s.name} (${recipeOf(s.recipe).name})${sleeping.has(s.id) ? ` · ${t('đang ngủ đông')}` : ''}`}
+                title={`${s.name} (${recipeOf(s.recipe).name})${asleep.has(s.id) ? ` · ${t('đang ngủ đông')}` : ''}`}
                 aria-label={s.name}
                 aria-current={active ? 'page' : undefined}
                 onClick={() => openService(s.id)}
@@ -332,7 +331,7 @@ export default function App(): React.ReactNode {
                 onDrop={() => dropOn(s.id)}
                 className={`relative flex size-11 shrink-0 items-center justify-center rounded-xl ${
                   active ? 'bg-indigo-50 ring-2 ring-indigo-500' : 'hover:bg-slate-100'
-                } ${sleeping.has(s.id) ? 'opacity-40 grayscale' : ''}`}
+                } ${asleep.has(s.id) ? 'opacity-40 grayscale' : ''}`}
               >
                 <ServiceIcon source={s.recipe} name={s.name} icon={s.options.icon} size="size-7" />
                 {(s.options.avatar || s.options.avatarAuto) && accountsOf(s) > 1 && (
@@ -356,7 +355,7 @@ export default function App(): React.ReactNode {
           </button>
         </nav>
         {detail && services.some((s) => s.id === detail) && (
-          <ServiceDetail key={detail} service={services.find((s) => s.id === detail)!} workspaces={workspaces} onChanged={reloadServices} onClose={() => setDetail(null)} />
+          <ServiceDetail key={detail} service={services.find((s) => s.id === detail)!} workspaces={workspaces} awake={!asleep.has(detail)} onAwake={(on) => void setAwake(detail, on)} onChanged={reloadServices} onClose={() => setDetail(null)} />
         )}
         {dialog?.kind === 'workspaces' && (
           <WorkspaceDialog
@@ -383,8 +382,8 @@ export default function App(): React.ReactNode {
           <ServiceMenu
             service={services.find((s) => s.id === menu.id)!}
             at={menu}
-            awake={!sleeping.has(menu.id)}
-            onAwake={(awake) => (awake ? wake(menu.id) : hibernate(menu.id))}
+            awake={!asleep.has(menu.id)}
+            onAwake={(awake) => void setAwake(menu.id, awake)}
             onSettings={() => {
               setDetail(menu.id)
               setMenu(null)
@@ -401,11 +400,11 @@ export default function App(): React.ReactNode {
               <Assistant target={agentTarget} />
             </div>
             {view === 'settings' && <Settings />}
-            {view === 'services' && <Services services={services} workspaces={workspaces} onChanged={reloadServices} />}
+            {view === 'services' && <Services services={services} asleep={asleep} onAwake={(id, on) => void setAwake(id, on)} workspaces={workspaces} onChanged={reloadServices} />}
             {view === 'workspaces' && <Workspaces services={services} workspaces={workspaces} onChanged={reloadServices} />}
-            {/* Webviews of every enabled service stay mounted, even outside the current workspace,
+            {/* Webviews of every awake service stay mounted, even outside the current workspace,
                 so pages keep running and raising notifications in the background */}
-            {enabled.filter((s) => !sleeping.has(s.id)).map((s) => (
+            {services.filter((s) => !asleep.has(s.id)).map((s) => (
               <SocialView
                 key={s.id}
                 service={s}
@@ -420,7 +419,7 @@ export default function App(): React.ReactNode {
       </div>
       {switching && (
         <QuickSwitcher
-          services={enabled}
+          services={services}
           onClose={() => setSwitching(false)}
           onPick={(id) => {
             setSwitching(false)

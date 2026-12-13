@@ -28,14 +28,14 @@ describe('ipc events', () => {
 describe('ipc router', () => {
   // The renderer's contract: renaming or dropping one of these breaks the app window
   const PATHS = [
-    'ai.models', 'approvals.decide', 'approvals.list', 'chat.get', 'chat.list', 'chat.remove', 'chat.rename', 'chat.send', 'chat.stop',
+    'ai.models', 'approvals.decide', 'approvals.list', 'chat.cron', 'chat.get', 'chat.list', 'chat.remove', 'chat.rename', 'chat.send', 'chat.stop',
     'cronTemplates.list', 'cronTemplates.remove', 'cronTemplates.save', 'customApps.add', 'customApps.list', 'customApps.remove',
-    'dashboard.cron', 'dashboard.guard', 'dashboard.searchReports', 'dashboard.system', 'dashboard.usage',
+    'dashboard.cron', 'dashboard.searchReports', 'dashboard.system', 'dashboard.usage',
     'downloads.chooseDir', 'downloads.open', 'downloads.show', 'events',
     'jobs.create', 'jobs.list', 'jobs.remove', 'jobs.run', 'jobs.runs', 'jobs.update',
-    'lock.now', 'lock.recover', 'lock.set', 'lock.status', 'lock.unlock', 'memory.get', 'memory.set',
+    'memory.change', 'memory.get', 'memory.remove',
     'services.add', 'services.list', 'services.remove', 'services.reorder', 'services.update',
-    'settings.get', 'settings.update', 'telegramBot.status',
+    'settings.get', 'settings.update', 'telegramBot.start', 'telegramBot.status', 'telegramBot.stop',
     'workspaces.add', 'workspaces.list', 'workspaces.remove', 'workspaces.rename', 'workspaces.setIcon'
   ]
 

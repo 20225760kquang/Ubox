@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 /**
@@ -44,6 +44,12 @@ export class MemoryStore {
       .split(SEP)
       .map((e) => e.trim())
       .filter(Boolean)
+  }
+
+  /** When the file last changed (ms), for the Memory page; null before anything was written */
+  updatedAt(target: MemoryTarget): number | null {
+    const p = this.path(target)
+    return existsSync(p) ? statSync(p).mtimeMs : null
   }
 
   text(target: MemoryTarget): string {
@@ -108,9 +114,13 @@ export class MemoryStore {
     return `Đã xoá khỏi ${FILES[target]} (${this.usage(target)}).`
   }
 
-  /** The user's own edit from the Memory page: their text is trusted, only the size is checked. */
-  setText(target: MemoryTarget, text: string): void {
-    this.write(target, text.split(SEP).map((e) => e.trim()).filter(Boolean))
+  /** The user deleting one entry from the Memory page: that whole entry, never a substring of another. */
+  removeEntry(target: MemoryTarget, entry: string): void {
+    const entries = this.entries(target)
+    const i = entries.indexOf(entry)
+    if (i < 0) throw new Error('Mục này không còn trong bộ nhớ')
+    entries.splice(i, 1)
+    this.write(target, entries)
   }
 
   /** First run with this store: carries over the old profile settings, as many entries as fit. */

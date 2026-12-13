@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { dialog, nativeTheme, shell, type BrowserWindow } from 'electron'
+import { dialog, shell, type BrowserWindow } from 'electron'
 import { setLang, t } from '../../shared/i18n'
 import { checkOptions, isHttpsUrl, RECIPES, SOURCES, type ServicePatch, type Source } from '../../shared/recipes'
 import { PROVIDERS } from '../../shared/providers'
@@ -8,7 +8,6 @@ import type { Db, GuardEvent } from '../desktop/db'
 import type { AppSettings, SettingsStore } from '../desktop/settings'
 import type { Webviews } from '../desktop/connectors/social'
 import type { Downloads } from '../desktop/downloads'
-import type { AppLock } from '../desktop/lock'
 import { setAutoStart } from '../desktop/autostart'
 import { sample as systemSample } from '../desktop/system-stats'
 import { listModels, normalizeBaseUrl } from '../agent/llm'
@@ -18,7 +17,6 @@ import type { BotStatus } from '../agent/channels/telegram-bot'
 import { accountsUsed, type JobInput, type Scheduler } from '../agent/cron/scheduler'
 import { parseSchedule } from '../agent/cron/schedule'
 import { MEMORY_LIMITS, type MemoryStore, type MemoryTarget } from '../agent/memory'
-import type { SkillLibrary } from '../agent/skills'
 import type { Approvals } from '../agent/permissions/approvals'
 import type { Verdict } from '../agent/permissions/guardrail'
 import { events, procedure, router, send } from './trpc'
@@ -33,9 +31,7 @@ export interface RouterDeps {
   scheduler: Scheduler
   approvals: Approvals
   memory: MemoryStore
-  skills: SkillLibrary
   downloads: Downloads
-  lock: AppLock
   window: () => BrowserWindow | null
   telegramStatus: () => BotStatus
   startTelegramBot: () => void
@@ -46,16 +42,17 @@ export interface RouterDeps {
     h: { signal: AbortSignal; onStep: (s: AgentStep) => void; onText: (t: string, fresh: boolean) => void }
   ) => Promise<{ conversationId: string; reply: string }>
   releaseChatBrowser: (conversationId: string, after?: number) => void
+  /** The agent edits one memory file on the user's request (Memory page) */
+  changeMemory: (target: MemoryTarget, request: string) => Promise<string>
   guardFor: (origin: GuardEvent['origin'], ref: string | null, label: string) => (request: string, context?: string) => Promise<Verdict>
-  lockNow: () => void
   /** Menus are built from translated labels, so they are rebuilt when the language changes */
   languageChanged: () => void
 }
 
 /** The app window's whole IPC surface. Handlers validate their input; the renderer only sees the type. */
 export function createRouter(deps: RouterDeps) {
-  const { db, settings, webviews, browser, scheduler, approvals, memory, skills, downloads, lock, window, telegramStatus } = deps
-  const { startTelegramBot, runConversation, releaseChatBrowser, guardFor, lockNow, languageChanged } = deps
+  const { db, settings, webviews, browser, scheduler, approvals, memory, downloads, window, telegramStatus } = deps
+  const { startTelegramBot, runConversation, releaseChatBrowser, guardFor, languageChanged, changeMemory } = deps
   // One agent run at a time; the chat UI disables sending while busy
   let running: AbortController | null = null
 
@@ -99,12 +96,12 @@ export function createRouter(deps: RouterDeps) {
           }
           const next = settings.update(patch)
           if (patch.autoStart !== undefined) setAutoStart(next.autoStart)
-          nativeTheme.themeSource = next.theme
           await Promise.all(db.listServices().map((svc) => webviews.configure(svc)))
           // The key belongs to the provider being saved alongside it
           if (secrets.llmApiKey !== undefined) await settings.setSecret(`llmApiKey:${next.llmProvider}`, secrets.llmApiKey)
           if (secrets.telegramBotToken !== undefined) await settings.setSecret('telegramBotToken', secrets.telegramBotToken.trim())
-          if (secrets.telegramBotToken !== undefined || ['telegramBotEnabled', 'telegramBotUsers', 'httpProxy'].some((k) => k in patch)) startTelegramBot()
+          // A running gateway picks up a new token or user list; a stopped one stays stopped until the user connects it
+          if (next.telegramBotEnabled && (secrets.telegramBotToken !== undefined || ['telegramBotUsers', 'httpProxy'].some((k) => k in patch))) startTelegramBot()
           if (patch.language !== undefined) {
             setLang(next.language)
             languageChanged()
@@ -113,7 +110,19 @@ export function createRouter(deps: RouterDeps) {
           return next
         })
     }),
-    telegramBot: router({ status: procedure.query(() => telegramStatus()) }),
+    // The Telegram gateway runs only when the user connects it; the choice is kept, so it comes back after a restart
+    telegramBot: router({
+      status: procedure.query(() => telegramStatus()),
+      start: procedure.mutation(() => {
+        if (!settings.getSecret('telegramBotToken')) throw new Error(t('Chưa có bot token: nhập và lưu token trước.'))
+        settings.update({ telegramBotEnabled: true })
+        startTelegramBot()
+      }),
+      stop: procedure.mutation(() => {
+        settings.update({ telegramBotEnabled: false })
+        startTelegramBot() // with the gateway off this stops the bot and reports "off"
+      })
+    }),
     ai: router({
       models: procedure
         .input(z.object({ providerId: z.string(), baseUrl: z.string().optional() }))
@@ -121,6 +130,8 @@ export function createRouter(deps: RouterDeps) {
     }),
     chat: router({
       list: procedure.input(z.number().int().positive().optional()).query(({ input }) => db.listConversations(input)),
+      // Each cron job's own conversation, where all its reports land
+      cron: procedure.query(() => db.listConversations(100, true)),
       rename: procedure.input(z.object({ id, title: z.string() })).mutation(({ input }) => {
         const name = input.title.replace(/\s+/g, ' ').trim()
         if (!name || name.length > 100) throw new Error(t('Tên cuộc trò chuyện cần 1–100 ký tự'))
@@ -233,11 +244,11 @@ export function createRouter(deps: RouterDeps) {
           today: db.usageSince(today),
           week: db.usageSince(Date.now() - 7 * 86_400_000),
           month: db.usageSince(Date.now() - 30 * 86_400_000),
+          days: db.usageByDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29).getTime()),
           recent: db.recentUsage(50).map((r) => ({ ...r, label: (r.ref && titles.get(r.ref)) || r.label }))
         }
       }),
-      searchReports: procedure.input(z.string()).query(({ input }) => db.searchMemory(input.slice(0, 200), 20).filter((h) => h.kind === 'report')),
-      guard: procedure.query(() => db.recentGuardEvents(50))
+      searchReports: procedure.input(z.string()).query(({ input }) => db.searchMemory(input.slice(0, 200), 20).filter((h) => h.kind === 'report'))
     }),
     approvals: router({
       list: procedure.query(() => approvals.list()),
@@ -245,18 +256,20 @@ export function createRouter(deps: RouterDeps) {
         .input(z.object({ id, decision: z.object({ allow: z.boolean(), session: z.boolean().optional(), note: z.string().optional() }) }))
         .mutation(({ input: { id, decision: d } }) => approvals.decide(id, { allow: d.allow, session: d.session === true, note: d.note }))
     }),
-    // Memory page: the two memory files, editable by the user, and what the last background review saved
+    // Memory page: the entries of the two memory files, when each changed, and how full it is
     memory: router({
       get: procedure.query(() => ({
-        memory: memory.text('memory'),
-        user: memory.text('user'),
-        limits: MEMORY_LIMITS,
-        last: JSON.parse(db.getSetting('learning:last') ?? 'null') as { at: number; summary: string } | null,
-        skills: skills.list().map((s) => ({ name: s.name, recipe: s.recipe, description: s.description, origin: s.origin }))
+        user: { entries: memory.entries('user'), size: memory.text('user').length, updatedAt: memory.updatedAt('user') },
+        memory: { entries: memory.entries('memory'), size: memory.text('memory').length, updatedAt: memory.updatedAt('memory') },
+        limits: MEMORY_LIMITS
       })),
-      set: procedure.input(z.object({ target: z.string(), text: z.string() })).mutation(({ input }) => {
+      remove: procedure.input(z.object({ target: z.string(), entry: z.string() })).mutation(({ input }) => {
         if (!isTarget(input.target)) throw new Error(t('Kho bộ nhớ không hợp lệ'))
-        memory.setText(input.target, input.text)
+        memory.removeEntry(input.target, input.entry)
+      }),
+      change: procedure.input(z.object({ target: z.string(), request: z.string().min(1).max(1000) })).mutation(({ input }) => {
+        if (!isTarget(input.target)) throw new Error(t('Kho bộ nhớ không hợp lệ'))
+        return changeMemory(input.target, input.request)
       })
     }),
     // Cron templates: the built-in ones, then the user's own (kept in settings)
@@ -303,21 +316,6 @@ export function createRouter(deps: RouterDeps) {
       chooseDir: procedure.mutation(async () => {
         const r = await dialog.showOpenDialog(window()!, { properties: ['openDirectory', 'createDirectory'] })
         return r.canceled ? null : (r.filePaths[0] ?? null)
-      })
-    }),
-    lock: router({
-      status: procedure.query(() => ({ enabled: lock.enabled, locked: lock.locked })),
-      now: procedure.mutation(lockNow),
-      set: procedure.input(z.object({ next: z.string(), current: z.string() })).mutation(({ input }) => lock.setPassword(input.next, input.current)),
-      unlock: procedure.input(z.string()).mutation(async ({ input }) => {
-        const ok = lock.unlock(input)
-        if (!ok) await new Promise((r) => setTimeout(r, 500)) // slows guessing at the keyboard
-        return ok
-      }),
-      recover: procedure.input(z.object({ code: z.string(), next: z.string() })).mutation(async ({ input }) => {
-        const newCode = lock.recover(input.code, input.next)
-        if (!newCode) await new Promise((r) => setTimeout(r, 500))
-        return newCode
       })
     })
   })

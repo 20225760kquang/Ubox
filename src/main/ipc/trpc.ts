@@ -26,7 +26,6 @@ export type Events = {
   'memory:changed': []
   'jobs:changed': []
   'downloads:changed': [Download[]]
-  'lock:changed': [locked: boolean]
   command: [name: string]
   navigate: [{ view: string; itemId?: string }]
 }
