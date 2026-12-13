@@ -1,14 +1,15 @@
 import { locale, t } from '../../../shared/i18n'
 import { useEffect, useRef, type ReactNode } from 'react'
-import type { Source } from '../../../shared/recipes'
-import { MAX_ICON_CHARS } from '../../../shared/recipes'
+import { MAX_ICON_CHARS, type Source } from '../../../shared/recipes'
 
-
-const LOGOS = import.meta.glob<string>('../assets/logos/*.png', { eager: true, import: 'default' })
+// Keyed by file name (facebook.png → facebook), so the lookup does not depend on where this file sits
+const LOGOS = Object.fromEntries(
+  Object.entries(import.meta.glob<string>('../assets/logos/*.png', { eager: true, import: 'default' })).map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1, -'.png'.length), url])
+)
 
 /** The platform's own logo, bundled so it shows offline and before the service has loaded. */
 export function ServiceIcon({ source, name, icon, size = 'size-6' }: { source: Source; name?: string; icon?: string; size?: string }): ReactNode {
-  const logo = icon || LOGOS[`./assets/logos/${source}.png`]
+  const logo = icon || LOGOS[source]
   if (logo) return <img src={logo} alt="" className={`${size} shrink-0 rounded object-contain`} />
   // Web apps added by URL have no bundled logo: first letter of their name
   return (

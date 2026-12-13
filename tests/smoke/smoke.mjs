@@ -62,6 +62,9 @@ try {
   // The rail's service buttons are titled "<name> (<workspace or account>)" and come from the services.list IPC
   const services = await evaluate(`[...document.querySelectorAll('button[title]')].map(b => b.title).filter(t => /\\(/.test(t)).length`)
   check('services loaded over IPC', services > 0, `${services} in rail`)
+  // Seeded services are platforms with a bundled logo: each rail button must show it, not the letter fallback
+  const logos = await evaluate(`[...document.querySelectorAll('button[title]')].filter(b => /\\(/.test(b.title) && b.querySelector('img')).length`)
+  check('service logos shown', logos === services, `${logos}/${services}`)
   check('no page errors', errors.length === 0, errors.join(' | ').slice(0, 300))
 } catch (err) {
   failures.push(String(err))
