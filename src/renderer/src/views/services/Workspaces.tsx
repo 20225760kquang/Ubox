@@ -2,9 +2,8 @@ import { t } from '../../../../shared/i18n'
 import { useState } from 'react'
 import { Pencil, Plus } from 'lucide-react'
 import type { Service, Workspace } from '../../../../shared/recipes'
-import { Button, inputClass, ServiceIcon, WorkspaceMark } from '../../ui'
-import { errorText, Page } from '../../ui/form'
-import { api } from '../../api'
+import { ServiceIcon, WorkspaceMark } from '../../ui'
+import { Page } from '../../ui/form'
 import { EditWorkspace } from './WorkspaceDialog'
 
 /** Services shown on a card before "+n" */
@@ -20,52 +19,24 @@ export default function Workspaces({
   workspaces: Workspace[]
   onChanged: () => Promise<void>
 }): React.ReactNode {
+  // A workspace id, 'new' for the create form, or null
   const [open, setOpen] = useState<string | null>(null)
-  const [name, setName] = useState('')
-  const [error, setError] = useState<string | null>(null)
   const ws = workspaces.find((w) => w.id === open)
-
-  const create = async (): Promise<void> => {
-    setError(null)
-    try {
-      const w = await api.workspaces.add.mutate(name.trim())
-      setName('')
-      await onChanged()
-      setOpen(w.id)
-    } catch (e) {
-      setError(errorText(e))
-    }
-  }
 
   return (
     <Page title="Workspaces" wide>
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-4">
         <li>
-          <form
-            className="flex h-full flex-col gap-3 rounded-2xl p-5 ring-1 ring-slate-300 ring-dashed"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (name.trim()) void create()
-            }}
+          <button
+            type="button"
+            className="flex h-full w-full flex-col items-start gap-3 rounded-2xl p-5 text-left ring-1 ring-slate-300 ring-dashed hover:bg-white hover:ring-indigo-300 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:outline-none"
+            onClick={() => setOpen('new')}
           >
             <span className="flex size-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700">
               <Plus className="size-5" aria-hidden />
             </span>
             <span className="font-semibold">{t('Workspace mới')}</span>
-            <input
-              id="workspace-new"
-              aria-label={t('Tên workspace mới')}
-              className={inputClass}
-              placeholder={t('Tên')}
-              maxLength={40}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-            {error && <span className="text-sm text-red-600">{error}</span>}
-            <Button type="submit" disabled={!name.trim()} className="self-start">
-              {t('Tạo')}
-            </Button>
-          </form>
+          </button>
         </li>
         {workspaces.map((w) => {
           const inside = services.filter((s) => s.workspaceId === w.id)
@@ -110,7 +81,9 @@ export default function Workspaces({
           )
         })}
       </ul>
-      {ws && <EditWorkspace key={ws.id} ws={ws} workspaces={workspaces} services={services} onChanged={onChanged} onClose={() => setOpen(null)} />}
+      {(ws || open === 'new') && (
+        <EditWorkspace key={ws?.id ?? 'new'} ws={ws} workspaces={workspaces} services={services} onChanged={onChanged} onClose={() => setOpen(null)} />
+      )}
     </Page>
   )
 }
