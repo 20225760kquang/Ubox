@@ -2,9 +2,9 @@ import { locale, t } from '../../../shared/i18n'
 import { useCallback, useEffect, useState } from 'react'
 import { AlarmClock, ChevronDown, Clock, FileText, Library, MessageSquare, Pause, Play, Plus, Search, Send, Trash2, X } from 'lucide-react'
 import type { Delivery, Job, JobRun, JobStatus } from '../../../main/desktop/db'
-import { GROUPS, instructionOf, jobPrompt, type CronTemplate } from '../../../shared/cron-templates'
+import { fieldOk, GROUPS, instructionOf, jobPrompt, type CronTemplate, type TemplateField } from '../../../shared/cron-templates'
 import { nextRun, parseSchedule } from '../../../shared/schedule'
-import type { Service } from '../../../shared/recipes'
+import { CATEGORY_LABEL, recipeOf, type Service } from '../../../shared/recipes'
 import { Button, Dialog, inputClass, ServiceIcon } from '../ui'
 import { api, onEvent } from '../api'
 import { Card, errorText, Page, StatusPill, type Tone } from '../ui/form'
@@ -130,9 +130,12 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
   const [templates, setTemplates] = useState<CronTemplate[]>([])
   const [error, setError] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
+  const [services, setServices] = useState<Service[]>([])
+  const [values, setValues] = useState<Record<string, string>>({})
   const loadTemplates = useCallback(() => void api.cronTemplates.list.query().then(setTemplates), [])
   useEffect(() => {
     loadTemplates()
+    void api.services.list.query().then((l) => setServices(l.filter((x) => x.enabled)))
     // Telegram by default when the bot is running, so reports reach the user away from the computer
     void api.telegramBot.status.query().then((b) => {
       setBot(b.state === 'connected')
@@ -140,12 +143,16 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
     })
   }, [loadTemplates])
 
+  const servicesFor = (f: TemplateField): Service[] => services.filter((x) => !f.category || recipeOf(x.recipe)?.category === f.category)
+  const fields = tpl?.fields ?? []
   const fill = (x: CronTemplate | null): void => {
     setTpl(x)
     setName(x ? tplName(x) : '')
     setPrompt(x ? (x.builtIn ? t(x.prompt) : x.prompt) : '')
     setFreq(toFrequency(x?.schedule ?? DEFAULT_SCHEDULE))
     setDuration(x?.duration ?? '')
+    // A platform is picked already: the first of the user's services that fits
+    setValues(Object.fromEntries((x?.fields ?? []).flatMap((f) => (f.kind === 'service' ? [[f.key, servicesFor(f)[0]?.id ?? '']] : []))))
     setError(null)
     setNote(null)
   }
@@ -161,17 +168,25 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
   } catch (e) {
     scheduleError = schedule.trim() ? errorText(e) : null
   }
-  const ready = editing && !!prompt.trim() && first !== null
+  const ready = editing && !!prompt.trim() && first !== null && fields.every((f) => fieldOk(f, values[f.key]))
+  /** What the user chose, as the agent reads it at the top of the job's task */
+  const context = (): [string, string][] =>
+    fields.map((f) => {
+      const v = values[f.key] ?? ''
+      const x = f.kind === 'service' ? services.find((s) => s.id === v) : undefined
+      const platform = x && (recipeOf(x.recipe)?.name ?? x.recipe)
+      return [t(f.label), x ? `dịch vụ "${x.name}"${x.name === platform ? '' : ` (${platform})`}` : v]
+    })
 
   const create = (): void => {
     setError(null)
     api.jobs.create
-      .mutate({ name, prompt: jobPrompt(prompt, tpl?.notes), schedule, duration, deliver: { channel: telegram ? 'telegram' : 'chat', conversationId: null } })
+      .mutate({ name, prompt: jobPrompt(prompt, tpl?.notes, context()), schedule, duration, deliver: { channel: telegram ? 'telegram' : 'chat', conversationId: null } })
       .then(onCreated, (err: unknown) => setError(errorText(err)))
   }
   const saveTemplate = (): void => {
     setError(null)
-    api.cronTemplates.save.mutate({ name: name || prompt.slice(0, 40), prompt, notes: tpl?.notes, schedule, duration }).then(
+    api.cronTemplates.save.mutate({ name: name || prompt.slice(0, 40), prompt, notes: tpl?.notes, fields: tpl?.fields, schedule, duration }).then(
       (x) => {
         setNote(t('Đã lưu template "{name}"', { name: x.name }))
         loadTemplates()
@@ -274,6 +289,41 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
               </span>
               <input id="cron-name" className={inputClass} placeholder={t('Vd. Tóm tắt mail buổi sáng')} value={name} onChange={(e) => setName(e.target.value)} />
             </label>
+            {fields.map((f) => {
+              const v = values[f.key] ?? ''
+              const set = (value: string): void => setValues({ ...values, [f.key]: value })
+              const choices = f.kind === 'service' ? servicesFor(f) : []
+              return (
+                <div key={f.key} className="space-y-1.5">
+                  <label htmlFor={`cron-field-${f.key}`} className={`block ${heading}`}>
+                    {t(f.label)} {f.optional && <span className="text-xs font-normal text-slate-500">({t('tuỳ chọn')})</span>}
+                  </label>
+                  {f.kind !== 'service' ? (
+                    <input
+                      id={`cron-field-${f.key}`}
+                      type={f.kind === 'url' ? 'url' : 'text'}
+                      className={inputClass}
+                      placeholder={f.placeholder ? t(f.placeholder) : ''}
+                      value={v}
+                      onChange={(e) => set(e.target.value)}
+                    />
+                  ) : choices.length ? (
+                    <select id={`cron-field-${f.key}`} className={sized('w-auto min-w-48')} value={v} onChange={(e) => set(e.target.value)}>
+                      {choices.map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {x.name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <p role="alert" className="text-xs text-amber-700">
+                      {t('Chưa có dịch vụ {kind} nào. Thêm dịch vụ ở thanh bên trái rồi mở lại form.', { kind: t(CATEGORY_LABEL[f.category ?? 'custom']).toLowerCase() })}
+                    </p>
+                  )}
+                  {f.kind === 'url' && v.trim() && !fieldOk(f, v) && <p className="text-xs text-red-600">{t('Link cần bắt đầu bằng https://')}</p>}
+                </div>
+              )
+            })}
             <label className="block space-y-1.5">
               <span className={heading}>{t('Nhiệm vụ')}</span>
               <textarea
@@ -367,7 +417,7 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
                 <ChevronDown className="size-4 text-slate-500 transition-transform group-open:rotate-180" aria-hidden />
               </summary>
               <label className="mt-3 block space-y-1.5">
-                <span className={heading}>{t('Tự dừng sau')}</span>
+                <span className={`block ${heading}`}>{t('Tự dừng sau')}</span>
                 <input id="cron-duration" className={sized('w-40')} placeholder={t('vd. 6h, 3d')} value={duration} onChange={(e) => setDuration(e.target.value)} />
                 <span className="block text-xs text-slate-500">{t('Để trống thì chạy cho tới khi bạn tạm dừng hoặc xoá.')}</span>
               </label>

@@ -1,8 +1,10 @@
 import { t } from './i18n'
+import type { Recipe } from './recipes'
 
 /**
  * Cron job templates, in the shape of Hermes Agent's automation blueprints: a plain instruction the user reads and
- * edits, notes for the agent kept out of the form, and a default schedule. Built-in ones ship here; the user saves
+ * edits, fields the form asks for (which service, which post…) instead of values written into the instruction,
+ * notes for the agent kept out of the form, and a default schedule. Built-in ones ship here; the user saves
  * their own (stored by main). No Node imports: the renderer uses this file too.
  */
 export interface CronTemplate {
@@ -13,6 +15,8 @@ export interface CronTemplate {
   prompt: string
   /** What the agent is told besides the instruction; not shown in the form */
   notes?: string
+  /** What the form asks for; the job's task starts with the values given */
+  fields?: TemplateField[]
   schedule: string
   duration?: string
   /** Shipped with the app; cannot be deleted */
@@ -20,6 +24,19 @@ export interface CronTemplate {
   /** Where the picker lists it; the user's own templates go under `general` */
   group?: TemplateGroup
 }
+
+/** One thing the form asks for, like Hermes' blueprint slots. Labels are Vietnamese, shown through t(). */
+export interface TemplateField {
+  key: string
+  /** `service`: one of the user's services (of `category`, when set); `url`: an https link */
+  kind: 'service' | 'text' | 'url'
+  label: string
+  category?: Recipe['category']
+  placeholder?: string
+  optional?: boolean
+}
+
+const service = (category: Recipe['category']): TemplateField => ({ key: 'service', kind: 'service', label: 'Nền tảng', category })
 
 export type TemplateGroup = 'social' | 'messaging' | 'email' | 'general'
 /** The picker's groups, in order, with their labels (Vietnamese, shown through t()) */
@@ -37,8 +54,13 @@ export const BUILTIN_TEMPLATES: CronTemplate[] = [
     name: 'Tìm kiếm các bài post theo chủ đề',
     description: 'Định kỳ tìm bài đăng mới về một chủ đề và chỉ báo những bài chưa báo.',
     prompt:
-      'Trên Facebook, tìm các bài đăng mới về chủ đề: học bổng thạc sĩ ngành Khoa học máy tính. Tìm trên bảng tin và bằng ô tìm kiếm của Facebook; ' +
-      'nếu tôi ghi rõ group hay trang nào thì chỉ đọc ở đó. Chỉ báo những bài chưa báo ở các lần trước, mỗi bài một dòng: người đăng, tóm tắt 1–2 câu và link bài.',
+      'Tìm các bài đăng mới về chủ đề đã chọn, trên bảng tin và bằng ô tìm kiếm của nền tảng; nếu có group hoặc trang cụ thể thì chỉ đọc ở đó. ' +
+      'Chỉ báo những bài chưa báo ở các lần trước, mỗi bài một dòng: người đăng, tóm tắt 1–2 câu và link bài.',
+    fields: [
+      service('social'),
+      { key: 'topic', kind: 'text', label: 'Chủ đề', placeholder: 'Vd. học bổng thạc sĩ ngành Khoa học máy tính' },
+      { key: 'scope', kind: 'url', label: 'Chỉ tìm trong group hoặc trang', placeholder: 'https://…', optional: true }
+    ],
     notes: 'Ghi rõ group hoặc trang nơi bài được đăng nếu có. Bỏ qua quảng cáo và bài được tài trợ.',
     schedule: 'every 3h',
     builtIn: true
@@ -49,8 +71,9 @@ export const BUILTIN_TEMPLATES: CronTemplate[] = [
     name: 'Theo dõi tương tác 1 bài post',
     description: 'Theo dõi cảm xúc, bình luận và lượt chia sẻ của một bài trong vài giờ.',
     prompt:
-      'Theo dõi bài đăng này của tôi trên Facebook: [dán link bài đăng]. Mỗi lần kiểm tra, cho tôi biết số cảm xúc, số bình luận, số lượt chia sẻ ' +
-      'và tóm tắt các bình luận mới kể từ lần trước. Nêu riêng những bình luận đặt câu hỏi hoặc cần tôi trả lời. Không có gì thay đổi đáng kể thì không cần báo.',
+      'Theo dõi tương tác của bài đăng: mỗi lần kiểm tra, cho tôi biết số cảm xúc, số bình luận, số lượt chia sẻ và tóm tắt các bình luận mới ' +
+      'kể từ lần trước. Nêu riêng những bình luận đặt câu hỏi hoặc cần tôi trả lời. Không có gì thay đổi đáng kể thì không cần báo.',
+    fields: [service('social'), { key: 'url', kind: 'url', label: 'Link bài post', placeholder: 'https://…' }],
     notes:
       'Lấy số liệu lần trước bằng search_memory và ghi mức thay đổi (vd. +12 cảm xúc). Chỉ báo khi có bình luận mới hoặc số liệu tăng rõ. ' +
       'Chỉ đọc, không thả cảm xúc hay bình luận.',
@@ -64,8 +87,9 @@ export const BUILTIN_TEMPLATES: CronTemplate[] = [
     name: 'Tổng hợp thông báo',
     description: 'Mỗi sáng tóm tắt các thông báo chưa đọc, việc cần phản hồi lên đầu.',
     prompt:
-      'Mở trang thông báo của Facebook và tóm tắt các thông báo chưa đọc, nhóm theo loại: bình luận, lượt nhắc đến tôi, lời mời và loại khác. ' +
+      'Mở trang thông báo và tóm tắt các thông báo chưa đọc, nhóm theo loại: bình luận, lượt nhắc đến tôi, lời mời và loại khác. ' +
       'Đưa những thông báo cần tôi phản hồi lên đầu.',
+    fields: [service('social')],
     notes: 'Chỉ đọc, không bấm vào từng thông báo hay thao tác gì với chúng.',
     schedule: 'every day at 8am',
     builtIn: true
@@ -76,9 +100,10 @@ export const BUILTIN_TEMPLATES: CronTemplate[] = [
     name: 'Theo dõi tin nhắn quan trọng',
     description: 'Kiểm tra tin nhắn định kỳ và CHỈ báo những tin thật sự cần chú ý.',
     prompt:
-      'Kiểm tra tin nhắn mới trên Messenger kể từ lần kiểm tra trước. Chỉ báo những tin thật sự quan trọng: cần trả lời trong hôm nay, ' +
+      'Kiểm tra tin nhắn mới kể từ lần kiểm tra trước. Chỉ báo những tin thật sự quan trọng: cần trả lời trong hôm nay, ' +
       'đến từ gia đình hoặc sếp, hoặc nhắc tới hạn chót, cuộc hẹn hay tiền bạc. Với mỗi tin: người gửi, tóm tắt 1 câu và vì sao quan trọng. ' +
       'Không có tin nào như vậy thì không cần báo.',
+    fields: [service('message')],
     notes: 'Chỉ đọc, không trả lời tin nhắn. Bỏ qua các tin đã báo ở lần trước.',
     schedule: 'every 30m',
     builtIn: true
@@ -89,8 +114,9 @@ export const BUILTIN_TEMPLATES: CronTemplate[] = [
     name: 'Tổng hợp tin nhắn chưa đọc',
     description: 'Cuối ngày tóm tắt các cuộc trò chuyện chưa đọc và việc cần trả lời.',
     prompt:
-      'Mở Messenger và tóm tắt các cuộc trò chuyện có tin nhắn chưa đọc, gom theo người gửi hoặc nhóm: ý chính và việc cần tôi trả lời nếu có. ' +
+      'Tóm tắt các cuộc trò chuyện có tin nhắn chưa đọc, gom theo người gửi hoặc nhóm: ý chính và việc cần tôi trả lời nếu có. ' +
       'Đưa các cuộc trò chuyện cần trả lời lên đầu.',
+    fields: [service('message')],
     notes: 'Chỉ đọc, không trả lời tin nhắn.',
     schedule: 'every day at 18:00',
     builtIn: true
@@ -101,9 +127,10 @@ export const BUILTIN_TEMPLATES: CronTemplate[] = [
     name: 'Theo dõi email quan trọng',
     description: 'Kiểm tra hộp thư định kỳ và CHỈ báo những email thật sự cần chú ý.',
     prompt:
-      'Kiểm tra hộp thư đến Gmail để tìm email mới kể từ lần kiểm tra trước. Chỉ báo những email cần chú ý: cần trả lời trong hôm nay, ' +
+      'Kiểm tra hộp thư đến để tìm email mới kể từ lần kiểm tra trước. Chỉ báo những email cần chú ý: cần trả lời trong hôm nay, ' +
       'đến từ thầy cô, sếp hoặc gia đình, hoặc nhắc tới hạn chót. Với mỗi email: người gửi, tiêu đề, ý chính và việc cần làm. ' +
       'Bỏ qua quảng cáo, bản tin và thông báo tự động.',
+    fields: [service('email')],
     notes: 'Chỉ đọc, không trả lời, không lưu trữ hay xoá email. Bỏ qua các email đã báo ở lần trước.',
     schedule: 'every 30m',
     builtIn: true
@@ -122,15 +149,44 @@ export const BUILTIN_TEMPLATES: CronTemplate[] = [
 
 /** Heads the agent's part of a job's task; the job's page shows only what comes before it */
 const NOTES_HEADING = '--- Hướng dẫn cho agent ---'
-/** Added to every template's notes: a placeholder the user left in the instruction is never guessed */
-const UNFILLED = 'Nếu phần trên còn chỗ trong ngoặc vuông chưa điền (vd. [dán link bài đăng]) thì không đoán; báo người dùng cần sửa job và dừng.'
 
-/** The task a job runs: the user's instruction, then the template's notes for the agent. */
-export const jobPrompt = (instruction: string, notes?: string): string =>
-  notes?.trim() ? `${instruction.trim()}\n\n${NOTES_HEADING}\n${notes.trim()}\n${UNFILLED}` : instruction.trim()
+/**
+ * The task a job runs: what the user chose in the form (label and value, e.g. ['Link bài post', 'https://…']),
+ * the user's instruction, then the template's notes for the agent.
+ */
+export function jobPrompt(instruction: string, notes?: string, context: [string, string][] = []): string {
+  const given = context.filter(([, v]) => v.trim())
+  return [
+    given.length ? `Thông tin người dùng đã chọn cho việc này (dùng đúng dịch vụ và link dưới đây):\n${given.map(([k, v]) => `- ${k}: ${v.trim()}`).join('\n')}` : '',
+    instruction.trim(),
+    notes?.trim() ? `${NOTES_HEADING}\n${notes.trim()}` : ''
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+}
+
+/** Whether a field's value can be used: filled unless optional, and an https link for `url`. */
+export const fieldOk = (f: TemplateField, value = ''): boolean =>
+  value.trim() ? f.kind !== 'url' || /^https:\/\/\S+\.\S+$/.test(value.trim()) : !!f.optional
 
 /** The user's instruction of a job's task, without the notes for the agent. */
 export const instructionOf = (prompt: string): string => prompt.split(`\n\n${NOTES_HEADING}`)[0]
+
+const KINDS: TemplateField['kind'][] = ['service', 'text', 'url']
+const CATEGORIES: Recipe['category'][] = ['social', 'email', 'message', 'custom']
+
+/** A saved template's field as main stores it: only known kinds and categories, short strings. */
+function checkField(f: Partial<TemplateField>, i: number): TemplateField {
+  const str = (v: unknown, max: number): string => (typeof v === 'string' ? v.trim().slice(0, max) : '')
+  return {
+    key: str(f.key, 40) || `field${i}`,
+    kind: KINDS.includes(f.kind!) ? f.kind! : 'text',
+    label: str(f.label, 80) || `#${i + 1}`,
+    ...(CATEGORIES.includes(f.category!) && { category: f.category }),
+    ...(str(f.placeholder, 120) && { placeholder: str(f.placeholder, 120) }),
+    ...(f.optional === true && { optional: true })
+  }
+}
 
 /** A template the user saves, trimmed and given a new id; throws a message for the form when it is not usable. */
 export function checkTemplate(input: Partial<CronTemplate>): CronTemplate {
@@ -147,6 +203,7 @@ export function checkTemplate(input: Partial<CronTemplate>): CronTemplate {
     prompt,
     schedule,
     ...(input.notes?.trim() && { notes: input.notes.trim().slice(0, 2000) }),
+    ...(Array.isArray(input.fields) && input.fields.length && { fields: input.fields.slice(0, 10).map(checkField) }),
     ...(input.duration?.trim() && { duration: input.duration.trim() })
   }
 }

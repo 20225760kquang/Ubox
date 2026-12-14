@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { BUILTIN_TEMPLATES, checkTemplate, GROUPS, instructionOf, jobPrompt } from '../src/shared/cron-templates'
+import { BUILTIN_TEMPLATES, checkTemplate, fieldOk, GROUPS, instructionOf, jobPrompt } from '../src/shared/cron-templates'
 import { EN } from '../src/shared/i18n-en'
 import { parseSchedule } from '../src/shared/schedule'
 
 describe('cron templates', () => {
   it('built-in templates are plain words in a group, with English, notes and a schedule the scheduler accepts', () => {
     for (const tpl of BUILTIN_TEMPLATES) {
-      expect(tpl.prompt, tpl.id).not.toMatch(/[{}]/)
+      expect(tpl.prompt, tpl.id).not.toMatch(/[{}[\]]|Facebook|Messenger|Gmail/)
+      for (const f of tpl.fields ?? []) for (const text of [f.label, f.placeholder ?? ''].filter((x) => /[à-ỹđ]/i.test(x))) expect(EN, `${tpl.id}.${f.key}`).toHaveProperty([text])
+      // Every template but the reminder works on a service the user picks
+      if (tpl.id !== 'reminder') expect(tpl.fields?.[0], tpl.id).toMatchObject({ kind: 'service' })
       expect(GROUPS.map(([g]) => g), tpl.id).toContain(tpl.group)
       for (const text of [tpl.name, tpl.description, tpl.prompt]) expect(EN, tpl.id).toHaveProperty([text])
       expect(tpl.notes, tpl.id).toBeTruthy()
@@ -15,12 +18,28 @@ describe('cron templates', () => {
     expect(new Set(BUILTIN_TEMPLATES.map((x) => x.group))).toEqual(new Set(GROUPS.map(([g]) => g)))
   })
 
-  it("a job's task is the instruction plus the agent's notes; the job page gets the instruction back", () => {
-    const task = jobPrompt('  Theo dõi bài [dán link bài đăng]  ', 'Chỉ đọc.')
-    expect(task).toMatch(/^Theo dõi bài \[dán link bài đăng\]\n\n.*\nChỉ đọc\.\n.*ngoặc vuông/s)
-    expect(instructionOf(task)).toBe('Theo dõi bài [dán link bài đăng]')
+  it("a job's task is what the user chose, the instruction, then the agent's notes; the job page drops the notes", () => {
+    const task = jobPrompt('  Theo dõi tương tác của bài đăng.  ', 'Chỉ đọc.', [
+      ['Nền tảng', 'dịch vụ "Facebook 2" (Facebook)'],
+      ['Chỉ tìm trong group hoặc trang', ' '],
+      ['Link bài post', ' https://facebook.com/p/1 ']
+    ])
+    expect(task).toBe(
+      'Thông tin người dùng đã chọn cho việc này (dùng đúng dịch vụ và link dưới đây):\n- Nền tảng: dịch vụ "Facebook 2" (Facebook)\n- Link bài post: https://facebook.com/p/1' +
+        '\n\nTheo dõi tương tác của bài đăng.\n\n--- Hướng dẫn cho agent ---\nChỉ đọc.'
+    )
+    expect(instructionOf(task)).not.toMatch(/Hướng dẫn cho agent|Chỉ đọc/)
+    expect(instructionOf(task)).toMatch(/https:\/\/facebook.com\/p\/1\n\nTheo dõi tương tác của bài đăng\.$/)
     expect(jobPrompt(' Tự viết ')).toBe('Tự viết')
     expect(instructionOf('Tự viết')).toBe('Tự viết')
+  })
+
+  it('a field is usable when filled, or empty and optional; a link must be https', () => {
+    const url = { key: 'url', kind: 'url', label: 'Link' } as const
+    expect(fieldOk(url, 'https://facebook.com/p/1')).toBe(true)
+    expect([fieldOk(url, 'facebook.com/p/1'), fieldOk(url, 'http://x.com'), fieldOk(url, ' ')]).toEqual([false, false, false])
+    expect(fieldOk({ ...url, optional: true }, '')).toBe(true)
+    expect(fieldOk({ key: 'service', kind: 'service', label: 'Nền tảng' }, '')).toBe(false)
   })
 
   it('a saved template is trimmed, gets its own id, keeps its notes, and needs a name, a task and a schedule', () => {
@@ -29,6 +48,8 @@ describe('cron templates', () => {
     expect(tpl.id).toMatch(/^user-/)
     expect(tpl).not.toHaveProperty('duration')
     expect(checkTemplate({ name: 'x', prompt: 'x', schedule: 'every 1h' })).not.toHaveProperty('notes')
+    const fields = checkTemplate({ name: 'x', prompt: 'x', schedule: 'every 1h', fields: [{ key: 'service', kind: 'evil', label: 'Nền tảng', category: 'nope', optional: 'yes' } as never] }).fields
+    expect(fields).toEqual([{ key: 'service', kind: 'text', label: 'Nền tảng' }])
     expect(() => checkTemplate({ name: '', prompt: 'x', schedule: 'every 1h' })).toThrow(/tên/)
     expect(() => checkTemplate({ name: 'x', prompt: '', schedule: 'every 1h' })).toThrow(/nhiệm vụ/)
     expect(() => checkTemplate({ name: 'x', prompt: 'x', schedule: '' })).toThrow(/lịch/)
