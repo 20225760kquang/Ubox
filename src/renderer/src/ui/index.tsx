@@ -1,5 +1,5 @@
 import { locale, t } from '../../../shared/i18n'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { MAX_ICON_CHARS, type Source } from '../../../shared/recipes'
 
 // Keyed by file name (facebook.png → facebook), so the lookup does not depend on where this file sits
@@ -161,7 +161,7 @@ export function Switch({ icon, label, on, onChange }: { icon?: keyof typeof ICON
 
 /**
  * A modal on the native <dialog>: the browser gives it the top layer (above webviews), Esc to close and a focus trap.
- * Clicking the backdrop closes it too.
+ * Clicking the backdrop closes it too. A `side` panel can be dragged (or arrow-keyed) wider by its left edge, up to 1.5×.
  */
 export function Dialog({
   title,
@@ -180,6 +180,14 @@ export function Dialog({
   side?: boolean
 }): ReactNode {
   const ref = useRef<HTMLDialogElement>(null)
+  const [width, setWidth] = useState<number | null>(null)
+  /** The panel's own width, read before the first resize */
+  const [base, setBase] = useState(0)
+  const resize = (w: number): void => {
+    const b = base || ref.current?.offsetWidth || 0
+    setBase(b)
+    setWidth(Math.round(Math.min(b * 1.5, Math.max(b, w))))
+  }
   useEffect(() => {
     const d = ref.current
     if (d && !d.open) d.showModal()
@@ -192,8 +200,28 @@ export function Dialog({
       tabIndex={-1}
       onClose={onClose}
       onClick={(e) => e.target === ref.current && ref.current.close()}
+      style={width ? { width } : undefined}
       className={`${side ? `my-0 mr-0 ml-auto h-full max-h-none ${wide ? 'w-[40rem]' : 'w-[28rem]'} max-w-full rounded-none` : `m-auto ${wide ? 'w-[46rem]' : 'w-[34rem]'} max-w-[calc(100vw-2rem)] rounded-xl`} bg-white p-0 text-slate-900 shadow-xl outline-none backdrop:bg-slate-900/40`}
     >
+      {side && (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={t('Kéo để đổi độ rộng')}
+          aria-valuemin={100}
+          aria-valuemax={150}
+          aria-valuenow={width && base ? Math.round((width / base) * 100) : 100}
+          tabIndex={0}
+          className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-col-resize transition-colors hover:bg-indigo-300 focus-visible:bg-indigo-400 focus-visible:outline-none"
+          onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+          onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && resize(window.innerWidth - e.clientX)}
+          onKeyDown={(e) => {
+            const now = width ?? ref.current?.offsetWidth ?? 0
+            if (e.key === 'ArrowLeft') resize(now + 32)
+            if (e.key === 'ArrowRight') resize(now - 32)
+          }}
+        />
+      )}
       <div className={`flex flex-col ${side ? 'h-full' : 'max-h-[80vh]'}`}>
         <div className="flex items-center gap-3 border-b border-slate-200 px-5 py-3">
           <h2 className="min-w-0 flex-1 truncate font-semibold">{title}</h2>

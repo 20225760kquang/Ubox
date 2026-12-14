@@ -1,5 +1,6 @@
 import { locale, t } from '../../../shared/i18n'
 import { useCallback, useEffect, useState } from 'react'
+import * as RSelect from '@radix-ui/react-select'
 import { AlarmClock, ChevronDown, Clock, FileText, Library, MessageSquare, Pause, Play, Plus, Search, Send, Trash2, X } from 'lucide-react'
 import type { Delivery, Job, JobRun, JobStatus } from '../../../main/desktop/db'
 import { fieldOk, GROUPS, instructionOf, jobPrompt, type CronTemplate, type TemplateField } from '../../../shared/cron-templates'
@@ -117,6 +118,66 @@ function TemplateList({ list, onPick, onRemoved }: { list: CronTemplate[]; onPic
   )
 }
 
+/** A platform to pick, with each service's logo (a native <select> cannot show one): its kind first, then other web apps. */
+function ServicePicker({
+  id,
+  value,
+  onChange,
+  fits,
+  others
+}: {
+  id: string
+  value: string
+  onChange: (id: string) => void
+  fits: Service[]
+  others: Service[]
+}): React.ReactNode {
+  const chosen = [...fits, ...others].find((x) => x.id === value)
+  const item = (x: Service): React.ReactNode => (
+    <RSelect.Item
+      key={x.id}
+      value={x.id}
+      className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none select-none data-[highlighted]:bg-indigo-50 data-[state=checked]:font-semibold"
+    >
+      <ServiceIcon source={x.recipe} name={x.name} icon={x.options.icon} size="size-5" />
+      <RSelect.ItemText>{x.name}</RSelect.ItemText>
+    </RSelect.Item>
+  )
+  return (
+    <RSelect.Root value={value} onValueChange={onChange}>
+      <RSelect.Trigger id={id} className={`${sized('w-auto min-w-56')} inline-flex items-center gap-2 text-left`}>
+        <RSelect.Value>
+          {chosen && (
+            <span className="flex items-center gap-2">
+              <ServiceIcon source={chosen.recipe} name={chosen.name} icon={chosen.options.icon} size="size-5" />
+              {chosen.name}
+            </span>
+          )}
+        </RSelect.Value>
+        <RSelect.Icon className="ml-auto">
+          <ChevronDown className="size-4 text-slate-500" aria-hidden />
+        </RSelect.Icon>
+      </RSelect.Trigger>
+      {/* No portal: the content stays inside the modal <dialog>, which sits in the top layer above <body> */}
+      <RSelect.Content
+        position="popper"
+        sideOffset={4}
+        className="z-50 max-h-72 min-w-(--radix-select-trigger-width) overflow-y-auto rounded-lg bg-white p-1 shadow-lg ring-1 ring-slate-200"
+      >
+        <RSelect.Viewport>
+          {fits.map(item)}
+          {others.length > 0 && (
+            <RSelect.Group>
+              <RSelect.Label className="px-2 pt-2 pb-1 text-xs text-slate-500">{t('Dịch vụ khác')}</RSelect.Label>
+              {others.map(item)}
+            </RSelect.Group>
+          )}
+        </RSelect.Viewport>
+      </RSelect.Content>
+    </RSelect.Root>
+  )
+}
+
 /** "New job" as a panel on the right: start blank or from a template, then the task, how often, where reports go. */
 function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }): React.ReactNode {
   const [start, setStart] = useState<'blank' | 'template' | null>(null)
@@ -132,6 +193,8 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
   const [note, setNote] = useState<string | null>(null)
   const [services, setServices] = useState<Service[]>([])
   const [values, setValues] = useState<Record<string, string>>({})
+  /** "Now" for the first-run preview; render must not read the clock */
+  const [openedAt] = useState(Date.now)
   const loadTemplates = useCallback(() => void api.cronTemplates.list.query().then(setTemplates), [])
   useEffect(() => {
     loadTemplates()
@@ -143,7 +206,14 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
     })
   }, [loadTemplates])
 
-  const servicesFor = (f: TemplateField): Service[] => services.filter((x) => !f.category || recipeOf(x.recipe)?.category === f.category)
+  /**
+   * The services a field offers: those of its kind, then the user's own web apps (FPT Chat…), which have no kind and
+   * so are offered everywhere rather than asking the user to classify them
+   */
+  const servicesFor = (f: TemplateField): [Service[], Service[]] =>
+    f.category
+      ? [services.filter((x) => recipeOf(x.recipe)?.category === f.category), services.filter((x) => recipeOf(x.recipe)?.category === 'custom')]
+      : [services, []]
   const fields = tpl?.fields ?? []
   const fill = (x: CronTemplate | null): void => {
     setTpl(x)
@@ -152,7 +222,7 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
     setFreq(toFrequency(x?.schedule ?? DEFAULT_SCHEDULE))
     setDuration(x?.duration ?? '')
     // A platform is picked already: the first of the user's services that fits
-    setValues(Object.fromEntries((x?.fields ?? []).flatMap((f) => (f.kind === 'service' ? [[f.key, servicesFor(f)[0]?.id ?? '']] : []))))
+    setValues(Object.fromEntries((x?.fields ?? []).flatMap((f) => (f.kind === 'service' ? [[f.key, servicesFor(f).flat()[0]?.id ?? '']] : []))))
     setError(null)
     setNote(null)
   }
@@ -163,7 +233,7 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
   let scheduleError: string | null = null
   try {
     const s = parseSchedule(schedule)
-    first = nextRun(s, Date.now())
+    first = nextRun(s, openedAt)
     if (s.kind === 'cron' && freq.kind === 'custom') preview = scheduleText(s.expr)
   } catch (e) {
     scheduleError = schedule.trim() ? errorText(e) : null
@@ -292,7 +362,7 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
             {fields.map((f) => {
               const v = values[f.key] ?? ''
               const set = (value: string): void => setValues({ ...values, [f.key]: value })
-              const choices = f.kind === 'service' ? servicesFor(f) : []
+              const [fits, others] = f.kind === 'service' ? servicesFor(f) : [[], []]
               return (
                 <div key={f.key} className="space-y-1.5">
                   <label htmlFor={`cron-field-${f.key}`} className={`block ${heading}`}>
@@ -307,14 +377,8 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
                       value={v}
                       onChange={(e) => set(e.target.value)}
                     />
-                  ) : choices.length ? (
-                    <select id={`cron-field-${f.key}`} className={sized('w-auto min-w-48')} value={v} onChange={(e) => set(e.target.value)}>
-                      {choices.map((x) => (
-                        <option key={x.id} value={x.id}>
-                          {x.name}
-                        </option>
-                      ))}
-                    </select>
+                  ) : fits.length + others.length ? (
+                    <ServicePicker id={`cron-field-${f.key}`} value={v} onChange={set} fits={fits} others={others} />
                   ) : (
                     <p role="alert" className="text-xs text-amber-700">
                       {t('Chưa có dịch vụ {kind} nào. Thêm dịch vụ ở thanh bên trái rồi mở lại form.', { kind: t(CATEGORY_LABEL[f.category ?? 'custom']).toLowerCase() })}

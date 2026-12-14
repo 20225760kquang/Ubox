@@ -620,4 +620,6 @@ export const EN: Record<string, string> = {
   "Vd. học bổng thạc sĩ ngành Khoa học máy tính": "E.g. master's scholarships in Computer Science",
   "Chưa có dịch vụ {kind} nào. Thêm dịch vụ ở thanh bên trái rồi mở lại form.": "No {kind} service yet. Add one from the left sidebar, then open this form again.",
   "Link cần bắt đầu bằng https://": "The link must start with https://",
+  "Dịch vụ khác": "Other services",
+  "Kéo để đổi độ rộng": "Drag to resize",
 }
