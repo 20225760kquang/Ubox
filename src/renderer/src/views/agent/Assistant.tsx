@@ -404,7 +404,7 @@ export default function Assistant({ target }: { target: AgentTarget | null }): R
               <div className="mx-auto mt-16 max-w-md text-center">
                 <h2 className="text-lg font-semibold">{t('Trợ lý Ubox')}</h2>
                 <p className="mt-1 text-sm text-slate-500">
-                  {t('Nhờ trợ lý thao tác trực tiếp trên các dịch vụ bạn đã thêm, theo dõi group hay bài viết, hoặc nhắc việc theo lịch. Trước mỗi lần gửi tin, đăng bài hay thay đổi gì trên tài khoản, trợ lý sẽ hỏi bạn.')}
+                  {t('AI Agent tích hợp của Ubox, cung cấp khả năng tự động hóa trình duyệt phù hợp với các tác vụ cần thao tác trên các nền tảng web app của bạn !')}
                 </p>
                 <div className="mt-4 flex flex-col gap-2">
                   {SUGGESTIONS.map((s) => (

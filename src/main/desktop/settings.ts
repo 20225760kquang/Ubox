@@ -22,10 +22,8 @@ export interface AppSettings {
   /** Closing the window keeps the app running in the tray */
   /** Hibernate services unused for this long; 0 = never */
   hibernateMinutes: number
-  /** Empty = the system Downloads folder */
+  /** Empty = ask where to save each file */
   downloadDir: string
-  /** Ask where to save each file instead of using downloadDir */
-  askDownloadPath: boolean
   closeToTray: boolean
   /** App-wide mute, on top of each service's own Sound switch */
   soundMuted: boolean
@@ -44,7 +42,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   telegramBotUsers: '',
   hibernateMinutes: 0,
   downloadDir: '',
-  askDownloadPath: false,
   closeToTray: true,
   soundMuted: false,
   autoStart: false
