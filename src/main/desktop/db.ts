@@ -3,7 +3,7 @@ import { and, desc, eq, gte, isNotNull, lte, notInArray, sql } from 'drizzle-orm
 import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3'
 import * as s from './schema'
 import { randomUUID } from 'node:crypto'
-import type { Schedule } from '../agent/cron/schedule'
+import type { Schedule } from '../../shared/schedule'
 import { DEFAULT_SERVICE_OPTIONS, type CustomApp, type Service, type ServicePatch, type Workspace } from '../../shared/recipes'
 
 const SCHEMA = `

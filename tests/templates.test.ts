@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { BLANKS, blanksOf, BUILTIN_TEMPLATES, checkTemplate, fillTemplate } from '../src/shared/cron-templates'
-import { parseSchedule } from '../src/main/agent/cron/schedule'
+import { BLANKS, blanksOf, BUILTIN_TEMPLATES, checkTemplate, fillTemplate, GROUPS } from '../src/shared/cron-templates'
+import { parseSchedule } from '../src/shared/schedule'
 
 describe('cron templates', () => {
   it('built-in templates only use known blanks and schedules the scheduler accepts', () => {
     for (const tpl of BUILTIN_TEMPLATES) {
       for (const b of blanksOf(tpl.prompt)) expect(BLANKS, `${tpl.id}: {${b}}`).toHaveProperty(b)
       expect(() => parseSchedule(tpl.schedule), tpl.id).not.toThrow()
+      expect(GROUPS.map(([g]) => g), tpl.id).toContain(tpl.group)
     }
   })
 

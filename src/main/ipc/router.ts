@@ -15,7 +15,7 @@ import { blockedReply, validateImages, type AgentStep } from '../agent/agent_loo
 import type { BrowserControl } from '../agent/browser/control'
 import type { BotStatus } from '../agent/channels/telegram-bot'
 import { servicesUsed, type JobInput, type Scheduler } from '../agent/cron/scheduler'
-import { parseSchedule } from '../agent/cron/schedule'
+import { parseSchedule } from '../../shared/schedule'
 import { MEMORY_LIMITS, type MemoryStore, type MemoryTarget } from '../agent/memory'
 import type { Approvals } from '../agent/permissions/approvals'
 import type { Verdict } from '../agent/permissions/guardrail'

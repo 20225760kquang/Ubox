@@ -1,30 +1,14 @@
 import { locale, t } from '../../../shared/i18n'
 import { useCallback, useEffect, useState } from 'react'
-import {
-  AlarmClock,
-  Bell,
-  ChevronDown,
-  Eye,
-  FilePlus,
-  Mail,
-  MessageCircle,
-  MessageSquare,
-  Pause,
-  Play,
-  Plus,
-  Send,
-  Trash2,
-  X,
-  type LucideIcon
-} from 'lucide-react'
+import { AlarmClock, ChevronDown, Clock, FileText, Library, MessageSquare, Pause, Play, Plus, Search, Send, Trash2, X } from 'lucide-react'
 import type { Delivery, Job, JobRun, JobStatus } from '../../../main/desktop/db'
-import type { JobInput } from '../../../main/agent/cron/scheduler'
-import { BLANKS, blanksOf, fillTemplate, type CronTemplate } from '../../../shared/cron-templates'
+import { BLANKS, blanksOf, fillTemplate, GROUPS, type CronTemplate } from '../../../shared/cron-templates'
+import { nextRun, parseSchedule } from '../../../shared/schedule'
 import type { Service } from '../../../shared/recipes'
 import { Button, Dialog, inputClass, ServiceIcon } from '../ui'
 import { api, onEvent } from '../api'
 import { Card, errorText, Page, StatusPill, type Tone } from '../ui/form'
-import { clockDate, scheduleText } from './schedule-text'
+import { clockDate, fromFrequency, scheduleText, toFrequency, type Frequency } from './schedule-text'
 
 type JobView = Job & { running: boolean; services: string[] }
 /** A paused job's state; not t('Tạm dừng'), which is the "Pause" button in English */
@@ -70,262 +54,372 @@ function DeliverySelect({ id, value, onChange }: { id: string; value: Delivery['
   )
 }
 
-const EMPTY: JobInput = {
-  name: '',
-  schedule: 'every day at 8am',
-  prompt: '',
-  duration: ''
-}
+const PRESETS: [Frequency['kind'], string][] = [
+  ['hourly', 'Mỗi giờ'],
+  ['daily', 'Mỗi ngày'],
+  ['weekdays', 'Ngày thường (T2–T6)'],
+  ['weekly', 'Mỗi tuần'],
+  ['custom', 'Tuỳ chỉnh']
+]
+const WEEKDAYS = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy']
+const DEFAULT_SCHEDULE = 'every day at 8am'
+const heading = 'text-sm font-semibold text-slate-800'
+/** inputClass at another width: appending a width would lose to its w-full */
+const sized = (w: string): string => inputClass.replace('w-full', w)
+const startCard = (on: boolean): string =>
+  `flex items-center gap-3 rounded-lg border px-4 py-3 text-left transition-colors ${on ? 'border-indigo-500 bg-indigo-50' : 'border-slate-300 hover:bg-slate-50'}`
+const tplName = (x: CronTemplate): string => (x.builtIn ? t(x.name) : x.name)
+const tplText = (x: CronTemplate): string => (x.builtIn ? t(x.description) : x.description || x.prompt.slice(0, 80))
 
-const TEMPLATE_ICON: Record<string, LucideIcon> = {
-  'watch-page': Eye,
-  notifications: Bell,
-  'watch-post': MessageCircle,
-  'unread-mail': Mail,
-  reminder: AlarmClock
-}
-
-/** Template picker as a grid of cards: blank, the built-in templates, then the user's own (deletable). */
-function Templates({
-  list,
-  chosen,
-  onPick,
-  onRemoved
-}: {
-  list: CronTemplate[]
-  chosen: string | null
-  onPick: (t: CronTemplate | null) => void
-  onRemoved: () => void
-}): React.ReactNode {
-  const card = (active: boolean): string =>
-    `flex h-full w-full flex-col items-start gap-1.5 rounded-xl p-3 text-left ring-1 transition-colors ${active ? 'bg-indigo-50 ring-2 ring-indigo-500' : 'ring-slate-200 hover:bg-slate-50'}`
-  const items: {
-    id: string | null
-    name: string
-    description: string
-    icon: LucideIcon
-    tpl: CronTemplate | null
-    own: boolean
-  }[] = [
-    {
-      id: null,
-      name: t('Trống'),
-      description: t('Tự viết nhiệm vụ'),
-      icon: FilePlus,
-      tpl: null,
-      own: false
-    },
-    ...list.map((tpl) => ({
-      id: tpl.id,
-      name: tpl.builtIn ? t(tpl.name) : tpl.name,
-      description: tpl.builtIn ? t(tpl.description ?? '') : (tpl.description ?? tpl.prompt.slice(0, 60)),
-      icon: TEMPLATE_ICON[tpl.id] ?? FilePlus,
-      tpl,
-      own: !tpl.builtIn
-    }))
-  ]
+/** Templates in their groups, filtered by a search box; the user's own ones (under General) can be deleted. */
+function TemplateList({ list, onPick, onRemoved }: { list: CronTemplate[]; onPick: (x: CronTemplate) => void; onRemoved: () => void }): React.ReactNode {
+  const [q, setQ] = useState('')
+  const shown = list.filter((x) => `${tplName(x)} ${tplText(x)}`.toLowerCase().includes(q.trim().toLowerCase()))
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-2" role="radiogroup" aria-label={t('Template')}>
-      {items.map(({ id, name, description, icon: I, tpl, own }) => (
-        <div key={id ?? 'blank'} className="relative">
-          <button type="button" role="radio" aria-checked={chosen === id} className={card(chosen === id)} onClick={() => onPick(tpl)}>
-            <I className="size-5 text-indigo-600" aria-hidden />
-            <span className="text-sm font-semibold">{name}</span>
-            <span className="line-clamp-2 text-xs text-slate-500">{description}</span>
-          </button>
-          {own && (
-            <button
-              type="button"
-              aria-label={t('Xoá template "{name}"', { name })}
-              className="absolute top-2 right-2 rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
-              onClick={() => void api.cronTemplates.remove.mutate(tpl!.id).then(onRemoved)}
-            >
-              <X className="size-3.5" aria-hidden />
-            </button>
-          )}
-        </div>
-      ))}
+    <div className="space-y-3">
+      <label className="relative block">
+        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
+        <input type="search" className={`${inputClass} pl-9`} placeholder={t('Tìm template')} aria-label={t('Tìm template')} value={q} onChange={(e) => setQ(e.target.value)} />
+      </label>
+      <div className="rounded-lg border border-slate-200 p-2">
+        {GROUPS.map(([g, label]) => {
+          const items = shown.filter((x) => (x.group ?? 'general') === g)
+          if (!items.length) return null
+          return (
+            <section key={g} className="mb-2 last:mb-0" aria-label={t(label)}>
+              <h3 className="mx-2 my-1 inline-block rounded border border-slate-300 px-1.5 text-xs text-slate-600">{t(label)}</h3>
+              <ul>
+                {items.map((x) => (
+                  <li key={x.id} className="relative">
+                    <button type="button" className={`w-full rounded-md px-2 py-1.5 text-left hover:bg-slate-100 ${x.builtIn ? '' : 'pr-9'}`} onClick={() => onPick(x)}>
+                      <span className="block text-sm font-medium text-slate-900">{tplName(x)}</span>
+                      <span className="block truncate text-xs text-slate-500">{tplText(x)}</span>
+                    </button>
+                    {!x.builtIn && (
+                      <button
+                        type="button"
+                        aria-label={t('Xoá template "{name}"', { name: x.name })}
+                        className="absolute top-2 right-2 rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                        onClick={() => void api.cronTemplates.remove.mutate(x.id).then(onRemoved)}
+                      >
+                        <X className="size-3.5" aria-hidden />
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )
+        })}
+        {!shown.length && <p className="p-3 text-sm text-slate-400">{t('Không có template nào khớp.')}</p>}
+      </div>
     </div>
   )
 }
 
-function CreateForm({ onCreated }: { onCreated: () => void }): React.ReactNode {
-  const [f, setF] = useState<JobInput>(EMPTY)
+/** "New job" as a panel on the right: start blank or from a template, then the task, how often, where reports go. */
+function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }): React.ReactNode {
+  const [start, setStart] = useState<'blank' | 'template' | null>(null)
+  const [tpl, setTpl] = useState<CronTemplate | null>(null)
+  const [name, setName] = useState('')
+  const [prompt, setPrompt] = useState('')
+  const [freq, setFreq] = useState<Frequency>(() => toFrequency(DEFAULT_SCHEDULE))
+  const [duration, setDuration] = useState('')
+  const [values, setValues] = useState<Record<string, string>>({})
+  const [telegram, setTelegram] = useState(false)
+  const [bot, setBot] = useState(false)
+  const [templates, setTemplates] = useState<CronTemplate[]>([])
+  const [services, setServices] = useState<Service[]>([])
   const [error, setError] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
-  const [deliver, setDeliver] = useState<Delivery['channel'] | null>(null)
-  const [templates, setTemplates] = useState<CronTemplate[]>([])
-  const [chosen, setChosen] = useState<string | null>(null)
-  const [values, setValues] = useState<Record<string, string>>({})
-  const [services, setServices] = useState<Service[]>([])
-  const set = <K extends keyof JobInput>(k: K, v: JobInput[K]): void => setF({ ...f, [k]: v })
   const loadTemplates = useCallback(() => void api.cronTemplates.list.query().then(setTemplates), [])
-  // Telegram by default when the bot is running, so reports reach the user away from the computer
-  useEffect(() => void api.telegramBot.status.query().then((b) => setDeliver((d) => d ?? (b.state === 'connected' ? 'telegram' : 'chat'))), [])
   useEffect(() => {
     loadTemplates()
     void api.services.list.query().then((l) => setServices(l.filter((x) => x.enabled)))
+    // Telegram by default when the bot is running, so reports reach the user away from the computer
+    void api.telegramBot.status.query().then((b) => {
+      setBot(b.state === 'connected')
+      setTelegram(b.state === 'connected')
+    })
   }, [loadTemplates])
-  const pick = (tpl: CronTemplate | null): void => {
-    setChosen(tpl?.id ?? null)
+
+  const fill = (x: CronTemplate | null): void => {
+    setTpl(x)
+    setName(x ? tplName(x) : '')
+    setPrompt(x?.prompt ?? '')
+    setFreq(toFrequency(x?.schedule ?? DEFAULT_SCHEDULE))
+    setDuration(x?.duration ?? '')
+    setValues(Object.fromEntries(Object.entries(BLANKS).flatMap(([k, b]) => (b.value ? [[k, b.value]] : []))))
     setError(null)
     setNote(null)
-    setF(
-      tpl
-        ? {
-            name: tpl.builtIn ? t(tpl.name) : tpl.name,
-            prompt: tpl.prompt,
-            schedule: tpl.schedule,
-            duration: tpl.duration ?? ''
-          }
-        : EMPTY
-    )
-    setValues(Object.fromEntries(Object.entries(BLANKS).flatMap(([k, b]) => (b.value ? [[k, b.value]] : []))))
   }
-  const blanks = blanksOf(f.prompt ?? '')
+  const editing = start === 'blank' || tpl !== null
+  const schedule = fromFrequency(freq)
+  let first: number | null = null
+  let preview: string | null = null
+  let scheduleError: string | null = null
+  try {
+    const s = parseSchedule(schedule)
+    first = nextRun(s, Date.now())
+    if (s.kind === 'cron' && freq.kind === 'custom') preview = scheduleText(s.expr)
+  } catch (e) {
+    scheduleError = schedule.trim() ? errorText(e) : null
+  }
+  const ready = editing && !!prompt.trim() && first !== null
+  const blanks = blanksOf(prompt)
   const label = (b: string): string => (BLANKS[b] ? t(BLANKS[b].label) : b)
 
+  const create = (): void => {
+    setError(null)
+    const filled = fillTemplate(prompt, values)
+    if (filled.missing.length) return setError(t('Còn thiếu: {fields}', { fields: filled.missing.map(label).join(', ') }))
+    api.jobs.create
+      .mutate({ name, prompt: filled.prompt, schedule, duration, deliver: { channel: telegram ? 'telegram' : 'chat', conversationId: null } })
+      .then(onCreated, (err: unknown) => setError(errorText(err)))
+  }
+  const saveTemplate = (): void => {
+    setError(null)
+    api.cronTemplates.save.mutate({ name: name || prompt.slice(0, 40), prompt, schedule, duration }).then(
+      (x) => {
+        setNote(t('Đã lưu template "{name}"', { name: x.name }))
+        loadTemplates()
+      },
+      (err: unknown) => setError(errorText(err))
+    )
+  }
+
   return (
-    <form
-      className="space-y-4"
-      onSubmit={(e) => {
-        e.preventDefault()
-        setError(null)
-        const filled = fillTemplate(f.prompt ?? '', values)
-        if (filled.missing.length)
-          return setError(
-            t('Còn thiếu: {fields}', {
-              fields: filled.missing.map(label).join(', ')
-            })
-          )
-        api.jobs.create
-          .mutate({
-            ...f,
-            prompt: filled.prompt,
-            deliver: { channel: deliver ?? 'chat', conversationId: null }
-          })
-          .then(
-            () => {
-              pick(null)
-              onCreated()
-            },
-            (err: unknown) => setError(errorText(err))
-          )
-      }}
-    >
-      <p className="text-sm text-slate-500">
-        {t('Mỗi lần chạy, agent làm nhiệm vụ với đủ công cụ, kể cả mở dịch vụ đã đăng nhập trong cửa sổ ẩn. Ghi rõ dịch vụ nào, làm gì, báo cáo gì.')}
-      </p>
-      <Templates list={templates} chosen={chosen} onPick={pick} onRemoved={loadTemplates} />
-      <label className="block space-y-1 text-sm font-medium text-slate-700">
-        <span>{t('Tên')}</span>
-        <input id="cron-name" className={inputClass} placeholder={t('Tên (tuỳ chọn)')} value={f.name} onChange={(e) => set('name', e.target.value)} />
-      </label>
-      {blanks.map((b) => (
-        // A visible label: a filled field (e.g. "10") would otherwise not say what it is
-        <label key={b} htmlFor={`cron-blank-${b}`} className="block space-y-1 text-sm font-medium text-slate-700">
-          <span>{label(b)}</span>
-          {BLANKS[b]?.kind === 'service' ? (
-            <select id={`cron-blank-${b}`} className={inputClass} value={values[b] ?? ''} onChange={(e) => setValues({ ...values, [b]: e.target.value })}>
-              <option value="">{t('Chọn dịch vụ')}</option>
-              {services.map((x) => (
-                <option key={x.id} value={x.name}>
-                  {x.name}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <input
-              id={`cron-blank-${b}`}
-              className={inputClass}
-              placeholder={BLANKS[b]?.placeholder ? t(BLANKS[b].placeholder) : ''}
-              value={values[b] ?? ''}
-              onChange={(e) => setValues({ ...values, [b]: e.target.value })}
-            />
+    <Dialog
+      side
+      wide
+      title={t('Tạo job mới')}
+      onClose={onClose}
+      footer={
+        <div className="flex w-full flex-col gap-2">
+          {editing && first !== null && (
+            <p className="flex items-center justify-end gap-1.5 text-xs text-slate-500">
+              <Clock className="size-3.5" aria-hidden />
+              {t('Lần chạy đầu:')} {clockDate(first)}
+            </p>
           )}
-        </label>
-      ))}
-      {chosen ? (
-        <details className="text-sm">
-          <summary className="cursor-pointer font-medium text-slate-600">{t('Xem hoặc sửa nhiệm vụ đầy đủ')}</summary>
-          <textarea
-            id="cron-task"
-            aria-label={t('Nhiệm vụ')}
-            className={`${inputClass} mt-2 min-h-24`}
-            value={f.prompt}
-            onChange={(e) => set('prompt', e.target.value)}
-          />
-        </details>
-      ) : (
-        <label className="block space-y-1 text-sm font-medium text-slate-700">
-          <span>{t('Nhiệm vụ')}</span>
-          <textarea
-            id="cron-task"
-            className={`${inputClass} min-h-24`}
-            placeholder={t('Vd. Mở Gmail, đọc mail chưa đọc trong hộp thư đến và tóm tắt mail quan trọng.')}
-            value={f.prompt}
-            onChange={(e) => set('prompt', e.target.value)}
-          />
-        </label>
-      )}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block space-y-1 text-sm font-medium text-slate-700">
-          <span>{t('Lịch chạy')}</span>
-          <input id="cron-schedule" className={inputClass} value={f.schedule} onChange={(e) => set('schedule', e.target.value)} />
-        </label>
-        <label className="block space-y-1 text-sm font-medium text-slate-700">
-          <span>{t('Tự dừng sau')}</span>
-          <input
-            id="cron-duration"
-            className={inputClass}
-            placeholder={t('vd. 6h, 3d')}
-            value={f.duration ?? ''}
-            onChange={(e) => set('duration', e.target.value)}
-          />
-        </label>
-      </div>
-      {error && (
-        <p role="alert" className="text-sm text-red-600">
-          {error}
-        </p>
-      )}
-      {note && (
-        <p role="status" className="text-sm text-green-700">
-          {note}
-        </p>
-      )}
-      <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-4">
-        <Button
-          type="button"
-          variant="secondary"
-          className="mr-auto"
-          disabled={!f.prompt?.trim()}
-          onClick={() => {
-            setError(null)
-            api.cronTemplates.save
-              .mutate({
-                name: f.name || (f.prompt ?? '').slice(0, 40),
-                prompt: f.prompt,
-                schedule: f.schedule,
-                duration: f.duration
-              })
-              .then(
-                (tpl) => {
-                  setNote(t('Đã lưu template "{name}"', { name: tpl.name }))
-                  setChosen(tpl.id)
-                  loadTemplates()
-                },
-                (err: unknown) => setError(errorText(err))
-              )
-          }}
-        >
-          {t('Lưu thành template')}
-        </Button>
-        <span className="text-sm whitespace-nowrap text-slate-500">{t('Báo kết quả về')}</span>
-        <DeliverySelect id="cron-deliver" value={deliver ?? 'chat'} onChange={setDeliver} />
-        <Button type="submit">{t('Tạo job')}</Button>
-      </div>
-    </form>
+          <div className="flex items-center gap-2">
+            <button type="button" className="mr-auto rounded-md px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100" onClick={onClose}>
+              {t('Huỷ')}
+            </button>
+            <Button variant="secondary" type="button" disabled={!ready} onClick={saveTemplate}>
+              {t('Lưu thành template')}
+            </Button>
+            <Button type="submit" form="cron-form" disabled={!ready}>
+              {t('Tạo job')}
+            </Button>
+          </div>
+        </div>
+      }
+    >
+      <form
+        id="cron-form"
+        className="space-y-5"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (ready) create()
+        }}
+      >
+        <div className="space-y-1.5">
+          <span className={heading}>{t('Bắt đầu từ')}</span>
+          <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label={t('Bắt đầu từ')}>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={start === 'blank'}
+              className={startCard(start === 'blank')}
+              onClick={() => {
+                setStart('blank')
+                fill(null)
+              }}
+            >
+              <FileText className="size-5 shrink-0 text-slate-600" aria-hidden />
+              <span>
+                <span className="block text-sm font-semibold">{t('Trống')}</span>
+                <span className="block text-xs text-slate-500">{t('Tự viết nhiệm vụ')}</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={start === 'template'}
+              className={startCard(start === 'template')}
+              onClick={() => {
+                setStart('template')
+                fill(null)
+              }}
+            >
+              <Library className="size-5 shrink-0 text-slate-600" aria-hidden />
+              <span>
+                <span className="block text-sm font-semibold">Template</span>
+                <span className="block text-xs text-slate-500">{t('Chọn từ template có sẵn')}</span>
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {start === 'template' &&
+          (tpl ? (
+            <p className="text-xs text-slate-500">
+              {t('Từ template:')} {tplName(tpl)}{' '}
+              <button type="button" className="font-medium text-slate-800 underline underline-offset-2 hover:text-indigo-700" onClick={() => fill(null)}>
+                {t('Đổi')}
+              </button>
+            </p>
+          ) : (
+            <TemplateList list={templates} onPick={fill} onRemoved={loadTemplates} />
+          ))}
+
+        {editing && (
+          <>
+            <label className="block space-y-1.5">
+              <span className={heading}>
+                {t('Tên')} <span className="text-xs font-normal text-slate-500">({t('tuỳ chọn')})</span>
+              </span>
+              <input id="cron-name" className={inputClass} placeholder={t('Vd. Tóm tắt mail buổi sáng')} value={name} onChange={(e) => setName(e.target.value)} />
+            </label>
+            <label className="block space-y-1.5">
+              <span className={heading}>{t('Nhiệm vụ')}</span>
+              <textarea
+                id="cron-task"
+                className={`${inputClass} min-h-28`}
+                placeholder={t('Mỗi lần chạy agent làm gì? Vd. Mở Gmail, đọc mail chưa đọc trong hộp thư đến và tóm tắt mail quan trọng.')}
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+              />
+            </label>
+            {blanks.map((b) => (
+              // A visible label: a filled field (e.g. "10") would otherwise not say what it is
+              <label key={b} htmlFor={`cron-blank-${b}`} className="block space-y-1.5">
+                <span className={heading}>{label(b)}</span>
+                {BLANKS[b]?.kind === 'service' ? (
+                  <select id={`cron-blank-${b}`} className={inputClass} value={values[b] ?? ''} onChange={(e) => setValues({ ...values, [b]: e.target.value })}>
+                    <option value="">{t('Chọn dịch vụ')}</option>
+                    {services.map((x) => (
+                      <option key={x.id} value={x.name}>
+                        {x.name}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    id={`cron-blank-${b}`}
+                    className={inputClass}
+                    placeholder={BLANKS[b]?.placeholder ? t(BLANKS[b].placeholder) : ''}
+                    value={values[b] ?? ''}
+                    onChange={(e) => setValues({ ...values, [b]: e.target.value })}
+                  />
+                )}
+              </label>
+            ))}
+
+            <div className="space-y-1.5">
+              <label htmlFor="cron-frequency" className={`block ${heading}`}>
+                {t('Tần suất')}
+              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  id="cron-frequency"
+                  className={sized('w-auto')}
+                  value={freq.kind}
+                  // Custom starts from the preset's own words, so the user edits rather than retypes
+                  onChange={(e) => setFreq({ ...freq, kind: e.target.value as Frequency['kind'], text: freq.kind === 'custom' ? freq.text : schedule })}
+                >
+                  {PRESETS.map(([k, l]) => (
+                    <option key={k} value={k}>
+                      {t(l)}
+                    </option>
+                  ))}
+                </select>
+                {freq.kind === 'weekly' && (
+                  <select aria-label={t('Thứ')} className={sized('w-auto')} value={freq.day} onChange={(e) => setFreq({ ...freq, day: Number(e.target.value) })}>
+                    {WEEKDAYS.map((d, i) => (
+                      <option key={d} value={i}>
+                        {t(d)}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {freq.kind !== 'hourly' && freq.kind !== 'custom' && (
+                  <>
+                    <span className="text-sm text-slate-500">{t('lúc')}</span>
+                    <input
+                      type="time"
+                      aria-label={t('Giờ chạy')}
+                      className={sized('w-32')}
+                      value={freq.time}
+                      onChange={(e) => e.target.value && setFreq({ ...freq, time: e.target.value })}
+                    />
+                  </>
+                )}
+              </div>
+              {freq.kind === 'custom' && (
+                <>
+                  <input id="cron-schedule" className={inputClass} placeholder="every 2h" value={freq.text} onChange={(e) => setFreq({ ...freq, text: e.target.value })} />
+                  <p className="text-xs text-slate-500">{t('Viết như "every 2h", "weekdays at 9am" hoặc cron "0 9 * * 1-5".')}</p>
+                </>
+              )}
+              {scheduleError ? (
+                <p role="alert" className="text-xs text-red-600">
+                  {scheduleError}
+                </p>
+              ) : (
+                preview && <p className="text-xs text-slate-500">{preview}</p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className={heading}>{t('Gửi kết quả tới')}</span>
+                <span className="text-xs text-slate-500">{t('Mọi lần chạy đều lưu trong app')}</span>
+              </div>
+              <div className="space-y-2 rounded-lg border border-slate-200 p-3">
+                <label className={`flex items-center gap-2 text-sm ${bot ? 'text-slate-800' : 'text-slate-400'}`}>
+                  <input
+                    id="cron-deliver"
+                    type="checkbox"
+                    className="size-4 accent-indigo-600"
+                    disabled={!bot}
+                    checked={bot && telegram}
+                    onChange={(e) => setTelegram(e.target.checked)}
+                  />
+                  Telegram
+                </label>
+                {!bot && <p className="text-xs text-slate-500">{t('Chưa kết nối kênh nhắn tin nào. Kết nối Telegram ở trang Channels.')}</p>}
+                <p className="text-xs text-slate-500">{t('Không chọn? Kết quả vẫn lưu trong phiên chat của job.')}</p>
+              </div>
+            </div>
+
+            <details className="group rounded-xl bg-slate-100 px-4 py-3">
+              <summary className={`flex cursor-pointer list-none items-center justify-between [&::-webkit-details-marker]:hidden ${heading}`}>
+                {t('Nâng cao')}
+                <ChevronDown className="size-4 text-slate-500 transition-transform group-open:rotate-180" aria-hidden />
+              </summary>
+              <label className="mt-3 block space-y-1.5">
+                <span className={heading}>{t('Tự dừng sau')}</span>
+                <input id="cron-duration" className={sized('w-40')} placeholder={t('vd. 6h, 3d')} value={duration} onChange={(e) => setDuration(e.target.value)} />
+                <span className="block text-xs text-slate-500">{t('Để trống thì chạy cho tới khi bạn tạm dừng hoặc xoá.')}</span>
+              </label>
+            </details>
+          </>
+        )}
+
+        {error && (
+          <p role="alert" className="text-sm text-red-600">
+            {error}
+          </p>
+        )}
+        {note && (
+          <p role="status" className="text-sm text-green-700">
+            {note}
+          </p>
+        )}
+      </form>
+    </Dialog>
   )
 }
 
@@ -521,7 +615,6 @@ export default function Automation({ focusJobId, onOpenConversation }: { focusJo
     <Page
       title="Scheduled"
       wide
-      description={t('Thực hiện các yêu cầu tự động hóa trình duyệt, các tác vụ được lập lịch rõ ràng')}
       actions={
         <>
           <Button className="inline-flex items-center gap-1.5" onClick={() => setCreating(true)}>
@@ -537,10 +630,13 @@ export default function Automation({ focusJobId, onOpenConversation }: { focusJo
         </p>
       )}
       {jobs.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-2xl bg-white p-10 text-center ring-1 ring-slate-200">
-          <AlarmClock className="size-8 text-indigo-600" aria-hidden />
-          <p className="max-w-sm text-sm text-slate-500">{t('Chưa có job nào. Tạo một job để trợ lý tự đọc mail, theo dõi group hay nhắc việc theo lịch.')}</p>
-          <Button onClick={() => setCreating(true)}>New job</Button>
+        <div className="flex flex-col items-center gap-2 rounded-2xl bg-slate-100 px-6 py-8 text-center">
+          <p className="text-sm font-semibold text-slate-900">{t('Chưa có job nào')}</p>
+          <p className="max-w-md text-sm text-slate-500">{t('Để trợ lý tự làm việc vào giờ bạn chọn, như đọc mail, theo dõi group hay nhắc việc, rồi gửi kết quả cho bạn.')}</p>
+          <Button className="mt-2 inline-flex items-center gap-1.5" onClick={() => setCreating(true)}>
+            <Plus className="size-4" aria-hidden />
+            New job
+          </Button>
         </div>
       ) : (
         <Card flat title={t('Danh sách job')}>
@@ -574,14 +670,13 @@ export default function Automation({ focusJobId, onOpenConversation }: { focusJo
         </Card>
       )}
       {creating && (
-        <Dialog title="New job" wide onClose={() => setCreating(false)}>
-          <CreateForm
-            onCreated={() => {
-              setCreating(false)
-              void load()
-            }}
-          />
-        </Dialog>
+        <CreateDrawer
+          onClose={() => setCreating(false)}
+          onCreated={() => {
+            setCreating(false)
+            void load()
+          }}
+        />
       )}
     </Page>
   )

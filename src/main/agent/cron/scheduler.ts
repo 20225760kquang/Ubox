@@ -1,7 +1,7 @@
 import { locale, outputLanguage, t } from '../../../shared/i18n'
 import { randomUUID } from 'node:crypto'
 import type { ChatStep, Db, Delivery, Job, JobRun, JobStatus } from '../../desktop/db'
-import { nextRun, parseDuration, parseSchedule, planDue } from './schedule'
+import { nextRun, parseDuration, parseSchedule, planDue } from '../../../shared/schedule'
 
 const TICK_MS = 60_000
 /** The reply a run gives when there is nothing worth reporting; written in the cron prompt */

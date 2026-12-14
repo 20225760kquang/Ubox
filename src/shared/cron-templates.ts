@@ -14,7 +14,18 @@ export interface CronTemplate {
   duration?: string
   /** Shipped with the app; cannot be deleted */
   builtIn?: boolean
+  /** Where the picker lists it; the user's own templates go under `general` */
+  group?: TemplateGroup
 }
+
+export type TemplateGroup = 'social' | 'messaging' | 'email' | 'general'
+/** The picker's groups, in order, with their labels (Vietnamese, shown through t()) */
+export const GROUPS: [TemplateGroup, string][] = [
+  ['social', 'Mạng xã hội'],
+  ['messaging', 'Ứng dụng nhắn tin'],
+  ['email', 'Email'],
+  ['general', 'Chung']
+]
 
 /** How each known blank is asked for; any other `{blank}` becomes a plain text field named after it. */
 export const BLANKS: Record<string, { label: string; kind: 'service' | 'text'; placeholder: string; value?: string }> = {
@@ -27,6 +38,7 @@ export const BLANKS: Record<string, { label: string; kind: 'service' | 'text'; p
 export const BUILTIN_TEMPLATES: CronTemplate[] = [
   {
     id: 'watch-page',
+    group: 'social',
     name: 'Theo dõi trang web',
     description: 'Định kỳ đọc một group, trang hay kênh và báo bài mới đúng chủ đề.',
     prompt:
@@ -37,6 +49,7 @@ export const BUILTIN_TEMPLATES: CronTemplate[] = [
   },
   {
     id: 'notifications',
+    group: 'social',
     name: 'Tổng hợp thông báo',
     description: 'Tóm tắt các thông báo chưa đọc của một dịch vụ.',
     prompt:
@@ -47,6 +60,7 @@ export const BUILTIN_TEMPLATES: CronTemplate[] = [
   },
   {
     id: 'watch-post',
+    group: 'social',
     name: 'Theo dõi bài post',
     description: 'Theo dõi bình luận và cảm xúc của một bài viết trong vài giờ.',
     prompt:
@@ -58,6 +72,7 @@ export const BUILTIN_TEMPLATES: CronTemplate[] = [
   },
   {
     id: 'unread-mail',
+    group: 'email',
     name: 'Tóm tắt email chưa đọc',
     description: 'Mỗi sáng tóm tắt email chưa đọc trong hộp thư đến.',
     prompt:
@@ -67,7 +82,19 @@ export const BUILTIN_TEMPLATES: CronTemplate[] = [
     builtIn: true
   },
   {
+    id: 'unread-chats',
+    group: 'messaging',
+    name: 'Tóm tắt tin nhắn chưa đọc',
+    description: 'Định kỳ tóm tắt các cuộc trò chuyện có tin nhắn chưa đọc và việc cần trả lời.',
+    prompt:
+      'Mở dịch vụ "{service}", đọc tối đa {count} cuộc trò chuyện có tin nhắn chưa đọc và tóm tắt theo người gửi: ý chính, ' +
+      'việc cần trả lời nếu có. Không có tin nhắn chưa đọc thì trả [SILENT].',
+    schedule: 'every 2h',
+    builtIn: true
+  },
+  {
     id: 'reminder',
+    group: 'general',
     name: 'Nhắc việc',
     description: 'Gửi lời nhắc theo lịch.',
     prompt: 'Nhắc tôi: {topic}.',
