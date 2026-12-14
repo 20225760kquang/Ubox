@@ -622,4 +622,7 @@ export const EN: Record<string, string> = {
   "Link cần bắt đầu bằng https://": "The link must start with https://",
   "Dịch vụ khác": "Other services",
   "Kéo để đổi độ rộng": "Drag to resize",
+  "Đang tạo…": "Creating…",
+  "Đã tạo job \"{name}\".": "Created job \"{name}\".",
+  "Job sẽ tự dừng trước lần chạy đầu tiên. Tăng \"Tự dừng sau\" (mục Nâng cao) hoặc đổi tần suất.": "This job would stop before its first run. Raise \"Stop after\" (under Advanced) or change the frequency.",
 }

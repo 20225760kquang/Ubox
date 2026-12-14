@@ -1,10 +1,10 @@
 import { locale, t } from '../../../shared/i18n'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import * as RSelect from '@radix-ui/react-select'
-import { AlarmClock, ChevronDown, Clock, FileText, Library, MessageSquare, Pause, Play, Plus, Search, Send, Trash2, X } from 'lucide-react'
+import { AlarmClock, CheckCircle2, ChevronDown, Clock, Loader2, FileText, Library, MessageSquare, Pause, Play, Plus, Search, Send, Trash2, X } from 'lucide-react'
 import type { Delivery, Job, JobRun, JobStatus } from '../../../main/desktop/db'
 import { fieldOk, GROUPS, instructionOf, jobPrompt, type CronTemplate, type TemplateField } from '../../../shared/cron-templates'
-import { nextRun, parseSchedule } from '../../../shared/schedule'
+import { nextRun, parseDuration, parseSchedule } from '../../../shared/schedule'
 import { CATEGORY_LABEL, recipeOf, type Service } from '../../../shared/recipes'
 import { Button, Dialog, inputClass, ServiceIcon } from '../ui'
 import { api, onEvent } from '../api'
@@ -179,7 +179,7 @@ function ServicePicker({
 }
 
 /** "New job" as a panel on the right: start blank or from a template, then the task, how often, where reports go. */
-function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }): React.ReactNode {
+function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: (job: { id: string; name: string }) => void }): React.ReactNode {
   const [start, setStart] = useState<'blank' | 'template' | null>(null)
   const [tpl, setTpl] = useState<CronTemplate | null>(null)
   const [name, setName] = useState('')
@@ -195,6 +195,9 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
   const [values, setValues] = useState<Record<string, string>>({})
   /** "Now" for the first-run preview; render must not read the clock */
   const [openedAt] = useState(Date.now)
+  /** Creating takes seconds (main checks the task with the guardrail model first): one request at a time */
+  const [busy, setBusy] = useState(false)
+  const sending = useRef(false)
   const loadTemplates = useCallback(() => void api.cronTemplates.list.query().then(setTemplates), [])
   useEffect(() => {
     loadTemplates()
@@ -238,7 +241,16 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
   } catch (e) {
     scheduleError = schedule.trim() ? errorText(e) : null
   }
-  const ready = editing && !!prompt.trim() && first !== null && fields.every((f) => fieldOk(f, values[f.key]))
+  // A stop time before the first run makes a job that never runs (e.g. a template's 6h, then "every day")
+  let durationError: string | null = null
+  if (duration.trim() && first !== null) {
+    try {
+      if (first > openedAt + parseDuration(duration) * 60_000) durationError = t('Job sẽ tự dừng trước lần chạy đầu tiên. Tăng "Tự dừng sau" (mục Nâng cao) hoặc đổi tần suất.')
+    } catch (e) {
+      durationError = errorText(e)
+    }
+  }
+  const ready = editing && !!prompt.trim() && first !== null && !durationError && fields.every((f) => fieldOk(f, values[f.key]))
   /** What the user chose, as the agent reads it at the top of the job's task */
   const context = (): [string, string][] =>
     fields.map((f) => {
@@ -249,10 +261,17 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
     })
 
   const create = (): void => {
+    if (sending.current) return
+    sending.current = true
+    setBusy(true)
     setError(null)
     api.jobs.create
       .mutate({ name, prompt: jobPrompt(prompt, tpl?.notes, context()), schedule, duration, deliver: { channel: telegram ? 'telegram' : 'chat', conversationId: null } })
-      .then(onCreated, (err: unknown) => setError(errorText(err)))
+      .then(onCreated, (err: unknown) => {
+        sending.current = false
+        setBusy(false)
+        setError(errorText(err))
+      })
   }
   const saveTemplate = (): void => {
     setError(null)
@@ -273,6 +292,17 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
       onClose={onClose}
       footer={
         <div className="flex w-full flex-col gap-2">
+          {/* In the footer, not below the form, so it shows without scrolling */}
+          {(error ?? durationError) && (
+            <p role="alert" className="text-sm text-red-600">
+              {error ?? durationError}
+            </p>
+          )}
+          {note && (
+            <p role="status" className="text-sm text-green-700">
+              {note}
+            </p>
+          )}
           {editing && first !== null && (
             <p className="flex items-center justify-end gap-1.5 text-xs text-slate-500">
               <Clock className="size-3.5" aria-hidden />
@@ -283,11 +313,12 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
             <button type="button" className="mr-auto rounded-md px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100" onClick={onClose}>
               {t('Huỷ')}
             </button>
-            <Button variant="secondary" type="button" disabled={!ready} onClick={saveTemplate}>
+            <Button variant="secondary" type="button" disabled={!ready || busy} onClick={saveTemplate}>
               {t('Lưu thành template')}
             </Button>
-            <Button type="submit" form="cron-form" disabled={!ready}>
-              {t('Tạo job')}
+            <Button type="submit" form="cron-form" disabled={!ready || busy} aria-busy={busy} className="inline-flex items-center gap-1.5">
+              {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
+              {busy ? t('Đang tạo…') : t('Tạo job')}
             </Button>
           </div>
         </div>
@@ -298,7 +329,7 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
         className="space-y-5"
         onSubmit={(e) => {
           e.preventDefault()
-          if (ready) create()
+          if (ready && !busy) create()
         }}
       >
         <div className="space-y-1.5">
@@ -489,16 +520,6 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
           </>
         )}
 
-        {error && (
-          <p role="alert" className="text-sm text-red-600">
-            {error}
-          </p>
-        )}
-        {note && (
-          <p role="status" className="text-sm text-green-700">
-            {note}
-          </p>
-        )}
       </form>
     </Dialog>
   )
@@ -556,7 +577,7 @@ function JobRow({
 }): React.ReactNode {
   const next = !j.enabled ? (j.nextRunAt === null && j.schedule ? t('đã kết thúc') : '—') : j.nextRunAt ? clockDate(j.nextRunAt) : '—'
   return (
-    <tbody className="border-t border-slate-200">
+    <tbody id={`job-${j.id}`} className="scroll-mt-4 border-t border-slate-200">
       {/* The whole row opens the job; its actions only show then */}
       <tr className={`cursor-pointer align-middle hover:bg-slate-50 ${open ? 'bg-slate-50' : ''}`} onClick={onToggle}>
         <td className="py-3 pr-3 pl-5">
@@ -668,6 +689,8 @@ export default function Automation({ focusJobId, onOpenConversation }: { focusJo
   const [open, setOpen] = useState<string | null>(focusJobId ?? null)
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [created, setCreated] = useState<string | null>(null)
+  const createdTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   const load = useCallback(async () => {
     const r = await api.jobs.list.query()
@@ -708,6 +731,12 @@ export default function Automation({ focusJobId, onOpenConversation }: { focusJo
       {error && (
         <p role="alert" className="text-sm text-red-600">
           {error}
+        </p>
+      )}
+      {created && (
+        <p role="status" className="flex items-center gap-2 rounded-lg bg-green-50 px-4 py-2.5 text-sm text-green-800 ring-1 ring-green-200">
+          <CheckCircle2 className="size-4 shrink-0" aria-hidden />
+          {created}
         </p>
       )}
       {jobs.length === 0 ? (
@@ -753,9 +782,14 @@ export default function Automation({ focusJobId, onOpenConversation }: { focusJo
       {creating && (
         <CreateDrawer
           onClose={() => setCreating(false)}
-          onCreated={() => {
+          onCreated={(job) => {
+            // Back on the list with the new job open, so the user sees it was made
             setCreating(false)
-            void load()
+            setOpen(job.id)
+            setCreated(t('Đã tạo job "{name}".', { name: job.name }))
+            clearTimeout(createdTimer.current)
+            createdTimer.current = setTimeout(() => setCreated(null), 6000)
+            void load().then(() => requestAnimationFrame(() => document.getElementById(`job-${job.id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })))
           }}
         />
       )}
