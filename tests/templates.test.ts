@@ -1,29 +1,34 @@
 import { describe, expect, it } from 'vitest'
-import { BLANKS, blanksOf, BUILTIN_TEMPLATES, checkTemplate, fillTemplate, GROUPS } from '../src/shared/cron-templates'
+import { BUILTIN_TEMPLATES, checkTemplate, GROUPS, instructionOf, jobPrompt } from '../src/shared/cron-templates'
+import { EN } from '../src/shared/i18n-en'
 import { parseSchedule } from '../src/shared/schedule'
 
 describe('cron templates', () => {
-  it('built-in templates only use known blanks and schedules the scheduler accepts', () => {
+  it('built-in templates are plain words in a group, with English, notes and a schedule the scheduler accepts', () => {
     for (const tpl of BUILTIN_TEMPLATES) {
-      for (const b of blanksOf(tpl.prompt)) expect(BLANKS, `${tpl.id}: {${b}}`).toHaveProperty(b)
-      expect(() => parseSchedule(tpl.schedule), tpl.id).not.toThrow()
+      expect(tpl.prompt, tpl.id).not.toMatch(/[{}]/)
       expect(GROUPS.map(([g]) => g), tpl.id).toContain(tpl.group)
+      for (const text of [tpl.name, tpl.description, tpl.prompt]) expect(EN, tpl.id).toHaveProperty([text])
+      expect(tpl.notes, tpl.id).toBeTruthy()
+      expect(() => parseSchedule(tpl.schedule), tpl.id).not.toThrow()
     }
+    expect(new Set(BUILTIN_TEMPLATES.map((x) => x.group))).toEqual(new Set(GROUPS.map(([g]) => g)))
   })
 
-  it('lists blanks once, in order, and fills them; an empty one is reported missing', () => {
-    expect(blanksOf('Mở {url} trên "{service}", tối đa {count} bài từ {url}')).toEqual(['url', 'service', 'count'])
-    const done = fillTemplate('Mở {url} trên "{service}"', { url: ' https://x.com/g ', service: 'Facebook 2' })
-    expect(done).toEqual({ prompt: 'Mở https://x.com/g trên "Facebook 2"', missing: [] })
-    expect(fillTemplate('Mở {url} trên "{service}"', { url: 'https://x' }).missing).toEqual(['service'])
-    expect(fillTemplate('Không có chỗ trống', {})).toEqual({ prompt: 'Không có chỗ trống', missing: [] })
+  it("a job's task is the instruction plus the agent's notes; the job page gets the instruction back", () => {
+    const task = jobPrompt('  Theo dõi bài [dán link bài đăng]  ', 'Chỉ đọc.')
+    expect(task).toMatch(/^Theo dõi bài \[dán link bài đăng\]\n\n.*\nChỉ đọc\.\n.*ngoặc vuông/s)
+    expect(instructionOf(task)).toBe('Theo dõi bài [dán link bài đăng]')
+    expect(jobPrompt(' Tự viết ')).toBe('Tự viết')
+    expect(instructionOf('Tự viết')).toBe('Tự viết')
   })
 
-  it('a saved template is trimmed, gets its own id, and needs a name, a task and a schedule', () => {
-    const tpl = checkTemplate({ id: 'watch-page', name: '  Group CLB ', prompt: ' Mở {url} ', schedule: 'every 2h', duration: ' ' })
-    expect(tpl).toMatchObject({ name: 'Group CLB', prompt: 'Mở {url}', schedule: 'every 2h' })
+  it('a saved template is trimmed, gets its own id, keeps its notes, and needs a name, a task and a schedule', () => {
+    const tpl = checkTemplate({ id: 'watch-post', name: '  Group CLB ', prompt: ' Mở group ', notes: ' Chỉ đọc. ', schedule: 'every 2h', duration: ' ' })
+    expect(tpl).toMatchObject({ name: 'Group CLB', prompt: 'Mở group', notes: 'Chỉ đọc.', schedule: 'every 2h' })
     expect(tpl.id).toMatch(/^user-/)
     expect(tpl).not.toHaveProperty('duration')
+    expect(checkTemplate({ name: 'x', prompt: 'x', schedule: 'every 1h' })).not.toHaveProperty('notes')
     expect(() => checkTemplate({ name: '', prompt: 'x', schedule: 'every 1h' })).toThrow(/tên/)
     expect(() => checkTemplate({ name: 'x', prompt: '', schedule: 'every 1h' })).toThrow(/nhiệm vụ/)
     expect(() => checkTemplate({ name: 'x', prompt: 'x', schedule: '' })).toThrow(/lịch/)

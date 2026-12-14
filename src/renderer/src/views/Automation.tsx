@@ -2,7 +2,7 @@ import { locale, t } from '../../../shared/i18n'
 import { useCallback, useEffect, useState } from 'react'
 import { AlarmClock, ChevronDown, Clock, FileText, Library, MessageSquare, Pause, Play, Plus, Search, Send, Trash2, X } from 'lucide-react'
 import type { Delivery, Job, JobRun, JobStatus } from '../../../main/desktop/db'
-import { BLANKS, blanksOf, fillTemplate, GROUPS, type CronTemplate } from '../../../shared/cron-templates'
+import { GROUPS, instructionOf, jobPrompt, type CronTemplate } from '../../../shared/cron-templates'
 import { nextRun, parseSchedule } from '../../../shared/schedule'
 import type { Service } from '../../../shared/recipes'
 import { Button, Dialog, inputClass, ServiceIcon } from '../ui'
@@ -125,17 +125,14 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
   const [prompt, setPrompt] = useState('')
   const [freq, setFreq] = useState<Frequency>(() => toFrequency(DEFAULT_SCHEDULE))
   const [duration, setDuration] = useState('')
-  const [values, setValues] = useState<Record<string, string>>({})
   const [telegram, setTelegram] = useState(false)
   const [bot, setBot] = useState(false)
   const [templates, setTemplates] = useState<CronTemplate[]>([])
-  const [services, setServices] = useState<Service[]>([])
   const [error, setError] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
   const loadTemplates = useCallback(() => void api.cronTemplates.list.query().then(setTemplates), [])
   useEffect(() => {
     loadTemplates()
-    void api.services.list.query().then((l) => setServices(l.filter((x) => x.enabled)))
     // Telegram by default when the bot is running, so reports reach the user away from the computer
     void api.telegramBot.status.query().then((b) => {
       setBot(b.state === 'connected')
@@ -146,10 +143,9 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
   const fill = (x: CronTemplate | null): void => {
     setTpl(x)
     setName(x ? tplName(x) : '')
-    setPrompt(x?.prompt ?? '')
+    setPrompt(x ? (x.builtIn ? t(x.prompt) : x.prompt) : '')
     setFreq(toFrequency(x?.schedule ?? DEFAULT_SCHEDULE))
     setDuration(x?.duration ?? '')
-    setValues(Object.fromEntries(Object.entries(BLANKS).flatMap(([k, b]) => (b.value ? [[k, b.value]] : []))))
     setError(null)
     setNote(null)
   }
@@ -166,20 +162,16 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
     scheduleError = schedule.trim() ? errorText(e) : null
   }
   const ready = editing && !!prompt.trim() && first !== null
-  const blanks = blanksOf(prompt)
-  const label = (b: string): string => (BLANKS[b] ? t(BLANKS[b].label) : b)
 
   const create = (): void => {
     setError(null)
-    const filled = fillTemplate(prompt, values)
-    if (filled.missing.length) return setError(t('Còn thiếu: {fields}', { fields: filled.missing.map(label).join(', ') }))
     api.jobs.create
-      .mutate({ name, prompt: filled.prompt, schedule, duration, deliver: { channel: telegram ? 'telegram' : 'chat', conversationId: null } })
+      .mutate({ name, prompt: jobPrompt(prompt, tpl?.notes), schedule, duration, deliver: { channel: telegram ? 'telegram' : 'chat', conversationId: null } })
       .then(onCreated, (err: unknown) => setError(errorText(err)))
   }
   const saveTemplate = (): void => {
     setError(null)
-    api.cronTemplates.save.mutate({ name: name || prompt.slice(0, 40), prompt, schedule, duration }).then(
+    api.cronTemplates.save.mutate({ name: name || prompt.slice(0, 40), prompt, notes: tpl?.notes, schedule, duration }).then(
       (x) => {
         setNote(t('Đã lưu template "{name}"', { name: x.name }))
         loadTemplates()
@@ -292,31 +284,6 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
                 onChange={(e) => setPrompt(e.target.value)}
               />
             </label>
-            {blanks.map((b) => (
-              // A visible label: a filled field (e.g. "10") would otherwise not say what it is
-              <label key={b} htmlFor={`cron-blank-${b}`} className="block space-y-1.5">
-                <span className={heading}>{label(b)}</span>
-                {BLANKS[b]?.kind === 'service' ? (
-                  <select id={`cron-blank-${b}`} className={inputClass} value={values[b] ?? ''} onChange={(e) => setValues({ ...values, [b]: e.target.value })}>
-                    <option value="">{t('Chọn dịch vụ')}</option>
-                    {services.map((x) => (
-                      <option key={x.id} value={x.name}>
-                        {x.name}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    id={`cron-blank-${b}`}
-                    className={inputClass}
-                    placeholder={BLANKS[b]?.placeholder ? t(BLANKS[b].placeholder) : ''}
-                    value={values[b] ?? ''}
-                    onChange={(e) => setValues({ ...values, [b]: e.target.value })}
-                  />
-                )}
-              </label>
-            ))}
-
             <div className="space-y-1.5">
               <label htmlFor="cron-frequency" className={`block ${heading}`}>
                 {t('Tần suất')}
@@ -541,7 +508,7 @@ function JobRow({
                 {t('Xoá')}
               </Button>
             </div>
-            <p className="rounded-lg bg-white p-3 text-sm whitespace-pre-wrap text-slate-700 ring-1 ring-slate-200">{j.prompt}</p>
+            <p className="rounded-lg bg-white p-3 text-sm whitespace-pre-wrap text-slate-700 ring-1 ring-slate-200">{instructionOf(j.prompt)}</p>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-slate-500">
               {j.expiresAt && (
                 <span>

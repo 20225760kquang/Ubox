@@ -1,15 +1,18 @@
 import { t } from './i18n'
 
 /**
- * Cron job templates: a task with `{blanks}` the form turns into fields, plus a default schedule. Built-in ones ship
- * here; the user saves their own (stored by main). No Node imports: the renderer uses this file too.
+ * Cron job templates, in the shape of Hermes Agent's automation blueprints: a plain instruction the user reads and
+ * edits, notes for the agent kept out of the form, and a default schedule. Built-in ones ship here; the user saves
+ * their own (stored by main). No Node imports: the renderer uses this file too.
  */
 export interface CronTemplate {
   id: string
   name: string
   description: string
-  /** The task, with `{service}`, `{url}`, `{topic}`, `{count}` or any other `{blank}` to fill in */
+  /** The instruction the form shows: plain words with example values the user edits */
   prompt: string
+  /** What the agent is told besides the instruction; not shown in the form */
+  notes?: string
   schedule: string
   duration?: string
   /** Shipped with the app; cannot be deleted */
@@ -27,69 +30,82 @@ export const GROUPS: [TemplateGroup, string][] = [
   ['general', 'Chung']
 ]
 
-/** How each known blank is asked for; any other `{blank}` becomes a plain text field named after it. */
-export const BLANKS: Record<string, { label: string; kind: 'service' | 'text'; placeholder: string; value?: string }> = {
-  service: { label: 'Dịch vụ', kind: 'service', placeholder: '' },
-  url: { label: 'Địa chỉ', kind: 'text', placeholder: 'https://…' },
-  topic: { label: 'Chủ đề', kind: 'text', placeholder: 'Vd. học bổng thạc sĩ' },
-  count: { label: 'Số mục tối đa mỗi lần', kind: 'text', placeholder: '10', value: '10' }
-}
-
 export const BUILTIN_TEMPLATES: CronTemplate[] = [
   {
-    id: 'watch-page',
+    id: 'topic-posts',
     group: 'social',
-    name: 'Theo dõi trang web',
-    description: 'Định kỳ đọc một group, trang hay kênh và báo bài mới đúng chủ đề.',
+    name: 'Tìm kiếm các bài post theo chủ đề',
+    description: 'Định kỳ tìm bài đăng mới về một chủ đề và chỉ báo những bài chưa báo.',
     prompt:
-      'Mở {url} trên dịch vụ "{service}" và đọc tối đa {count} bài mới nhất. Dùng search_memory xem báo cáo lần trước của việc này; ' +
-      'chỉ báo các bài về chủ đề "{topic}" chưa báo lần trước, mỗi bài một dòng: tác giả, tóm tắt 1–2 câu, link. Không có bài mới thì trả [SILENT].',
+      'Trên Facebook, tìm các bài đăng mới về chủ đề: học bổng thạc sĩ ngành Khoa học máy tính. Tìm trên bảng tin và bằng ô tìm kiếm của Facebook; ' +
+      'nếu tôi ghi rõ group hay trang nào thì chỉ đọc ở đó. Chỉ báo những bài chưa báo ở các lần trước, mỗi bài một dòng: người đăng, tóm tắt 1–2 câu và link bài.',
+    notes: 'Ghi rõ group hoặc trang nơi bài được đăng nếu có. Bỏ qua quảng cáo và bài được tài trợ.',
     schedule: 'every 3h',
+    builtIn: true
+  },
+  {
+    id: 'watch-post',
+    group: 'social',
+    name: 'Theo dõi tương tác 1 bài post',
+    description: 'Theo dõi cảm xúc, bình luận và lượt chia sẻ của một bài trong vài giờ.',
+    prompt:
+      'Theo dõi bài đăng này của tôi trên Facebook: [dán link bài đăng]. Mỗi lần kiểm tra, cho tôi biết số cảm xúc, số bình luận, số lượt chia sẻ ' +
+      'và tóm tắt các bình luận mới kể từ lần trước. Nêu riêng những bình luận đặt câu hỏi hoặc cần tôi trả lời. Không có gì thay đổi đáng kể thì không cần báo.',
+    notes:
+      'Lấy số liệu lần trước bằng search_memory và ghi mức thay đổi (vd. +12 cảm xúc). Chỉ báo khi có bình luận mới hoặc số liệu tăng rõ. ' +
+      'Chỉ đọc, không thả cảm xúc hay bình luận.',
+    schedule: 'every 30m',
+    duration: '6h',
     builtIn: true
   },
   {
     id: 'notifications',
     group: 'social',
     name: 'Tổng hợp thông báo',
-    description: 'Tóm tắt các thông báo chưa đọc của một dịch vụ.',
+    description: 'Mỗi sáng tóm tắt các thông báo chưa đọc, việc cần phản hồi lên đầu.',
     prompt:
-      'Mở trang thông báo của dịch vụ "{service}", đọc tối đa {count} thông báo mới nhất và tóm tắt những thông báo chưa đọc, ' +
-      'nhóm theo loại (tin nhắn, bình luận, nhắc đến bạn, khác). Không có thông báo chưa đọc thì trả [SILENT].',
+      'Mở trang thông báo của Facebook và tóm tắt các thông báo chưa đọc, nhóm theo loại: bình luận, lượt nhắc đến tôi, lời mời và loại khác. ' +
+      'Đưa những thông báo cần tôi phản hồi lên đầu.',
+    notes: 'Chỉ đọc, không bấm vào từng thông báo hay thao tác gì với chúng.',
     schedule: 'every day at 8am',
     builtIn: true
   },
   {
-    id: 'watch-post',
-    group: 'social',
-    name: 'Theo dõi bài post',
-    description: 'Theo dõi bình luận và cảm xúc của một bài viết trong vài giờ.',
+    id: 'important-chats',
+    group: 'messaging',
+    name: 'Theo dõi tin nhắn quan trọng',
+    description: 'Kiểm tra tin nhắn định kỳ và CHỈ báo những tin thật sự cần chú ý.',
     prompt:
-      'Mở bài viết {url} trên dịch vụ "{service}", đọc số cảm xúc, số bình luận và tối đa {count} bình luận mới nhất. ' +
-      'Dùng search_memory xem báo cáo lần trước của việc này; chỉ báo bình luận mới hoặc cảm xúc tăng rõ, tóm tắt 1–4 câu. Không có gì mới thì trả [SILENT].',
+      'Kiểm tra tin nhắn mới trên Messenger kể từ lần kiểm tra trước. Chỉ báo những tin thật sự quan trọng: cần trả lời trong hôm nay, ' +
+      'đến từ gia đình hoặc sếp, hoặc nhắc tới hạn chót, cuộc hẹn hay tiền bạc. Với mỗi tin: người gửi, tóm tắt 1 câu và vì sao quan trọng. ' +
+      'Không có tin nào như vậy thì không cần báo.',
+    notes: 'Chỉ đọc, không trả lời tin nhắn. Bỏ qua các tin đã báo ở lần trước.',
     schedule: 'every 30m',
-    duration: '6h',
-    builtIn: true
-  },
-  {
-    id: 'unread-mail',
-    group: 'email',
-    name: 'Tóm tắt email chưa đọc',
-    description: 'Mỗi sáng tóm tắt email chưa đọc trong hộp thư đến.',
-    prompt:
-      'Mở hộp thư đến của dịch vụ "{service}", đọc tối đa {count} email chưa đọc mới nhất và tóm tắt từng email: người gửi, chủ đề, ý chính, ' +
-      'việc cần làm nếu có. Không có email chưa đọc thì trả [SILENT].',
-    schedule: 'every day at 8am',
     builtIn: true
   },
   {
     id: 'unread-chats',
     group: 'messaging',
-    name: 'Tóm tắt tin nhắn chưa đọc',
-    description: 'Định kỳ tóm tắt các cuộc trò chuyện có tin nhắn chưa đọc và việc cần trả lời.',
+    name: 'Tổng hợp tin nhắn chưa đọc',
+    description: 'Cuối ngày tóm tắt các cuộc trò chuyện chưa đọc và việc cần trả lời.',
     prompt:
-      'Mở dịch vụ "{service}", đọc tối đa {count} cuộc trò chuyện có tin nhắn chưa đọc và tóm tắt theo người gửi: ý chính, ' +
-      'việc cần trả lời nếu có. Không có tin nhắn chưa đọc thì trả [SILENT].',
-    schedule: 'every 2h',
+      'Mở Messenger và tóm tắt các cuộc trò chuyện có tin nhắn chưa đọc, gom theo người gửi hoặc nhóm: ý chính và việc cần tôi trả lời nếu có. ' +
+      'Đưa các cuộc trò chuyện cần trả lời lên đầu.',
+    notes: 'Chỉ đọc, không trả lời tin nhắn.',
+    schedule: 'every day at 18:00',
+    builtIn: true
+  },
+  {
+    id: 'important-mail',
+    group: 'email',
+    name: 'Theo dõi email quan trọng',
+    description: 'Kiểm tra hộp thư định kỳ và CHỈ báo những email thật sự cần chú ý.',
+    prompt:
+      'Kiểm tra hộp thư đến Gmail để tìm email mới kể từ lần kiểm tra trước. Chỉ báo những email cần chú ý: cần trả lời trong hôm nay, ' +
+      'đến từ thầy cô, sếp hoặc gia đình, hoặc nhắc tới hạn chót. Với mỗi email: người gửi, tiêu đề, ý chính và việc cần làm. ' +
+      'Bỏ qua quảng cáo, bản tin và thông báo tự động.',
+    notes: 'Chỉ đọc, không trả lời, không lưu trữ hay xoá email. Bỏ qua các email đã báo ở lần trước.',
+    schedule: 'every 30m',
     builtIn: true
   },
   {
@@ -97,20 +113,24 @@ export const BUILTIN_TEMPLATES: CronTemplate[] = [
     group: 'general',
     name: 'Nhắc việc',
     description: 'Gửi lời nhắc theo lịch.',
-    prompt: 'Nhắc tôi: {topic}.',
+    prompt: 'Nhắc tôi: nộp báo cáo tuần cho nhóm trước 17h.',
+    notes: 'Chỉ gửi lời nhắc ngắn gọn, không cần dùng tool.',
     schedule: 'weekdays at 9am',
     builtIn: true
   }
 ]
 
-/** The `{blanks}` of a task, in order of first appearance. */
-export const blanksOf = (prompt: string): string[] => [...new Set([...prompt.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))]
+/** Heads the agent's part of a job's task; the job's page shows only what comes before it */
+const NOTES_HEADING = '--- Hướng dẫn cho agent ---'
+/** Added to every template's notes: a placeholder the user left in the instruction is never guessed */
+const UNFILLED = 'Nếu phần trên còn chỗ trong ngoặc vuông chưa điền (vd. [dán link bài đăng]) thì không đoán; báo người dùng cần sửa job và dừng.'
 
-/** The task with its blanks filled; a blank left empty is listed in `missing` and the task is not usable yet. */
-export function fillTemplate(prompt: string, values: Record<string, string>): { prompt: string; missing: string[] } {
-  const missing = blanksOf(prompt).filter((b) => !values[b]?.trim())
-  return { prompt: prompt.replace(/\{(\w+)\}/g, (m, b: string) => values[b]?.trim() || m), missing }
-}
+/** The task a job runs: the user's instruction, then the template's notes for the agent. */
+export const jobPrompt = (instruction: string, notes?: string): string =>
+  notes?.trim() ? `${instruction.trim()}\n\n${NOTES_HEADING}\n${notes.trim()}\n${UNFILLED}` : instruction.trim()
+
+/** The user's instruction of a job's task, without the notes for the agent. */
+export const instructionOf = (prompt: string): string => prompt.split(`\n\n${NOTES_HEADING}`)[0]
 
 /** A template the user saves, trimmed and given a new id; throws a message for the form when it is not usable. */
 export function checkTemplate(input: Partial<CronTemplate>): CronTemplate {
@@ -126,6 +146,7 @@ export function checkTemplate(input: Partial<CronTemplate>): CronTemplate {
     description: (input.description ?? '').trim().slice(0, 200),
     prompt,
     schedule,
+    ...(input.notes?.trim() && { notes: input.notes.trim().slice(0, 2000) }),
     ...(input.duration?.trim() && { duration: input.duration.trim() })
   }
 }
