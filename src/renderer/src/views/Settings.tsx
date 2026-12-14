@@ -50,28 +50,25 @@ export default function Settings(): React.ReactNode {
       </Card>
 
       <Card flat icon={AppWindow} title={t('Hành vi')}>
-        <Row title={t('Chạy nền trong khay hệ thống')} hint={t('Đóng cửa sổ không thoát app; cron và Telegram vẫn chạy.')}>
-          <Toggle checked={s.closeToTray} onChange={(v) => set('closeToTray', v)} label={t('Chạy nền trong khay hệ thống')} />
+        <Row title={t('Tiếp tục chạy khi đóng cửa sổ')} hint={t('Ứng dụng chuyển sang chế độ chạy nền')}>
+          <Toggle checked={s.closeToTray} onChange={(v) => set('closeToTray', v)} label={t('Tiếp tục chạy khi đóng cửa sổ')} />
         </Row>
-        <Row title={t('Tự khởi động cùng hệ thống')} hint={t('Mở ẩn trong khay khi đăng nhập máy.')}>
-          <Toggle checked={s.autoStart} onChange={(v) => set('autoStart', v)} label={t('Tự khởi động cùng hệ thống')} />
+        <Row title={t('Tự mở khi bật máy')}>
+          <Toggle checked={s.autoStart} onChange={(v) => set('autoStart', v)} label={t('Tự mở khi bật máy')} />
         </Row>
-        <Row title={t('Tắt âm thanh toàn app')}>
-          <Toggle checked={s.soundMuted} onChange={(v) => set('soundMuted', v)} label={t('Tắt âm thanh toàn app')} />
+        <Row title={t('Tắt tiếng')}>
+          <Toggle checked={s.soundMuted} onChange={(v) => set('soundMuted', v)} label={t('Tắt tiếng')} />
         </Row>
-        <Row title={t('Tự ngủ đông dịch vụ không dùng sau')} hint={t('Giải phóng RAM cho dịch vụ lâu không mở; 0 là không bao giờ.')}>
-          {minutes('settings-hibernate', s.hibernateMinutes, (n) => set('hibernateMinutes', n), t('Tự ngủ đông dịch vụ không dùng sau'))}
+        <Row title={t('Tạm dừng ứng dụng lâu không dùng sau')} hint={t('Giải phóng tài nguyên cho máy')}>
+          {minutes('settings-hibernate', s.hibernateMinutes, (n) => set('hibernateMinutes', n), t('Tạm dừng ứng dụng lâu không dùng sau'))}
         </Row>
       </Card>
 
       <Card flat icon={Download} title={t('Tải xuống')}>
-        <Row title={t('Thư mục lưu')} hint={<span className="font-mono text-xs break-all">{s.downloadDir || '—'}</span>}>
+        <Row title={t('Chỉ định thư mục lưu file tải xuống')} hint={<span className="font-mono text-xs break-all">{s.downloadDir || '—'}</span>}>
           <Button variant="secondary" type="button" onClick={() => void api.downloads.chooseDir.mutate().then((dir) => dir && set('downloadDir', dir))}>
             {t('Chọn…')}
           </Button>
-        </Row>
-        <Row title={t('Luôn hỏi nơi lưu khi tải tệp')}>
-          <Toggle checked={s.askDownloadPath} onChange={(v) => set('askDownloadPath', v)} label={t('Luôn hỏi nơi lưu khi tải tệp')} />
         </Row>
       </Card>
 

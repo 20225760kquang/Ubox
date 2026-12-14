@@ -38,7 +38,7 @@ export default function Workspaces({
   }
 
   return (
-    <Page title="Workspaces" wide description={t('Gom dịch vụ theo ngữ cảnh. Chọn workspace ở thanh trái để chỉ thấy dịch vụ của nó.')}>
+    <Page title="Workspaces" wide>
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-4">
         <li>
           <form

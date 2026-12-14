@@ -35,7 +35,7 @@ export default function ModelPage(): React.ReactNode {
   const current = PROVIDERS.find((p) => p.id === s.llmProvider) ?? PROVIDERS[0]
 
   return (
-    <Page title="Model" description={t('Nhà cung cấp và model trợ lý dùng ở mọi nơi: chat, Telegram, cron, đặt tên cuộc trò chuyện.')}>
+    <Page title="Model">
       <Card>
         <Field label={t('Nhà cung cấp')}>
           <select

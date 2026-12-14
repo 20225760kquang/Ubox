@@ -45,25 +45,15 @@ export default function ChannelsPage(): React.ReactNode {
 
   if (!s) return null
   return (
-    <Page title="Channels" description={t('Nhắn cho trợ lý và nhận báo cáo khi bạn không ngồi trước máy.')}>
+    <Page title="Channels">
       <Card
         icon={Send}
         tone="bg-sky-100 text-sky-700"
         title="Telegram"
-        description={t('Bot riêng của bạn, chỉ trả lời những tài khoản được phép.')}
         aside={<BotState bot={bot} />}
       >
         <div className="flex flex-wrap items-center gap-3 rounded-lg bg-slate-50 px-4 py-3 ring-1 ring-slate-200">
-          <div className="min-w-48 flex-1">
-            <div className="text-sm font-medium">Gateway</div>
-            <div className="text-sm text-slate-500">
-              {bot.state === 'connected'
-                ? t('Đang nhận tin từ Telegram và gửi báo cáo cron.')
-                : bot.state === 'connecting'
-                  ? t('Đang kết nối tới Telegram…')
-                  : t('Đã dừng: bot không nhận tin; báo cáo cron vẫn có trong mục Cron của chat.')}
-            </div>
-          </div>
+          <div className="min-w-48 flex-1 text-sm font-medium">Gateway</div>
           {live ? (
             <>
               <Button variant="secondary" className="inline-flex items-center gap-1.5" disabled={bot.state === 'connecting'} onClick={() => gateway(() => api.telegramBot.start.mutate())}>

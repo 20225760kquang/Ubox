@@ -191,7 +191,7 @@ export default function MemoryPage(): React.ReactNode {
   }, [load])
 
   return (
-    <Page title="Memory" description={t('Những gì Ubox nhớ về bạn và về các tài khoản, mang vào mọi cuộc trò chuyện.')}>
+    <Page title="Memory">
       {data && STORES.map((s) => <Store key={s.target} target={s} data={data[s.target]} limit={data.limits[s.target]} reload={load} />)}
     </Page>
   )

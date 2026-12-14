@@ -139,7 +139,7 @@ async function start() {
   let telegramBot: TelegramBot | null = null
   let telegramStatus: BotStatus = { state: 'off' }
   const downloads = new Downloads(
-    () => (settings.get().askDownloadPath ? null : settings.get().downloadDir || app.getPath('downloads')),
+    () => settings.get().downloadDir || null,
     (list) => send('downloads:changed', list)
   )
   const webviews = new Webviews(join(here, '../preload/webview-notify.cjs'), () => settings.get(), (item, service) =>
