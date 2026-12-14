@@ -1,5 +1,6 @@
 import { t } from '../../../../shared/i18n'
 import { useEffect, useRef, useState } from 'react'
+import { Send, SquareStop } from 'lucide-react'
 import type { AppSettings } from '../../../../main/desktop/settings'
 import { api, onEvent } from '../../api'
 import { errorText } from '../../ui/form'
@@ -64,8 +65,8 @@ function Popover({ label, title, children }: { label: string; title: string; chi
 }
 
 /**
- * The message box, laid out like Claude's: pasted images, the text, then one row with the reasoning effort and the
- * send/stop button. The model is chosen in Settings (the list is long); effort is a setting applied from the next message.
+ * The message box, laid out like Claude's: pasted images, the text and the send/stop button, with the model and
+ * reasoning effort in a row under it. The model is chosen in Settings (the list is long); effort is a setting applied from the next message.
  */
 export function Composer({
   busy,
@@ -154,7 +155,7 @@ export function Composer({
           ref={textarea}
           rows={1}
           aria-label={t('Tin nhắn cho trợ lý')}
-          className="block w-full resize-none overflow-y-hidden bg-transparent px-4 pt-3 pb-1 text-sm leading-5 outline-none"
+          className="block min-h-17 w-full resize-none overflow-y-hidden bg-transparent px-4 pt-3 pb-1 text-sm leading-5 outline-none"
           placeholder={t('Hỏi trợ lý…')}
           value={input}
           onChange={(e) => {
@@ -172,42 +173,58 @@ export function Composer({
         />
         <div className="flex items-center gap-1 px-2 pb-2">
           <span className="flex-1" />
-          {s && (
-            <>
-              {/* Shown, not editable here: the provider's list is long, so the model is chosen in Settings */}
-              <span className="max-w-48 truncate px-2 text-xs text-slate-500" title={t('Model: {model} · đổi trong trang Model của trợ lý', { model: s.llmModel })}>
-                {s.llmModel.split('/').pop()}
-              </span>
-              <Popover label={`Effort: ${EFFORTS.find((x) => x.value === s.llmEffort)?.label ?? 'Default'}`} title="Reasoning effort">
-                {(close) => (
-                  <>
-                    <div className="px-2 py-1 text-xs text-slate-400">Effort</div>
-                    {EFFORTS.map((x) => (
-                      <button
-                        key={x.value}
-                        type="button"
-                        className={`w-full rounded px-2 py-1 text-left text-xs hover:bg-slate-100 ${x.value === s.llmEffort ? 'font-semibold text-indigo-700' : ''}`}
-                        onClick={() => {
-                          save({ llmEffort: x.value })
-                          close()
-                        }}
-                      >
-                        {x.label}
-                      </button>
-                    ))}
-                  </>
-                )}
-              </Popover>
-            </>
-          )}
-          {/* Enter sends; only a running reply needs a button, to stop it */}
-          {busy && (
-            <button type="button" className="rounded-lg px-3 py-1.5 text-sm font-medium text-red-600 ring-1 ring-red-200 hover:bg-red-50" onClick={onStop}>
-              {t('Dừng')}
+          {/* One spot for both: send while idle (Enter does too), stop while a reply runs */}
+          {busy ? (
+            <button
+              type="button"
+              aria-label={t('Dừng')}
+              title={t('Dừng')}
+              className="flex size-8 items-center justify-center rounded-full bg-slate-900 text-white hover:bg-slate-700"
+              onClick={onStop}
+            >
+              <SquareStop className="size-4" aria-hidden />
+            </button>
+          ) : (
+            <button
+              type="submit"
+              aria-label={t('Gửi')}
+              title={t('Gửi')}
+              disabled={!input.trim() && !images.length}
+              className="flex size-8 items-center justify-center rounded-full bg-indigo-600 text-white hover:bg-indigo-700 disabled:bg-slate-200 disabled:text-slate-400"
+            >
+              <Send className="size-4" aria-hidden />
             </button>
           )}
         </div>
       </div>
+      {s && (
+        <div className="mx-auto flex max-w-3xl items-center justify-end gap-1 px-2 pt-1.5">
+          {/* Shown, not editable here: the provider's list is long, so the model is chosen in Settings */}
+          <span className="max-w-48 truncate px-2 text-xs text-slate-500" title={t('Model: {model} · đổi trong trang Model của trợ lý', { model: s.llmModel })}>
+            {s.llmModel.split('/').pop()}
+          </span>
+          <Popover label={`Effort: ${EFFORTS.find((x) => x.value === s.llmEffort)?.label ?? 'Default'}`} title="Reasoning effort">
+            {(close) => (
+              <>
+                <div className="px-2 py-1 text-xs text-slate-400">Effort</div>
+                {EFFORTS.map((x) => (
+                  <button
+                    key={x.value}
+                    type="button"
+                    className={`w-full rounded px-2 py-1 text-left text-xs hover:bg-slate-100 ${x.value === s.llmEffort ? 'font-semibold text-indigo-700' : ''}`}
+                    onClick={() => {
+                      save({ llmEffort: x.value })
+                      close()
+                    }}
+                  >
+                    {x.label}
+                  </button>
+                ))}
+              </>
+            )}
+          </Popover>
+        </div>
+      )}
     </form>
   )
 }

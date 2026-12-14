@@ -27,74 +27,48 @@ export function WorkspaceDialog({
   onCreated: (id: string) => void
   onClose: () => void
 }): React.ReactNode {
+  // A workspace id, 'new' for the create form, or null for the list
   const [editing, setEditing] = useState<string | null>(initial ?? null)
   const ws = workspaces.find((w) => w.id === editing)
 
-  if (ws)
+  if (ws || editing === 'new')
     return (
-      <EditWorkspace key={ws.id} ws={ws} workspaces={workspaces} services={services} onChanged={onChanged} onBack={initial ? undefined : () => setEditing(null)} onClose={onClose} />
+      <EditWorkspace
+        key={ws?.id ?? 'new'}
+        ws={ws}
+        workspaces={workspaces}
+        services={services}
+        onChanged={onChanged}
+        onCreated={onCreated}
+        onBack={initial ? undefined : () => setEditing(null)}
+        onClose={onClose}
+      />
     )
 
   return (
     <Dialog title={t('Workspace của bạn')} onClose={onClose}>
-      <WorkspaceList
-        workspaces={workspaces}
-        services={services}
-        onChanged={onChanged}
-        onOpen={setEditing}
-        onCreated={(id) => {
-          onCreated(id)
-          setEditing(id)
-        }}
-      />
+      <WorkspaceList workspaces={workspaces} services={services} onOpen={setEditing} onNew={() => setEditing('new')} />
     </Dialog>
   )
 }
 
-/** Create box and the workspaces with their service counts; shared by the dialog and the Workspaces page. */
+/** The workspaces with their service counts and a button to the create form. */
 export function WorkspaceList({
   workspaces,
   services,
-  onChanged,
   onOpen,
-  onCreated
+  onNew
 }: {
   workspaces: Workspace[]
   services: Service[]
-  onChanged: () => Promise<void>
   onOpen: (id: string) => void
-  onCreated: (id: string) => void
+  onNew: () => void
 }): React.ReactNode {
-  const [name, setName] = useState('')
-  const [error, setError] = useState<string | null>(null)
-
-  const create = async (): Promise<void> => {
-    setError(null)
-    try {
-      const w = await api.workspaces.add.mutate(name.trim())
-      setName('')
-      await onChanged()
-      onCreated(w.id)
-    } catch (e) {
-      setError(errorText(e))
-    }
-  }
-
   return (
     <>
-      <form
-        className="flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (name.trim()) void create()
-        }}
-      >
-        <input data-autofocus aria-label={t('Tên workspace mới')} className={inputClass} placeholder={t('Tên')} maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
-        <Button type="submit" disabled={!name.trim()} className="shrink-0">
-          {t('Tạo workspace')}
-        </Button>
-      </form>
-      {error && <div className="mt-2 text-sm text-red-600">{error}</div>}
+      <Button data-autofocus onClick={onNew}>
+        {t('Tạo workspace')}
+      </Button>
       <ul className="mt-4 divide-y divide-slate-100">
         {workspaces.map((w) => (
           <li key={w.id}>
@@ -110,24 +84,28 @@ export function WorkspaceList({
   )
 }
 
+/** A workspace's name, icon and services; with no `ws` it is the form that creates one. */
 export function EditWorkspace({
   ws,
   workspaces,
   services,
   onChanged,
+  onCreated,
   onBack,
   onClose
 }: {
-  ws: Workspace
+  ws?: Workspace
   workspaces: Workspace[]
   services: Service[]
   onChanged: () => Promise<void>
+  /** A new workspace was made from the form */
+  onCreated?: (id: string) => void
   /** Back to the workspace list it was opened from; none = opened directly, so saving closes the dialog */
   onBack?: () => void
   onClose: () => void
 }): React.ReactNode {
-  const [name, setName] = useState(ws.name)
-  const [icon, setIcon] = useState(ws.icon)
+  const [name, setName] = useState(ws?.name ?? '')
+  const [icon, setIcon] = useState(ws?.icon ?? '')
   const chooseIcon = (file: File | undefined): void => {
     if (!file) return
     setError(null)
@@ -137,33 +115,41 @@ export function EditWorkspace({
   const [flipped, setFlipped] = useState<Record<string, boolean>>({})
   const [adding, setAdding] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const inWs = (s: Service): boolean => flipped[s.id] ?? s.workspaceId === ws.id
+  const inWs = (s: Service): boolean => flipped[s.id] ?? (!!ws && s.workspaceId === ws.id)
   const workspaceName = (id: string | null): string | undefined => workspaces.find((w) => w.id === id)?.name
 
-  const run = async (fn: () => Promise<unknown>): Promise<void> => {
+  const run = async (fn: () => Promise<unknown>, done = onBack ?? onClose): Promise<void> => {
     setError(null)
     try {
       await fn()
       await onChanged()
-      ;(onBack ?? onClose)()
+      done()
     } catch (e) {
       setError(errorText(e))
     }
   }
 
-  const save = (): Promise<void> =>
-    run(async () => {
-      if (name.trim() && name.trim() !== ws.name) await api.workspaces.rename.mutate({ id: ws.id, name: name.trim() })
-      if (icon !== ws.icon) await api.workspaces.setIcon.mutate({ id: ws.id, icon })
-      for (const s of services) {
-        const want = inWs(s) ? ws.id : s.workspaceId === ws.id ? null : s.workspaceId
-        if (want !== s.workspaceId) await api.services.update.mutate({ id: s.id, patch: { workspaceId: want } })
-      }
-    })
+  const save = (): Promise<void> => {
+    let made = ''
+    return run(
+      async () => {
+        const w = ws ?? (await api.workspaces.add.mutate(name.trim()))
+        made = ws ? '' : w.id
+        if (ws && name.trim() !== ws.name) await api.workspaces.rename.mutate({ id: w.id, name: name.trim() })
+        if (icon !== w.icon) await api.workspaces.setIcon.mutate({ id: w.id, icon })
+        for (const s of services) {
+          const want = inWs(s) ? w.id : s.workspaceId === w.id ? null : s.workspaceId
+          if (want !== s.workspaceId) await api.services.update.mutate({ id: s.id, patch: { workspaceId: want } })
+        }
+      },
+      ws ? undefined : () => (onCreated?.(made), onClose())
+    )
+  }
 
   const remove = (): void => {
-    if (confirm(t('Xoá workspace "{name}"? Các dịch vụ trong đó vẫn giữ nguyên.', { name: ws.name }))) void run(() => api.workspaces.remove.mutate(ws.id))
+    if (ws && confirm(t('Xoá workspace "{name}"? Các dịch vụ trong đó vẫn giữ nguyên.', { name: ws.name }))) void run(() => api.workspaces.remove.mutate(ws.id))
   }
+  const title = ws?.name ?? t('Workspace mới')
 
   return (
     <>
@@ -171,27 +157,29 @@ export function EditWorkspace({
         title={
           onBack ? (
             <button onClick={onBack} className="rounded text-slate-500 hover:text-slate-900">
-              {t('Workspace của bạn')} <span className="text-slate-400">/</span> <span className="text-slate-900">{ws.name}</span>
+              {t('Workspace của bạn')} <span className="text-slate-400">/</span> <span className="text-slate-900">{title}</span>
             </button>
           ) : (
-            ws.name
+            title
           )
         }
         onClose={onClose}
         footer={
           <>
-            <Button variant="danger" onClick={remove}>
-              {t('Xoá workspace')}
-            </Button>
+            {ws && (
+              <Button variant="danger" onClick={remove}>
+                {t('Xoá workspace')}
+              </Button>
+            )}
             <Button className="ml-auto" disabled={!name.trim()} onClick={() => void save()}>
-              {t('Lưu workspace')}
+              {ws ? t('Lưu workspace') : t('Tạo workspace')}
             </Button>
           </>
         }
       >
         <label className="block text-sm font-medium text-slate-700">
           {t('Tên')}
-          <input className={`${inputClass} mt-1`} maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
+          <input data-autofocus={!ws || undefined} className={`${inputClass} mt-1`} maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
         </label>
         <div className="mt-4">
           <div className="text-sm font-medium text-slate-700">Icon</div>
@@ -218,7 +206,7 @@ export function EditWorkspace({
         {services.length === 0 && <p className="mt-3 text-sm text-slate-500">{t('Chưa có dịch vụ nào.')}</p>}
         <div className="mt-2 divide-y divide-slate-100">
           {services.map((s) => {
-            const other = s.workspaceId !== ws.id ? workspaceName(s.workspaceId) : undefined
+            const other = s.workspaceId !== ws?.id ? workspaceName(s.workspaceId) : undefined
             return (
               <Switch
                 key={s.id}
@@ -239,9 +227,11 @@ export function EditWorkspace({
       {adding && (
         <AddServiceDialog
           services={services}
-          workspace={ws}
-          onAdded={() => {
+          workspace={ws ?? null}
+          onAdded={(svc) => {
             setAdding(false)
+            // A service added while creating joins the new workspace on save
+            if (!ws) setFlipped((f) => ({ ...f, [svc.id]: true }))
             void onChanged()
           }}
           onClose={() => setAdding(false)}
