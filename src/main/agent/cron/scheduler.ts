@@ -1,11 +1,10 @@
 import { locale, outputLanguage, t } from '../../../shared/i18n'
 import { randomUUID } from 'node:crypto'
 import type { ChatStep, Db, Delivery, Job, JobRun, JobStatus } from '../../desktop/db'
+import { readReport, REPORT, SILENT } from '../../../shared/report'
 import { nextRun, parseDuration, parseSchedule, planDue } from '../../../shared/schedule'
 
 const TICK_MS = 60_000
-/** The reply a run gives when there is nothing worth reporting; written in the cron prompt */
-export const SILENT = '[SILENT]'
 
 export interface JobInput {
   name?: string
@@ -33,12 +32,6 @@ export interface SchedulerDeps {
   /** Tells the user about a report or a failure */
   notify: (job: Job, text: string, isError: boolean) => void
   changed: () => void
-}
-
-
-const isSilent = (reply: string): boolean => {
-  const t = reply.trim()
-  return !t || t === SILENT
 }
 
 /**
@@ -125,9 +118,11 @@ export class Scheduler {
     try {
       const run = await this.d.runAgent(this.agentPrompt(job, note), job)
       steps = run.steps
+      const report = readReport(run.reply)
       if (run.partial) status = 'partial'
-      else if (isSilent(run.reply)) status = 'silent'
-      if (status !== 'silent') output = run.reply.trim()
+      else if (report.silent) status = 'silent'
+      // Kept for a silent run too: the job's page shows why when opened, but nothing is sent
+      output = report.text
     } catch (err) {
       status = 'error'
       error = err instanceof Error ? err.message : String(err)
@@ -159,6 +154,7 @@ export class Scheduler {
     parts.push(`Nhiệm vụ "${job.name}":\n${job.prompt}`)
     // Repeated here, next to the task: a task written in another language otherwise pulls the report into it
     parts.push(`Viết báo cáo bằng ${outputLanguage()}, kể cả khi nhiệm vụ viết bằng ngôn ngữ khác.`)
+    parts.push(`Câu trả lời cuối: chỉ ${SILENT} nếu không có gì mới; nếu có thì dòng đầu là ${REPORT}, dòng sau là một câu kết quả chính, rồi tới chi tiết.`)
     return parts.join('\n\n')
   }
 

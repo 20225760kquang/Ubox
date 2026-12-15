@@ -1,3 +1,4 @@
+import { readJobPrompt } from '../src/shared/cron-templates'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -45,6 +46,10 @@ describe('assistant tools', () => {
       ctx
     )
     expect(created).toMatch(/Đã tạo/)
+    // What only the agent needs stays out of the instruction the user reads, and survives a new instruction
+    await runTool('manage_jobs', JSON.stringify({ action: 'update', job: 'Tóm tắt sáng', notes: 'Dịch vụ dự phòng: id 1d5a' }), ctx)
+    await runTool('manage_jobs', JSON.stringify({ action: 'update', job: 'Tóm tắt sáng', prompt: 'Tóm tắt mail' }), ctx)
+    expect(readJobPrompt(ctx.db.listJobs()[0].prompt)).toMatchObject({ instruction: 'Tóm tắt mail', notes: 'Dịch vụ dự phòng: id 1d5a' })
     expect(await runTool('manage_jobs', JSON.stringify({ action: 'pause', job: 'tóm tắt sáng' }), ctx)).toMatch(/tạm dừng/)
     expect(ctx.db.listJobs()[0]).toMatchObject({ enabled: false, schedule: { kind: 'cron', expr: '0 8 * * *' } })
     expect(await runTool('manage_jobs', JSON.stringify({ action: 'create', schedule: 'khi nào rảnh', prompt: 'x' }), ctx)).toMatch(/Lỗi: Lịch/)

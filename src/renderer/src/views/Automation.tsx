@@ -1,14 +1,16 @@
 import { locale, t } from '../../../shared/i18n'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import * as RSelect from '@radix-ui/react-select'
 import { AlarmClock, CheckCircle2, ChevronDown, Clock, Loader2, FileText, Library, MessageSquare, Pause, Play, Plus, Search, Send, Trash2, X } from 'lucide-react'
 import type { Delivery, Job, JobRun, JobStatus } from '../../../main/desktop/db'
-import { fieldOk, GROUPS, instructionOf, jobPrompt, type CronTemplate, type TemplateField } from '../../../shared/cron-templates'
+import { fieldOk, GROUPS, jobPrompt, readJobPrompt, type CronTemplate, type TemplateField } from '../../../shared/cron-templates'
+import { readReport } from '../../../shared/report'
 import { nextRun, parseDuration, parseSchedule } from '../../../shared/schedule'
 import { CATEGORY_LABEL, recipeOf, type Service } from '../../../shared/recipes'
 import { Button, Dialog, inputClass, ServiceIcon } from '../ui'
 import { api, onEvent } from '../api'
 import { Card, errorText, Page, StatusPill, type Tone } from '../ui/form'
+import { Markdown } from './agent/Markdown'
 import { clockDate, fromFrequency, scheduleText, toFrequency, type Frequency } from './schedule-text'
 
 type JobView = Job & { running: boolean; services: string[] }
@@ -17,13 +19,11 @@ const paused = (): string => (locale().startsWith('vi') ? 'Tạm dừng' : 'Paus
 
 const STATUS: Record<JobStatus, [string, Tone]> = {
   ok: ['Đã báo cáo', 'ok'],
-  silent: ['Không có gì đáng báo', 'mute'],
+  silent: ['Không có gì mới', 'mute'],
   partial: ['Chưa xong', 'warn'],
   no_change: ['Không có bài mới', 'mute'],
   error: ['Lỗi', 'bad']
 }
-
-const time = (ms: number | null): string => (ms ? new Date(ms).toLocaleString(locale()) : '—')
 
 export function StatusBadge({ status }: { status: JobStatus | null }): React.ReactNode {
   if (!status) return <StatusPill>{t('chưa chạy')}</StatusPill>
@@ -525,7 +525,10 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
   )
 }
 
-/** A job's reports, newest first, as a timeline. */
+/**
+ * A job's runs, newest first: when, how it went and the one line that matters; a run opens to its full report.
+ * The stored text goes through readReport again for runs made before it existed ("…long reasoning… [SILENT]").
+ */
 export function Runs({ jobId }: { jobId: string }): React.ReactNode {
   const [runs, setRuns] = useState<JobRun[] | null>(null)
   useEffect(() => {
@@ -536,25 +539,56 @@ export function Runs({ jobId }: { jobId: string }): React.ReactNode {
   if (!runs) return null
   if (!runs.length) return <p className="text-sm text-slate-400">{t('Chưa có lần chạy nào.')}</p>
   return (
-    <ol className="space-y-1">
-      {runs.map((r) => (
-        <li key={r.id} className="grid gap-x-4 gap-y-1 py-2 text-sm sm:grid-cols-[9rem_1fr]">
-          <time className="text-slate-500 tabular-nums">{time(r.startedAt)}</time>
-          <div className="min-w-0 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <StatusBadge status={r.status} />
-              <span className="text-xs text-slate-500">
-                {t('{n} giây', {
-                  n: Math.max(1, Math.round((r.finishedAt - r.startedAt) / 1000))
-                })}
-              </span>
-              {r.note && <span className="text-xs text-amber-800">{r.note}</span>}
+    <div className="divide-y divide-slate-200 rounded-lg bg-white text-sm ring-1 ring-slate-200">
+      {runs.map((r) => {
+        const { silent, text, headline, body } = readReport(r.output)
+        const quiet = r.status === 'silent' || (r.status === 'ok' && silent)
+        return (
+          <details key={r.id} className="group">
+            <summary className="flex cursor-pointer list-none items-start gap-3 px-3 py-2.5 hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
+              <time className="w-32 shrink-0 text-slate-500 tabular-nums">{clockDate(r.startedAt)}</time>
+              {r.status === 'ok' && !quiet ? null : <StatusBadge status={quiet ? 'silent' : r.status} />}
+              <span className="line-clamp-2 min-w-0 flex-1 text-slate-800 group-open:line-clamp-none">{!quiet && headline}</span>
+              <ChevronDown className="mt-0.5 size-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" aria-hidden />
+            </summary>
+            <div className="space-y-2 px-3 pb-3 text-slate-700 sm:pl-[9.5rem]">
+              {(quiet ? text : body) && <Markdown text={quiet ? text : body} done />}
+              <p className="text-xs text-slate-500">
+                {[r.note, t('Chạy trong {n} giây', { n: Math.max(1, Math.round((r.finishedAt - r.startedAt) / 1000)) })].filter(Boolean).join(' · ')}
+              </p>
             </div>
-            {r.output && <p className="whitespace-pre-wrap text-slate-700">{r.output}</p>}
-          </div>
-        </li>
+          </details>
+        )
+      })}
+    </div>
+  )
+}
+
+/** A job's task as the form had it: what was chosen, then the instruction, without what is only for the agent. */
+function JobTask({ prompt }: { prompt: string }): React.ReactNode {
+  const [all, setAll] = useState(false)
+  const { context, instruction } = readJobPrompt(prompt)
+  // Jobs made in a chat may carry service ids, which say nothing to the user
+  const text = instruction.replace(/\s*\(id [0-9a-f-]{36}\)/g, '')
+  const long = text.length > 300
+  return (
+    <dl className="grid gap-x-4 gap-y-1.5 text-sm sm:grid-cols-[8rem_1fr]">
+      {context.map(([label, value]) => (
+        <Fragment key={label}>
+          <dt className="text-slate-500">{label}</dt>
+          <dd className="min-w-0 break-words text-slate-800">{value.replace(/^dịch vụ "(.*)"(?: \([^)]*\))?$/, '$1')}</dd>
+        </Fragment>
       ))}
-    </ol>
+      <dt className="text-slate-500">{t('Nhiệm vụ')}</dt>
+      <dd className="min-w-0 text-slate-800">
+        <p className={`break-words whitespace-pre-wrap ${long && !all ? 'line-clamp-2' : ''}`}>{text}</p>
+        {long && (
+          <button type="button" className="font-medium text-indigo-700 hover:underline" aria-expanded={all} onClick={() => setAll(!all)}>
+            {all ? t('Thu gọn') : t('Xem thêm')}
+          </button>
+        )}
+      </dd>
+    </dl>
   )
 }
 
@@ -643,16 +677,13 @@ function JobRow({
                 {t('Xoá')}
               </Button>
             </div>
-            <p className="rounded-lg bg-white p-3 text-sm whitespace-pre-wrap text-slate-700 ring-1 ring-slate-200">{instructionOf(j.prompt)}</p>
+            <JobTask prompt={j.prompt} />
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-slate-500">
               {j.expiresAt && (
                 <span>
-                  {t('Dừng lúc:')} {time(j.expiresAt)}
+                  {t('Dừng lúc:')} {clockDate(j.expiresAt)}
                 </span>
               )}
-              <span>
-                {t('Lần gần nhất:')} {time(j.lastRunAt)}
-              </span>
               <span className="flex items-center gap-2">
                 {t('Báo kết quả về')}
                 <DeliverySelect
@@ -674,7 +705,6 @@ function JobRow({
                 </button>
               )}
             </div>
-            {j.lastStatus === 'error' && j.lastError && <p className="text-sm text-red-600">{j.lastError}</p>}
             <Runs jobId={j.id} />
           </td>
         </tr>

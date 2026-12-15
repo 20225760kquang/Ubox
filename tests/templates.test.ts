@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BUILTIN_TEMPLATES, checkTemplate, fieldOk, GROUPS, instructionOf, jobPrompt } from '../src/shared/cron-templates'
+import { BUILTIN_TEMPLATES, checkTemplate, fieldOk, GROUPS, jobPrompt, readJobPrompt } from '../src/shared/cron-templates'
 import { EN } from '../src/shared/i18n-en'
 import { parseSchedule } from '../src/shared/schedule'
 
@@ -18,7 +18,7 @@ describe('cron templates', () => {
     expect(new Set(BUILTIN_TEMPLATES.map((x) => x.group))).toEqual(new Set(GROUPS.map(([g]) => g)))
   })
 
-  it("a job's task is what the user chose, the instruction, then the agent's notes; the job page drops the notes", () => {
+  it("a job's task is what the user chose, the instruction, then the agent's notes; and it reads back into the same parts", () => {
     const task = jobPrompt('  Theo dõi tương tác của bài đăng.  ', 'Chỉ đọc.', [
       ['Nền tảng', 'dịch vụ "Facebook 2" (Facebook)'],
       ['Chỉ tìm trong group hoặc trang', ' '],
@@ -28,10 +28,16 @@ describe('cron templates', () => {
       'Thông tin người dùng đã chọn cho việc này (dùng đúng dịch vụ và link dưới đây):\n- Nền tảng: dịch vụ "Facebook 2" (Facebook)\n- Link bài post: https://facebook.com/p/1' +
         '\n\nTheo dõi tương tác của bài đăng.\n\n--- Hướng dẫn cho agent ---\nChỉ đọc.'
     )
-    expect(instructionOf(task)).not.toMatch(/Hướng dẫn cho agent|Chỉ đọc/)
-    expect(instructionOf(task)).toMatch(/https:\/\/facebook.com\/p\/1\n\nTheo dõi tương tác của bài đăng\.$/)
+    expect(readJobPrompt(task)).toEqual({
+      context: [
+        ['Nền tảng', 'dịch vụ "Facebook 2" (Facebook)'],
+        ['Link bài post', 'https://facebook.com/p/1']
+      ],
+      instruction: 'Theo dõi tương tác của bài đăng.',
+      notes: 'Chỉ đọc.'
+    })
     expect(jobPrompt(' Tự viết ')).toBe('Tự viết')
-    expect(instructionOf('Tự viết')).toBe('Tự viết')
+    expect(readJobPrompt('Tự viết\n\nhai đoạn')).toEqual({ context: [], instruction: 'Tự viết\n\nhai đoạn', notes: '' })
   })
 
   it('a field is usable when filled, or empty and optional; a link must be https', () => {

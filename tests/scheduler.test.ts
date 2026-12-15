@@ -47,6 +47,19 @@ describe('Scheduler', () => {
     expect(t.deps.notify).not.toHaveBeenCalled()
   })
 
+  it('sends nothing when [SILENT] comes after the reasoning, and only the report when there is one', async () => {
+    const t = setup()
+    const job = t.s.create({ prompt: 'Tổng hợp group', schedule: 'every day at 9am' })
+    vi.mocked(t.deps.runAgent).mockResolvedValue({ reply: 'Kết quả tìm kiếm xác nhận: đã báo đủ 9 bài.\n\nKhông có gì đáng báo thêm.\n\n[SILENT]' })
+    await t.s.runNow(job.id)
+    expect(t.deps.notify).not.toHaveBeenCalled()
+    expect(t.db.listJobRuns(job.id)[0]).toMatchObject({ status: 'silent', output: 'Kết quả tìm kiếm xác nhận: đã báo đủ 9 bài.\n\nKhông có gì đáng báo thêm.' })
+
+    vi.mocked(t.deps.runAgent).mockResolvedValue({ reply: 'Đã đủ dữ liệu, viết báo cáo.\n\n[REPORT]\n2 bài mới về TOEIC\n\n1. An: hỏi chỗ học\nhttps://a.vn/1' })
+    await t.s.runNow(job.id)
+    expect(t.deps.notify).toHaveBeenCalledExactlyOnceWith(expect.anything(), '2 bài mới về TOEIC\n\n1. An: hỏi chỗ học\nhttps://a.vn/1', false)
+  })
+
   it('reports each run, and alerts once per failure streak', async () => {
     const t = setup()
     const job = t.s.create({ name: 'Mail sáng', prompt: 'Mở Gmail, tóm tắt mail chưa đọc', schedule: 'every day at 8am' })

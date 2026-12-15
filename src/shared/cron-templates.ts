@@ -147,6 +147,8 @@ export const BUILTIN_TEMPLATES: CronTemplate[] = [
   }
 ]
 
+/** Heads what the user chose in the form, at the top of a job's task */
+const CONTEXT_HEADING = 'Thông tin người dùng đã chọn cho việc này (dùng đúng dịch vụ và link dưới đây):'
 /** Heads the agent's part of a job's task; the job's page shows only what comes before it */
 const NOTES_HEADING = '--- Hướng dẫn cho agent ---'
 
@@ -157,7 +159,7 @@ const NOTES_HEADING = '--- Hướng dẫn cho agent ---'
 export function jobPrompt(instruction: string, notes?: string, context: [string, string][] = []): string {
   const given = context.filter(([, v]) => v.trim())
   return [
-    given.length ? `Thông tin người dùng đã chọn cho việc này (dùng đúng dịch vụ và link dưới đây):\n${given.map(([k, v]) => `- ${k}: ${v.trim()}`).join('\n')}` : '',
+    given.length ? `${CONTEXT_HEADING}\n${given.map(([k, v]) => `- ${k}: ${v.trim()}`).join('\n')}` : '',
     instruction.trim(),
     notes?.trim() ? `${NOTES_HEADING}\n${notes.trim()}` : ''
   ]
@@ -169,8 +171,20 @@ export function jobPrompt(instruction: string, notes?: string, context: [string,
 export const fieldOk = (f: TemplateField, value = ''): boolean =>
   value.trim() ? f.kind !== 'url' || /^https:\/\/\S+\.\S+$/.test(value.trim()) : !!f.optional
 
-/** The user's instruction of a job's task, without the notes for the agent. */
-export const instructionOf = (prompt: string): string => prompt.split(`\n\n${NOTES_HEADING}`)[0]
+/** A job's task taken apart again, the reverse of jobPrompt: the job's page shows it as the form did. */
+export function readJobPrompt(prompt: string): { instruction: string; notes: string; context: [string, string][] } {
+  const [task, notes = ''] = prompt.split(`\n\n${NOTES_HEADING}\n`)
+  if (!task.startsWith(`${CONTEXT_HEADING}\n`)) return { instruction: task, notes, context: [] }
+  const [given, ...rest] = task.split('\n\n')
+  const context = given
+    .split('\n')
+    .slice(1)
+    .map((l): [string, string] => {
+      const at = l.indexOf(': ')
+      return [l.slice(2, at), l.slice(at + 2)]
+    })
+  return { instruction: rest.join('\n\n'), notes, context }
+}
 
 const KINDS: TemplateField['kind'][] = ['service', 'text', 'url']
 const CATEGORIES: Recipe['category'][] = ['social', 'email', 'message', 'custom']
