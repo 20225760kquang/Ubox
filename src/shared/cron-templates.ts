@@ -28,13 +28,16 @@ export interface CronTemplate {
 /** One thing the form asks for, like Hermes' blueprint slots. Labels are Vietnamese, shown through t(). */
 export interface TemplateField {
   key: string
-  /** `service`: one of the user's services (of `category`, when set); `url`: an https link */
-  kind: 'service' | 'text' | 'url'
+  /** `service`: one of the user's services (of `category`, when set); `url`: an https link; `count`: at most how many results, 1 to MAX_COUNT */
+  kind: 'service' | 'text' | 'url' | 'count'
   label: string
   category?: Recipe['category']
   placeholder?: string
   optional?: boolean
 }
+
+/** The most results a `count` field allows: more means long runs and reports nobody reads */
+export const MAX_COUNT = 50
 
 const service = (category: Recipe['category']): TemplateField => ({ key: 'service', kind: 'service', label: 'Nền tảng', category })
 
@@ -59,9 +62,12 @@ export const BUILTIN_TEMPLATES: CronTemplate[] = [
     fields: [
       service('social'),
       { key: 'topic', kind: 'text', label: 'Chủ đề', placeholder: 'Vd. học bổng thạc sĩ ngành Khoa học máy tính' },
-      { key: 'scope', kind: 'url', label: 'Chỉ tìm trong group hoặc trang', placeholder: 'https://…', optional: true }
+      { key: 'scope', kind: 'url', label: 'Chỉ tìm trong group hoặc trang', placeholder: 'https://…', optional: true },
+      { key: 'count', kind: 'count', label: 'Số bài tối đa mỗi lần' }
     ],
-    notes: 'Ghi rõ group hoặc trang nơi bài được đăng nếu có. Bỏ qua quảng cáo và bài được tài trợ.',
+    notes:
+      'Ghi rõ group hoặc trang nơi bài được đăng nếu có. Bỏ qua quảng cáo và bài được tài trợ. ' +
+      'Đủ số bài tối đa thì dừng tìm ngay và báo cáo, không đọc thêm. Cuộn 3 lần liền mà không có thêm bài đúng chủ đề thì cũng dừng, báo số bài đã có.',
     schedule: 'every 3h',
     builtIn: true
   },
@@ -167,9 +173,14 @@ export function jobPrompt(instruction: string, notes?: string, context: [string,
     .join('\n\n')
 }
 
-/** Whether a field's value can be used: filled unless optional, and an https link for `url`. */
-export const fieldOk = (f: TemplateField, value = ''): boolean =>
-  value.trim() ? f.kind !== 'url' || /^https:\/\/\S+\.\S+$/.test(value.trim()) : !!f.optional
+/** Whether a field's value can be used: filled unless optional, an https link for `url`, a whole number for `count`. */
+export const fieldOk = (f: TemplateField, value = ''): boolean => {
+  const v = value.trim()
+  if (!v) return !!f.optional
+  if (f.kind === 'url') return /^https:\/\/\S+\.\S+$/.test(v)
+  if (f.kind === 'count') return /^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= MAX_COUNT
+  return true
+}
 
 /** A job's task taken apart again, the reverse of jobPrompt: the job's page shows it as the form did. */
 export function readJobPrompt(prompt: string): { instruction: string; notes: string; context: [string, string][] } {
@@ -186,7 +197,7 @@ export function readJobPrompt(prompt: string): { instruction: string; notes: str
   return { instruction: rest.join('\n\n'), notes, context }
 }
 
-const KINDS: TemplateField['kind'][] = ['service', 'text', 'url']
+const KINDS: TemplateField['kind'][] = ['service', 'text', 'url', 'count']
 const CATEGORIES: Recipe['category'][] = ['social', 'email', 'message', 'custom']
 
 /** A saved template's field as main stores it: only known kinds and categories, short strings. */

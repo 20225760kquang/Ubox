@@ -617,6 +617,8 @@ export const EN: Record<string, string> = {
   "Chủ đề": "Topic",
   "Chỉ tìm trong group hoặc trang": "Only search in this group or page",
   "Link bài post": "Post link",
+  "Số bài tối đa mỗi lần": "Most posts per run",
+  "Nhập số từ 1 đến {max}": "Enter a number from 1 to {max}",
   "Nền tảng thực hiện": "Platform to use",
   "Chủ đề cần tìm": "Topic to find",
   "Link bài post muốn theo dõi": "Post to track",

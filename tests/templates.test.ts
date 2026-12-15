@@ -40,12 +40,15 @@ describe('cron templates', () => {
     expect(readJobPrompt('Tự viết\n\nhai đoạn')).toEqual({ context: [], instruction: 'Tự viết\n\nhai đoạn', notes: '' })
   })
 
-  it('a field is usable when filled, or empty and optional; a link must be https', () => {
+  it('a field is usable when filled, or empty and optional; a link must be https, a count a whole number in range', () => {
     const url = { key: 'url', kind: 'url', label: 'Link' } as const
     expect(fieldOk(url, 'https://facebook.com/p/1')).toBe(true)
     expect([fieldOk(url, 'facebook.com/p/1'), fieldOk(url, 'http://x.com'), fieldOk(url, ' ')]).toEqual([false, false, false])
     expect(fieldOk({ ...url, optional: true }, '')).toBe(true)
     expect(fieldOk({ key: 'service', kind: 'service', label: 'Nền tảng' }, '')).toBe(false)
+    const count = { key: 'count', kind: 'count', label: 'Số bài' } as const
+    expect(['1', '10', '50'].every((v) => fieldOk(count, v))).toBe(true)
+    expect(['', '0', '51', '-5', '2.5', '1e1'].some((v) => fieldOk(count, v))).toBe(false)
   })
 
   it('a saved template is trimmed, gets its own id, keeps its notes, and needs a name, a task and a schedule', () => {

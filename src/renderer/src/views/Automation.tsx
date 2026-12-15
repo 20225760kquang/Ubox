@@ -1,9 +1,9 @@
 import { locale, t } from '../../../shared/i18n'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import * as RSelect from '@radix-ui/react-select'
 import { AlarmClock, CheckCircle2, ChevronDown, Clock, Loader2, FileText, Library, MessageSquare, Pause, Play, Plus, Search, Send, Trash2, X } from 'lucide-react'
 import type { Delivery, Job, JobRun, JobStatus } from '../../../main/desktop/db'
-import { BUILTIN_TEMPLATES, fieldOk, GROUPS, jobPrompt, readJobPrompt, type CronTemplate, type TemplateField } from '../../../shared/cron-templates'
+import { BUILTIN_TEMPLATES, fieldOk, GROUPS, jobPrompt, MAX_COUNT, readJobPrompt, type CronTemplate, type TemplateField } from '../../../shared/cron-templates'
 import { EN } from '../../../shared/i18n-en'
 import { readReport } from '../../../shared/report'
 import { nextRun, parseDuration, parseSchedule } from '../../../shared/schedule'
@@ -225,8 +225,8 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
     setPrompt(x ? (x.builtIn ? t(x.prompt) : x.prompt) : '')
     setFreq(toFrequency(x?.schedule ?? DEFAULT_SCHEDULE))
     setDuration(x?.duration ?? '')
-    // A platform is picked already: the first of the user's services that fits
-    setValues(Object.fromEntries((x?.fields ?? []).flatMap((f) => (f.kind === 'service' ? [[f.key, servicesFor(f).flat()[0]?.id ?? '']] : []))))
+    // Filled in already: the platform, with the first of the user's services that fits, and how many results
+    setValues(Object.fromEntries((x?.fields ?? []).map((f) => [f.key, f.kind === 'service' ? (servicesFor(f).flat()[0]?.id ?? '') : f.kind === 'count' ? '10' : ''])))
     setError(null)
     setNote(null)
   }
@@ -403,8 +403,9 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
                   {f.kind !== 'service' ? (
                     <input
                       id={`cron-field-${f.key}`}
-                      type={f.kind === 'url' ? 'url' : 'text'}
-                      className={inputClass}
+                      type={f.kind === 'url' ? 'url' : f.kind === 'count' ? 'number' : 'text'}
+                      {...(f.kind === 'count' && { min: 1, max: MAX_COUNT })}
+                      className={f.kind === 'count' ? sized('w-28') : inputClass}
                       placeholder={f.placeholder ? t(f.placeholder) : ''}
                       value={v}
                       onChange={(e) => set(e.target.value)}
@@ -417,6 +418,7 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
                     </p>
                   )}
                   {f.kind === 'url' && v.trim() && !fieldOk(f, v) && <p className="text-xs text-red-600">{t('Link cần bắt đầu bằng https://')}</p>}
+                  {f.kind === 'count' && !fieldOk(f, v) && <p className="text-xs text-red-600">{t('Nhập số từ 1 đến {max}', { max: MAX_COUNT })}</p>}
                 </div>
               )
             })}
@@ -570,7 +572,8 @@ const SHOWN: Record<string, string> = {
   'Nền tảng': 'Nền tảng thực hiện',
   'Chủ đề': 'Chủ đề cần tìm',
   'Link bài post': 'Link bài post muốn theo dõi',
-  'Chỉ tìm trong group hoặc trang': 'Chỉ tìm trong group hoặc trang'
+  'Chỉ tìm trong group hoặc trang': 'Chỉ tìm trong group hoặc trang',
+  'Số bài tối đa mỗi lần': 'Số bài tối đa mỗi lần'
 }
 /** A template's text stored in either language, in the language of the app now; the user's own text as is */
 const inAppLanguage = (text: string, known: string[]): string => {
@@ -578,20 +581,26 @@ const inAppLanguage = (text: string, known: string[]): string => {
   return vi ? t(SHOWN[vi] ?? vi) : text
 }
 
-/** A job's task as plain text: the instruction as the form had it, then a line for each field the user filled. */
+/** A job's task as one running text: the instruction as the form had it, then each field, the user's value in bold. */
 function JobTask({ prompt }: { prompt: string }): React.ReactNode {
   const [all, setAll] = useState(false)
   const { context, instruction } = readJobPrompt(prompt)
-  const text = [
-    // Jobs made in a chat may carry service ids, which say nothing to the user
-    inAppLanguage(instruction, BUILTIN_TEMPLATES.map((x) => x.prompt)).replace(/\s*\(id [0-9a-f-]{36}\)/g, ''),
-    ...context.map(([label, value]) => `${inAppLanguage(label, Object.keys(SHOWN))}: ${value.replace(/^dịch vụ "(.*)"(?: \([^)]*\))?$/, '$1')}`)
-  ].join('\n')
+  // Jobs made in a chat may carry service ids, which say nothing to the user
+  const text = inAppLanguage(instruction, BUILTIN_TEMPLATES.map((x) => x.prompt)).replace(/\s*\(id [0-9a-f-]{36}\)/g, '')
   // Every built-in template fits; only the long tasks an assistant wrote in a chat are folded
   const long = instruction.length > 500
   return (
     <div className="text-sm text-slate-800">
-      <p className={`break-words whitespace-pre-wrap ${long && !all ? 'line-clamp-3' : ''}`}>{text}</p>
+      <p className={`break-words whitespace-pre-wrap ${long && !all ? 'line-clamp-3' : ''}`}>
+        {text}
+        {context.length > 0 && !/[.!?…]$/.test(text) && '.'}
+        {context.map(([label, value]) => (
+          <Fragment key={label}>
+            {' '}
+            {inAppLanguage(label, Object.keys(SHOWN))}: <strong className="font-semibold">{value.replace(/^dịch vụ "(.*)"(?: \([^)]*\))?$/, '$1')}</strong>.
+          </Fragment>
+        ))}
+      </p>
       {long && (
         <button type="button" className="font-medium text-indigo-700 hover:underline" aria-expanded={all} onClick={() => setAll(!all)}>
           {all ? t('Thu gọn') : t('Xem thêm')}
