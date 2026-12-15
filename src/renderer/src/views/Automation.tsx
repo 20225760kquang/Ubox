@@ -160,6 +160,46 @@ function ServicePicker({
   )
 }
 
+/** What makes a task cheap and useful, each with words to copy; from runs that wandered for lack of them */
+const PROMPT_TIPS: [string, string][] = [
+  ['Chỉ rõ nơi cần xem', 'Tên dịch vụ và link group, trang hoặc bài post, để agent không phải tự đi tìm.'],
+  ['Giới hạn số kết quả', 'Vd. "lấy tối đa 5 bài mới nhất".'],
+  ['Giới hạn thời gian', 'Vd. "chỉ lấy bài đăng trong 24 giờ qua".'],
+  ['Nói khi nào dừng', 'Vd. "cuộn 3 lần liền không có bài đúng chủ đề thì dừng". Thiếu câu này agent có thể tìm rất lâu.'],
+  ['Nói rõ cần báo gì', 'Vd. "mỗi bài một dòng: người đăng, ý chính, link".'],
+  ['Nói khi nào không cần báo', 'Vd. "không có gì mới thì không cần báo".'],
+  ['Mỗi job một việc', 'Nhiều việc thì tách thành nhiều job, dễ theo dõi và dễ sửa hơn.'],
+  ['Chọn tần suất vừa đủ', 'Chạy mỗi giờ là 24 lần mỗi ngày, tốn hơn nhiều so với chạy một lần.']
+]
+
+function PromptGuide(): React.ReactNode {
+  return (
+    <div className="space-y-4 text-sm">
+      <ul className="list-disc space-y-2 pl-5 text-slate-600 marker:text-slate-400">
+        {PROMPT_TIPS.map(([tip, how]) => (
+          <li key={tip}>
+            <strong className="font-semibold text-slate-800">{t(tip)}.</strong> {t(how)}
+          </li>
+        ))}
+      </ul>
+      <dl className="space-y-3 border-t border-slate-200 pt-4">
+        <div>
+          <dt className="font-semibold text-slate-800">{t('Chưa rõ, dễ tốn')}</dt>
+          <dd className="text-slate-600">{t('Tìm bài về kí túc xá.')}</dd>
+        </div>
+        <div>
+          <dt className="font-semibold text-slate-800">{t('Rõ ràng, tiết kiệm')}</dt>
+          <dd className="text-slate-600">
+            {t(
+              'Mở group https://www.facebook.com/groups/abc trên Facebook, tìm bài về kí túc xá đăng trong 7 ngày qua, lấy tối đa 5 bài. Cuộn 3 lần liền không có bài đúng chủ đề thì dừng. Mỗi bài một dòng: người đăng, ý chính, link. Không có bài mới thì không cần báo.'
+            )}
+          </dd>
+        </div>
+      </dl>
+    </div>
+  )
+}
+
 /** "New job" as a panel on the right: start blank or from a template, then the task, how often, where reports go. */
 function JobDrawer({ job, onClose, onSaved }: { /** The job to edit; none makes a new one */ job?: Job; onClose: () => void; onSaved: (job: { id: string; name: string }) => void }): React.ReactNode {
   /** The edited job as the form had it. Taken once: the list reloads every 30 s and must not undo what is being typed */
@@ -379,6 +419,13 @@ function JobDrawer({ job, onClose, onSaved }: { /** The job to edit; none makes 
           </div>
         )}
 
+        {start === null && (
+          <section className="space-y-3 rounded-xl bg-slate-100 p-4">
+            <h3 className={heading}>{t('Viết nhiệm vụ thế nào để job chạy nhanh và ít tốn')}</h3>
+            <PromptGuide />
+          </section>
+        )}
+
         {start === 'template' &&
           (tpl ? (
             <p className="text-xs text-slate-500">
@@ -440,6 +487,18 @@ function JobDrawer({ job, onClose, onSaved }: { /** The job to edit; none makes 
                 onChange={(e) => setPrompt(e.target.value)}
               />
             </label>
+            {/* The tips stay at hand while a task is written from scratch; a template already words its own */}
+            {start === 'blank' && !saved && (
+              <details className="group rounded-xl bg-slate-100 px-4 py-3">
+                <summary className={`flex cursor-pointer list-none items-center justify-between [&::-webkit-details-marker]:hidden ${heading}`}>
+                  {t('Gợi ý viết nhiệm vụ')}
+                  <ChevronDown className="size-4 text-slate-500 transition-transform group-open:rotate-180" aria-hidden />
+                </summary>
+                <div className="mt-3">
+                  <PromptGuide />
+                </div>
+              </details>
+            )}
             <div className="space-y-1.5">
               <label htmlFor="cron-frequency" className={`block ${heading}`}>
                 {t('Tần suất')}
