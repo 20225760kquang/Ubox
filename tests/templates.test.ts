@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BUILTIN_TEMPLATES, checkTemplate, fieldOk, GROUPS, jobPrompt, readJobPrompt } from '../src/shared/cron-templates'
+import { BUILTIN_TEMPLATES, checkTemplate, fieldOk, GROUPS, jobFields, jobPrompt, readJobPrompt } from '../src/shared/cron-templates'
 import { EN } from '../src/shared/i18n-en'
 import { parseSchedule } from '../src/shared/schedule'
 
@@ -38,6 +38,23 @@ describe('cron templates', () => {
     })
     expect(jobPrompt(' Tự viết ')).toBe('Tự viết')
     expect(readJobPrompt('Tự viết\n\nhai đoạn')).toEqual({ context: [], instruction: 'Tự viết\n\nhai đoạn', notes: '' })
+  })
+
+  it("a saved job's form comes back: its template's fields from labels in either language, with what it lacked left open", () => {
+    const back = (context: [string, string][]) => jobFields(context).map(({ field, value }) => [field.key, field.kind, value])
+    // Made in English before the count field existed, without the optional link
+    expect(back([['Platform', 'dịch vụ "FPT Chat"'], ['Topic', 'Kí túc xá']])).toEqual([
+      ['service', 'service', 'dịch vụ "FPT Chat"'],
+      ['topic', 'text', 'Kí túc xá'],
+      ['scope', 'url', undefined],
+      ['count', 'count', undefined]
+    ])
+    expect(back([['Nền tảng', 'dịch vụ "Gmail 2" (Gmail)']])).toEqual([['service', 'service', 'dịch vụ "Gmail 2" (Gmail)']])
+    expect(back([['Nguồn', 'dịch vụ "X"'], ['Trang', 'https://a.vn']])).toEqual([
+      ['field0', 'service', 'dịch vụ "X"'],
+      ['field1', 'url', 'https://a.vn']
+    ])
+    expect(jobFields([])).toEqual([])
   })
 
   it('a field is usable when filled, or empty and optional; a link must be https, a count a whole number in range', () => {

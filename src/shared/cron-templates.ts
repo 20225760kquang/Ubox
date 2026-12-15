@@ -1,4 +1,5 @@
 import { t } from './i18n'
+import { EN } from './i18n-en'
 import type { Recipe } from './recipes'
 
 /**
@@ -195,6 +196,26 @@ export function readJobPrompt(prompt: string): { instruction: string; notes: str
       return [l.slice(2, at), l.slice(at + 2)]
     })
   return { instruction: rest.join('\n\n'), notes, context }
+}
+
+const SERVICE_VALUE = /^dịch vụ "(.*)"(?: \([^)]*\))?$/
+/** A context value as the user knows it: a service by its name alone. */
+export const shownValue = (value: string): string => value.replace(SERVICE_VALUE, '$1')
+
+/**
+ * The form fields a saved job was made with, to edit it: those of the smallest built-in template having every label of
+ * its context (stored in either language), else one per label, its kind read from the value. Services are offered
+ * without a category: the template is a guess, and the job's own service must be in the list.
+ */
+export function jobFields(context: [string, string][]): { field: TemplateField; value: string | undefined }[] {
+  const named = (f: TemplateField, label: string): boolean => f.label === label || EN[f.label] === label
+  const fields = BUILTIN_TEMPLATES.map((x) => x.fields ?? [])
+    .filter((fs) => context.length > 0 && context.every(([label]) => fs.some((f) => named(f, label))))
+    .sort((a, b) => a.length - b.length)[0]
+  const kindOf = (v: string): TemplateField['kind'] => (SERVICE_VALUE.test(v) ? 'service' : v.startsWith('https://') ? 'url' : 'text')
+  return fields
+    ? fields.map((f) => ({ field: { ...f, category: undefined }, value: context.find(([label]) => named(f, label))?.[1] }))
+    : context.map(([label, value], i) => ({ field: { key: `field${i}`, kind: kindOf(value), label }, value }))
 }
 
 const KINDS: TemplateField['kind'][] = ['service', 'text', 'url', 'count']

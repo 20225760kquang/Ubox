@@ -188,6 +188,8 @@ export default function Assistant({ target }: { target: AgentTarget | null }): R
   const [current, setCurrent] = useState<string | null>(null)
   const [view, setView] = useState<AgentSection | 'all'>('chat')
   const [cronFocus, setCronFocus] = useState<string | undefined>()
+  /** Clicking Scheduled in the sidebar always lands on the list, also from a job's page */
+  const [cronVisit, setCronVisit] = useState(0)
   useEffect(() => {
     if (!target) return
     setView(target.section)
@@ -328,7 +330,10 @@ export default function Assistant({ target }: { target: AgentTarget | null }): R
                     // While a reply is streaming it just returns to that conversation.
                     if (x.id === 'chat' && !busy) return void open(null)
                     setView(x.id)
-                    if (x.id === 'cron') setCronFocus(undefined)
+                    if (x.id === 'cron') {
+                      setCronFocus(undefined)
+                      setCronVisit(cronVisit + 1)
+                    }
                   }}
                 >
                   <Icon name={x.icon} className="size-4" />
@@ -380,7 +385,7 @@ export default function Assistant({ target }: { target: AgentTarget | null }): R
           ) : view === 'memory' ? (
   <MemoryPage />
           ) : view === 'cron' ? (
-            <Automation key={cronFocus} focusJobId={cronFocus} onOpenConversation={(id) => void open(id)} />
+            <Automation key={`${cronFocus}-${cronVisit}`} focusJobId={cronFocus} onOpenConversation={(id) => void open(id)} />
           ) : view === 'dashboard' ? (
             <DashboardPage
               onOpenConversation={(id) => void open(id)}

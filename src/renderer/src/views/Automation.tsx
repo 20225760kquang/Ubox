@@ -1,9 +1,9 @@
 import { locale, t } from '../../../shared/i18n'
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import * as RSelect from '@radix-ui/react-select'
-import { AlarmClock, CheckCircle2, ChevronDown, Clock, Loader2, FileText, Library, MessageSquare, Pause, Play, Plus, Search, Send, Trash2, X } from 'lucide-react'
+import { AlarmClock, CheckCircle2, ChevronDown, ChevronRight, Clock, Loader2, FileText, Library, Pause, Pencil, Play, Plus, Search, Trash2, X } from 'lucide-react'
 import type { Delivery, Job, JobRun, JobStatus } from '../../../main/desktop/db'
-import { BUILTIN_TEMPLATES, fieldOk, GROUPS, jobPrompt, MAX_COUNT, readJobPrompt, type CronTemplate, type TemplateField } from '../../../shared/cron-templates'
+import { BUILTIN_TEMPLATES, fieldOk, GROUPS, jobFields, jobPrompt, MAX_COUNT, readJobPrompt, shownValue, type CronTemplate, type TemplateField } from '../../../shared/cron-templates'
 import { EN } from '../../../shared/i18n-en'
 import { readReport } from '../../../shared/report'
 import { nextRun, parseDuration, parseSchedule } from '../../../shared/schedule'
@@ -35,25 +35,6 @@ export function StatusBadge({ status }: { status: JobStatus | null }): React.Rea
 const DELIVERY_LABEL: Record<Delivery['channel'], string> = {
   telegram: 'App và Telegram',
   chat: 'Chỉ trong app'
-}
-
-/** Where a job's reports go besides its own conversation (always) and the desktop popup: also Telegram, while the bot runs. */
-function DeliverySelect({ id, value, onChange }: { id: string; value: Delivery['channel']; onChange: (c: Delivery['channel']) => void }): React.ReactNode {
-  return (
-    <select
-      id={id}
-      aria-label={t('Báo kết quả về')}
-      className="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm outline-none focus:border-indigo-500"
-      value={value}
-      onChange={(e) => onChange(e.target.value as Delivery['channel'])}
-    >
-      {(Object.keys(DELIVERY_LABEL) as Delivery['channel'][]).map((c) => (
-        <option key={c} value={c}>
-          {t(DELIVERY_LABEL[c])}
-        </option>
-      ))}
-    </select>
-  )
 }
 
 const PRESETS: [Frequency['kind'], string][] = [
@@ -180,14 +161,23 @@ function ServicePicker({
 }
 
 /** "New job" as a panel on the right: start blank or from a template, then the task, how often, where reports go. */
-function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: (job: { id: string; name: string }) => void }): React.ReactNode {
-  const [start, setStart] = useState<'blank' | 'template' | null>(null)
-  const [tpl, setTpl] = useState<CronTemplate | null>(null)
-  const [name, setName] = useState('')
-  const [prompt, setPrompt] = useState('')
-  const [freq, setFreq] = useState<Frequency>(() => toFrequency(DEFAULT_SCHEDULE))
+function JobDrawer({ job, onClose, onSaved }: { /** The job to edit; none makes a new one */ job?: Job; onClose: () => void; onSaved: (job: { id: string; name: string }) => void }): React.ReactNode {
+  /** The edited job as the form had it. Taken once: the list reloads every 30 s and must not undo what is being typed */
+  const [saved] = useState(() => {
+    if (!job) return null
+    const { instruction, notes, context } = readJobPrompt(job.prompt)
+    const made = jobFields(context)
+    const display = job.schedule?.display ?? DEFAULT_SCHEDULE
+    const text = inAppLanguage(instruction, BUILTIN_TEMPLATES.map((x) => x.prompt))
+    return { job, made, display, tpl: { id: '', name: job.name, description: '', prompt: text, notes, fields: made.map((m) => m.field), schedule: display } satisfies CronTemplate }
+  })
+  const [start, setStart] = useState<'blank' | 'template' | null>(saved ? 'blank' : null)
+  const [tpl, setTpl] = useState<CronTemplate | null>(saved?.tpl ?? null)
+  const [name, setName] = useState(saved?.job.name ?? '')
+  const [prompt, setPrompt] = useState(saved?.tpl.prompt ?? '')
+  const [freq, setFreq] = useState<Frequency>(() => toFrequency(saved?.display ?? DEFAULT_SCHEDULE))
   const [duration, setDuration] = useState('')
-  const [telegram, setTelegram] = useState(false)
+  const [telegram, setTelegram] = useState(saved?.job.deliver.channel === 'telegram')
   const [bot, setBot] = useState(false)
   const [templates, setTemplates] = useState<CronTemplate[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -202,13 +192,19 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
   const loadTemplates = useCallback(() => void api.cronTemplates.list.query().then(setTemplates), [])
   useEffect(() => {
     loadTemplates()
-    void api.services.list.query().then((l) => setServices(l.filter((x) => x.enabled)))
+    void api.services.list.query().then((l) => {
+      const on = l.filter((x) => x.enabled)
+      setServices(on)
+      if (!saved) return
+      const valueOf = (f: TemplateField, v?: string): string => (f.kind === 'service' ? (on.find((x) => x.name === shownValue(v ?? ''))?.id ?? '') : (v ?? (f.kind === 'count' ? '10' : '')))
+      setValues(Object.fromEntries(saved.made.map(({ field, value }) => [field.key, valueOf(field, value)])))
+    })
     // Telegram by default when the bot is running, so reports reach the user away from the computer
     void api.telegramBot.status.query().then((b) => {
       setBot(b.state === 'connected')
-      setTelegram(b.state === 'connected')
+      if (!saved) setTelegram(b.state === 'connected')
     })
-  }, [loadTemplates])
+  }, [loadTemplates, saved])
 
   /**
    * The services a field offers: those of its kind, then the user's own web apps (FPT Chat…), which have no kind and
@@ -244,14 +240,16 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
   }
   // A stop time before the first run makes a job that never runs (e.g. a template's 6h, then "every day")
   let durationError: string | null = null
-  if (duration.trim() && first !== null) {
+  const newSchedule = !saved || schedule !== fromFrequency(toFrequency(saved.display))
+  if (first !== null && (duration.trim() || newSchedule)) {
     try {
-      if (first > openedAt + parseDuration(duration) * 60_000) durationError = t('Job sẽ tự dừng trước lần chạy đầu tiên. Tăng "Tự dừng sau" (mục Nâng cao) hoặc đổi tần suất.')
+      const end = duration.trim() ? openedAt + parseDuration(duration) * 60_000 : saved?.job.expiresAt
+      if (end && first > end) durationError = t('Job sẽ tự dừng trước lần chạy đầu tiên. Tăng "Tự dừng sau" (mục Nâng cao) hoặc đổi tần suất.')
     } catch (e) {
       durationError = errorText(e)
     }
   }
-  const ready = editing && !!prompt.trim() && first !== null && !durationError && fields.every((f) => fieldOk(f, values[f.key]))
+  const ready = editing && !!prompt.trim() && (first !== null || !newSchedule) && !durationError && fields.every((f) => fieldOk(f, values[f.key]))
   /** What the user chose, as the agent reads it at the top of the job's task */
   const context = (): [string, string][] =>
     fields.map((f) => {
@@ -261,18 +259,26 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
       return [t(f.label), x ? `dịch vụ "${x.name}"${x.name === platform ? '' : ` (${platform})`}` : v]
     })
 
-  const create = (): void => {
+  const save = (): void => {
     if (sending.current) return
     sending.current = true
     setBusy(true)
     setError(null)
-    api.jobs.create
-      .mutate({ name, prompt: jobPrompt(prompt, tpl?.notes, context()), schedule, duration, deliver: { channel: telegram ? 'telegram' : 'chat', conversationId: null } })
-      .then(onCreated, (err: unknown) => {
-        sending.current = false
-        setBusy(false)
-        setError(errorText(err))
-      })
+    const task = jobPrompt(prompt, tpl?.notes, context())
+    const input = {
+      // Not left to main, which would name it after the task's first words: those are the fields, not the instruction
+      name: name.trim() || prompt.trim().slice(0, 60),
+      duration,
+      deliver: { channel: telegram ? ('telegram' as const) : ('chat' as const), conversationId: saved?.job.deliver.conversationId ?? null },
+      // Only when changed: a new schedule books a new run, a new task goes through the guardrail model
+      ...(newSchedule && { schedule }),
+      ...(task !== saved?.job.prompt && { prompt: task })
+    }
+    ;(saved ? api.jobs.update.mutate({ id: saved.job.id, patch: input }) : api.jobs.create.mutate(input)).then(onSaved, (err: unknown) => {
+      sending.current = false
+      setBusy(false)
+      setError(errorText(err))
+    })
   }
   const saveTemplate = (): void => {
     setError(null)
@@ -289,7 +295,7 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
     <Dialog
       side
       wide
-      title={t('Tạo job mới')}
+      title={saved ? t('Sửa job') : t('Tạo job mới')}
       onClose={onClose}
       footer={
         <div className="flex w-full flex-col gap-2">
@@ -304,10 +310,10 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
               {note}
             </p>
           )}
-          {editing && first !== null && (
+          {editing && newSchedule && first !== null && (
             <p className="flex items-center justify-end gap-1.5 text-xs text-slate-500">
               <Clock className="size-3.5" aria-hidden />
-              {t('Lần chạy đầu:')} {clockDate(first)}
+              {saved ? t('Lần chạy tới:') : t('Lần chạy đầu:')} {clockDate(first)}
             </p>
           )}
           <div className="flex items-center gap-2">
@@ -319,7 +325,7 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
             </Button>
             <Button type="submit" form="cron-form" disabled={!ready || busy} aria-busy={busy} className="inline-flex items-center gap-1.5">
               {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
-              {busy ? t('Đang tạo…') : t('Tạo job')}
+              {saved ? (busy ? t('Đang lưu…') : t('Lưu thay đổi')) : busy ? t('Đang tạo…') : t('Tạo job')}
             </Button>
           </div>
         </div>
@@ -330,46 +336,48 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
         className="space-y-5"
         onSubmit={(e) => {
           e.preventDefault()
-          if (ready && !busy) create()
+          if (ready && !busy) save()
         }}
       >
-        <div className="space-y-1.5">
-          <span className={heading}>{t('Bắt đầu từ')}</span>
-          <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label={t('Bắt đầu từ')}>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={start === 'blank'}
-              className={startCard(start === 'blank')}
-              onClick={() => {
-                setStart('blank')
-                fill(null)
-              }}
-            >
-              <FileText className="size-5 shrink-0 text-slate-600" aria-hidden />
-              <span>
-                <span className="block text-sm font-semibold">{t('Trống')}</span>
-                <span className="block text-xs text-slate-500">{t('Tự viết nhiệm vụ')}</span>
-              </span>
-            </button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={start === 'template'}
-              className={startCard(start === 'template')}
-              onClick={() => {
-                setStart('template')
-                fill(null)
-              }}
-            >
-              <Library className="size-5 shrink-0 text-slate-600" aria-hidden />
-              <span>
-                <span className="block text-sm font-semibold">Template</span>
-                <span className="block text-xs text-slate-500">{t('Chọn từ template có sẵn')}</span>
-              </span>
-            </button>
+        {!saved && (
+          <div className="space-y-1.5">
+            <span className={heading}>{t('Bắt đầu từ')}</span>
+            <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label={t('Bắt đầu từ')}>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={start === 'blank'}
+                className={startCard(start === 'blank')}
+                onClick={() => {
+                  setStart('blank')
+                  fill(null)
+                }}
+              >
+                <FileText className="size-5 shrink-0 text-slate-600" aria-hidden />
+                <span>
+                  <span className="block text-sm font-semibold">{t('Trống')}</span>
+                  <span className="block text-xs text-slate-500">{t('Tự viết nhiệm vụ')}</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={start === 'template'}
+                className={startCard(start === 'template')}
+                onClick={() => {
+                  setStart('template')
+                  fill(null)
+                }}
+              >
+                <Library className="size-5 shrink-0 text-slate-600" aria-hidden />
+                <span>
+                  <span className="block text-sm font-semibold">Template</span>
+                  <span className="block text-xs text-slate-500">{t('Chọn từ template có sẵn')}</span>
+                </span>
+              </button>
+            </div>
           </div>
-        </div>
+        )}
 
         {start === 'template' &&
           (tpl ? (
@@ -498,8 +506,8 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
                     id="cron-deliver"
                     type="checkbox"
                     className="size-4 accent-indigo-600"
-                    disabled={!bot}
-                    checked={bot && telegram}
+                    disabled={!bot && !telegram}
+                    checked={telegram}
                     onChange={(e) => setTelegram(e.target.checked)}
                   />
                   Telegram
@@ -517,7 +525,9 @@ function CreateDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: 
               <label className="mt-3 block space-y-1.5">
                 <span className={`block ${heading}`}>{t('Tự dừng sau')}</span>
                 <input id="cron-duration" className={sized('w-40')} placeholder={t('vd. 6h, 3d')} value={duration} onChange={(e) => setDuration(e.target.value)} />
-                <span className="block text-xs text-slate-500">{t('Để trống thì chạy cho tới khi bạn tạm dừng hoặc xoá.')}</span>
+                <span className="block text-xs text-slate-500">{saved?.job.expiresAt
+                    ? t('Để trống thì giữ nguyên: tự dừng lúc {time}.', { time: clockDate(saved.job.expiresAt) })
+                    : t('Để trống thì chạy cho tới khi bạn tạm dừng hoặc xoá.')}</span>
               </label>
             </details>
           </>
@@ -540,7 +550,7 @@ export function Runs({ jobId }: { jobId: string }): React.ReactNode {
     return onEvent('jobs:changed', load)
   }, [jobId])
   if (!runs) return null
-  if (!runs.length) return <p className="text-sm text-slate-400">{t('Chưa có lần chạy nào.')}</p>
+  if (!runs.length) return <p className="rounded-2xl bg-slate-100 px-6 py-5 text-sm text-slate-500">{t('Chưa có lần chạy nào.')}</p>
   return (
     <div className="divide-y divide-slate-200 rounded-lg bg-white text-sm ring-1 ring-slate-200">
       {runs.map((r) => {
@@ -597,7 +607,7 @@ function JobTask({ prompt }: { prompt: string }): React.ReactNode {
         {context.map(([label, value]) => (
           <Fragment key={label}>
             {' '}
-            {inAppLanguage(label, Object.keys(SHOWN))}: <strong className="font-semibold">{value.replace(/^dịch vụ "(.*)"(?: \([^)]*\))?$/, '$1')}</strong>.
+            {inAppLanguage(label, Object.keys(SHOWN))}: <strong className="font-semibold">{shownValue(value)}</strong>.
           </Fragment>
         ))}
       </p>
@@ -610,124 +620,160 @@ function JobTask({ prompt }: { prompt: string }): React.ReactNode {
   )
 }
 
-/** One job as a row: state, name, schedule in words, next run and where reports go; opens to its task and reports. */
-function JobRow({
+/** How often a job runs, in the form's words ("Mỗi ngày lúc 22:00"); other schedules as scheduleText reads them */
+function frequencyText(display: string): string {
+  const f = toFrequency(display)
+  if (f.kind === 'custom') return scheduleText(display)
+  const every = t(f.kind === 'weekly' ? WEEKDAYS[f.day] : PRESETS.find(([k]) => k === f.kind)![1])
+  return f.kind === 'hourly' ? every : `${every} ${t('lúc')} ${f.time}`
+}
+
+function JobState({ j }: { j: JobView }): React.ReactNode {
+  if (j.running) return <StatusPill live>{t('Đang chạy…')}</StatusPill>
+  if (j.enabled) return <StatusPill tone="ok">{t('Sẵn sàng')}</StatusPill>
+  return <StatusPill>{j.schedule && j.nextRunAt === null ? t('Đã kết thúc') : paused()}</StatusPill>
+}
+
+/** One job in the list: where it works, its name and its state; everything else is on its own page. */
+function JobRow({ j, services, onOpen }: { j: JobView; /** Most used first: their logos say what the job is about at a glance */ services: Service[]; onOpen: () => void }): React.ReactNode {
+  return (
+    <tr id={`job-${j.id}`} className="cursor-pointer scroll-mt-4 border-t border-slate-200 align-middle hover:bg-slate-50" onClick={onOpen}>
+      <td className="py-3.5 pr-3 pl-5">
+        <span className={`flex w-12 shrink-0 items-center ${j.enabled ? '' : 'opacity-50 grayscale'}`} title={services.map((s) => s.name).join(', ')}>
+          {services.length ? (
+            services.slice(0, 3).map((s) => (
+              <span key={s.id} className="-ml-2 rounded-lg bg-white p-0.5 first:ml-0">
+                <ServiceIcon source={s.recipe} name={s.name} icon={s.options.icon} size="size-7" />
+              </span>
+            ))
+          ) : (
+            <span className="flex size-8 items-center justify-center rounded-lg bg-slate-100 text-slate-500">
+              <AlarmClock className="size-4" aria-hidden />
+            </span>
+          )}
+        </span>
+      </td>
+      <td className="max-w-0 py-3.5 pr-3">
+        <button type="button" className="w-full truncate text-left font-semibold">
+          {j.name}
+        </button>
+      </td>
+      <td className="py-3.5 pr-5 whitespace-nowrap">
+        <span className="flex items-center justify-between gap-2">
+          <JobState j={j} />
+          <ChevronRight className="size-4 shrink-0 text-slate-400" aria-hidden />
+        </span>
+      </td>
+    </tr>
+  )
+}
+
+const iconButton = 'inline-flex size-8 items-center justify-center p-0!'
+
+/** One job's own page, laid out as a routine in Hermes: its task beside when it runs, then its run history. */
+function JobDetail({
   j,
-  services,
-  open,
-  onToggle,
+  notice,
+  onBack,
+  onEdit,
   act,
   onOpenConversation
 }: {
   j: JobView
-  /** Where it works, most used first: its logos say what the job is about at a glance */
-  services: Service[]
-  open: boolean
-  onToggle: () => void
+  /** Errors and confirmations of the page, under the title */
+  notice: React.ReactNode
+  onBack: () => void
+  onEdit: () => void
   act: (fn: () => Promise<unknown>) => void
   onOpenConversation: (id: string) => void
 }): React.ReactNode {
-  const next = !j.enabled ? (j.nextRunAt === null && j.schedule ? t('đã kết thúc') : '—') : j.nextRunAt ? clockDate(j.nextRunAt) : '—'
-  return (
-    <tbody id={`job-${j.id}`} className="scroll-mt-4 border-t border-slate-200">
-      {/* The whole row opens the job; its actions only show then */}
-      <tr className={`cursor-pointer align-middle hover:bg-slate-50 ${open ? 'bg-slate-50' : ''}`} onClick={onToggle}>
-        <td className="py-3 pr-3 pl-5">
-          <span className={`flex w-12 shrink-0 items-center ${j.enabled ? '' : 'opacity-50 grayscale'}`} title={services.map((s) => s.name).join(', ')}>
-            {services.length ? (
-              services.slice(0, 3).map((s) => (
-                <span key={s.id} className="-ml-2 rounded-lg bg-white p-0.5 first:ml-0">
-                  <ServiceIcon source={s.recipe} name={s.name} icon={s.options.icon} size="size-7" />
-                </span>
-              ))
-            ) : (
-              <span className="flex size-8 items-center justify-center rounded-lg bg-slate-100 text-slate-500">
-                <AlarmClock className="size-4" aria-hidden />
-              </span>
-            )}
-          </span>
-        </td>
-        <td className="max-w-0 py-3 pr-3">
-          <button type="button" className="w-full min-w-0 text-left" aria-expanded={open}>
-            <span className="flex items-center gap-1.5 font-semibold">
-              <span className="truncate">{j.name}</span>
-              <ChevronDown className={`size-4 shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
-            </span>
-            <span className="flex flex-wrap items-center gap-x-2 text-sm text-slate-500">
-              {j.schedule ? scheduleText(j.schedule.display) : t('Chạy một lần')}
-              <span className="inline-flex items-center gap-1 rounded-full px-2 text-xs ring-1 ring-slate-200">
-                {j.deliver.channel === 'telegram' ? <Send className="size-3" aria-hidden /> : <MessageSquare className="size-3" aria-hidden />}
-                {t(DELIVERY_LABEL[j.deliver.channel])}
-              </span>
-            </span>
+  const toggle = j.enabled ? t('Tạm dừng') : t('Tiếp tục')
+  const facts: [string, React.ReactNode][] = [
+    [t('Tần suất'), j.schedule ? frequencyText(j.schedule.display) : t('Chạy một lần')],
+    [t('Lần gần nhất'), j.lastRunAt ? clockDate(j.lastRunAt) : t('Chưa chạy lần nào')],
+    [t('Lần chạy tới'), j.enabled && j.nextRunAt ? clockDate(j.nextRunAt) : '—'],
+    ...(j.expiresAt ? [[t('Tự dừng lúc'), clockDate(j.expiresAt)] as [string, string]] : []),
+    [
+      t('Gửi kết quả tới'),
+      <>
+        {t(DELIVERY_LABEL[j.deliver.channel])}
+        {j.deliver.conversationId && (
+          <button className="block font-medium text-indigo-700 hover:underline" onClick={() => onOpenConversation(j.deliver.conversationId!)}>
+            {t('Mở phiên chat')}
           </button>
-        </td>
-        <td className="py-3 pr-3 whitespace-nowrap">{j.enabled ? <StatusPill tone="ok">{t('Sẵn sàng')}</StatusPill> : <StatusPill>{paused()}</StatusPill>}</td>
-        <td className="py-3 pr-3 text-sm whitespace-nowrap text-slate-700">{next}</td>
-      </tr>
-      {open && (
-        <tr>
-          <td colSpan={4} className="space-y-4 bg-slate-50 px-5 pb-4">
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="secondary"
-                className="inline-flex items-center gap-1.5"
-                disabled={j.running}
-                onClick={() => act(() => api.jobs.run.mutate(j.id))}
-              >
-                <Play className="size-4" aria-hidden />
-                {j.running ? t('Đang chạy…') : t('Chạy ngay')}
-              </Button>
-              <Button
-                variant="secondary"
-                className="inline-flex items-center gap-1.5"
-                onClick={() => act(() => api.jobs.update.mutate({ id: j.id, patch: { enabled: !j.enabled } }))}
-              >
-                {j.enabled ? <Pause className="size-4" aria-hidden /> : <Play className="size-4" aria-hidden />}
-                {j.enabled ? t('Tạm dừng') : t('Tiếp tục')}
-              </Button>
-              <Button
-                variant="danger"
-                className="inline-flex items-center gap-1.5"
-                onClick={() => confirm(t('Xoá "{name}" và lịch sử của nó?', { name: j.name })) && act(() => api.jobs.remove.mutate(j.id))}
-              >
-                <Trash2 className="size-4" aria-hidden />
-                {t('Xoá')}
-              </Button>
+        )}
+      </>
+    ]
+  ]
+  return (
+    <Page
+      wide
+      crumb={
+        <nav className="mb-1 flex min-w-0 items-center gap-1.5 text-sm text-slate-500">
+          <button type="button" className="hover:text-slate-900 hover:underline" onClick={onBack}>
+            Scheduled
+          </button>
+          <ChevronRight className="size-3.5 shrink-0" aria-hidden />
+          <span className="truncate">{j.name}</span>
+        </nav>
+      }
+      title={
+        <span className="flex flex-wrap items-center gap-3">
+          {j.name}
+          <span className="inline-flex text-base tracking-normal">
+            <JobState j={j} />
+          </span>
+        </span>
+      }
+      actions={
+        <>
+          <Button disabled={j.running} onClick={() => act(() => api.jobs.run.mutate(j.id))}>
+            {j.running ? t('Đang chạy…') : t('Chạy ngay')}
+          </Button>
+          <Button variant="secondary" className={iconButton} aria-label={toggle} title={toggle} onClick={() => act(() => api.jobs.update.mutate({ id: j.id, patch: { enabled: !j.enabled } }))}>
+            {j.enabled ? <Pause className="size-4" aria-hidden /> : <Play className="size-4" aria-hidden />}
+          </Button>
+          <Button variant="secondary" className={iconButton} aria-label={t('Sửa job')} title={t('Sửa job')} onClick={onEdit}>
+            <Pencil className="size-4" aria-hidden />
+          </Button>
+          <Button
+            variant="danger"
+            className={iconButton}
+            aria-label={t('Xoá')}
+            title={t('Xoá')}
+            onClick={() =>
+              confirm(t('Xoá "{name}" và lịch sử của nó?', { name: j.name })) &&
+              act(async () => {
+                await api.jobs.remove.mutate(j.id)
+                onBack()
+              })
+            }
+          >
+            <Trash2 className="size-4" aria-hidden />
+          </Button>
+        </>
+      }
+    >
+      {notice}
+      <section className="grid gap-x-10 gap-y-6 rounded-2xl bg-slate-100 p-6 md:grid-cols-[1fr_14rem]">
+        <div className="min-w-0 space-y-2">
+          <h2 className={heading}>{t('Nhiệm vụ')}</h2>
+          <JobTask prompt={j.prompt} />
+        </div>
+        <dl className="space-y-4 text-sm">
+          {facts.map(([label, value]) => (
+            <div key={label}>
+              <dt className="font-semibold text-slate-800">{label}</dt>
+              <dd className="mt-0.5 text-slate-600">{value}</dd>
             </div>
-            <JobTask prompt={j.prompt} />
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-slate-500">
-              {j.expiresAt && (
-                <span>
-                  {t('Dừng lúc:')} {clockDate(j.expiresAt)}
-                </span>
-              )}
-              <span className="flex items-center gap-2">
-                {t('Báo kết quả về')}
-                <DeliverySelect
-                  id={`deliver-${j.id}`}
-                  value={j.deliver.channel}
-                  onChange={(channel) =>
-                    act(() =>
-                      api.jobs.update.mutate({
-                        id: j.id,
-                        patch: { deliver: { ...j.deliver, channel } }
-                      })
-                    )
-                  }
-                />
-              </span>
-              {j.deliver.conversationId && (
-                <button className="font-medium text-indigo-700 hover:underline" onClick={() => onOpenConversation(j.deliver.conversationId!)}>
-                  {t('Mở phiên chat')}
-                </button>
-              )}
-            </div>
-            <Runs jobId={j.id} />
-          </td>
-        </tr>
-      )}
-    </tbody>
+          ))}
+        </dl>
+      </section>
+      <section className="space-y-2">
+        <h2 className={heading}>{t('Lịch sử chạy')}</h2>
+        <Runs jobId={j.id} />
+      </section>
+    </Page>
   )
 }
 
@@ -735,10 +781,10 @@ export default function Automation({ focusJobId, onOpenConversation }: { focusJo
   const [jobs, setJobs] = useState<JobView[]>([])
   const [services, setServices] = useState<Service[]>([])
   const [open, setOpen] = useState<string | null>(focusJobId ?? null)
-  const [creating, setCreating] = useState(false)
+  const [form, setForm] = useState<'create' | 'edit' | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [created, setCreated] = useState<string | null>(null)
-  const createdTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const [done, setDone] = useState<string | null>(null)
+  const doneTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   const load = useCallback(async () => {
     const r = await api.jobs.list.query()
@@ -762,85 +808,86 @@ export default function Automation({ focusJobId, onOpenConversation }: { focusJo
     setError(null)
     fn().then(load, (e: unknown) => setError(errorText(e)))
   }
+  const show = (id: string | null): void => {
+    setOpen(id)
+    setError(null)
+  }
+  const job = jobs.find((j) => j.id === open)
 
-  return (
-    <Page
-      title="Scheduled"
-      wide
-      actions={
-        <>
-          <Button className="inline-flex items-center gap-1.5" onClick={() => setCreating(true)}>
-            <Plus className="size-4" aria-hidden />
-            New job
-          </Button>
-        </>
-      }
-    >
+  const notice = (
+    <>
       {error && (
         <p role="alert" className="text-sm text-red-600">
           {error}
         </p>
       )}
-      {created && (
+      {done && (
         <p role="status" className="flex items-center gap-2 rounded-lg bg-green-50 px-4 py-2.5 text-sm text-green-800 ring-1 ring-green-200">
           <CheckCircle2 className="size-4 shrink-0" aria-hidden />
-          {created}
+          {done}
         </p>
       )}
-      {jobs.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 rounded-2xl bg-slate-100 px-6 py-8 text-center">
-          <p className="text-sm font-semibold text-slate-900">{t('Chưa có job nào')}</p>
-          <p className="max-w-md text-sm text-slate-500">{t('Để trợ lý tự làm việc vào giờ bạn chọn, như đọc mail, theo dõi group hay nhắc việc, rồi gửi kết quả cho bạn.')}</p>
-          <Button className="mt-2 inline-flex items-center gap-1.5" onClick={() => setCreating(true)}>
-            <Plus className="size-4" aria-hidden />
-            New job
-          </Button>
-        </div>
+    </>
+  )
+  const newJob = (className = ''): React.ReactNode => (
+    <Button className={`inline-flex items-center gap-1.5 ${className}`} onClick={() => setForm('create')}>
+      <Plus className="size-4" aria-hidden />
+      New job
+    </Button>
+  )
+
+  return (
+    <>
+      {job ? (
+        <JobDetail key={job.id} j={job} notice={notice} onBack={() => show(null)} onEdit={() => setForm('edit')} act={act} onOpenConversation={onOpenConversation} />
       ) : (
-        <Card flat title={t('Danh sách job')}>
-          <table className="w-full table-fixed text-left">
-            <colgroup>
-              <col className="w-28" />
-              <col />
-              <col className="w-36" />
-              <col className="w-44" />
-            </colgroup>
-            <thead className="text-xs font-medium text-slate-500">
-              <tr>
-                <th className="py-2.5 pr-3 pl-5 font-medium whitespace-nowrap">{t('Nền tảng')}</th>
-                <th className="py-2.5 pr-3 font-medium">{t('Tác vụ')}</th>
-                <th className="py-2.5 pr-3 font-medium">{t('Trạng thái')}</th>
-                <th className="py-2.5 pr-3 font-medium">{t('Lần chạy tới')}</th>
-              </tr>
-            </thead>
-            {jobs.map((j) => (
-              <JobRow
-                key={j.id}
-                j={j}
-                services={j.services.map((id) => services.find((s) => s.id === id)).filter((s) => s !== undefined)}
-                open={open === j.id}
-                onToggle={() => setOpen(open === j.id ? null : j.id)}
-                act={act}
-                onOpenConversation={onOpenConversation}
-              />
-            ))}
-          </table>
-        </Card>
+        <Page title="Scheduled" wide actions={newJob()}>
+          {notice}
+          {jobs.length === 0 ? (
+            <div className="flex flex-col items-center gap-2 rounded-2xl bg-slate-100 px-6 py-8 text-center">
+              <p className="text-sm font-semibold text-slate-900">{t('Chưa có job nào')}</p>
+              <p className="max-w-md text-sm text-slate-500">{t('Để trợ lý tự làm việc vào giờ bạn chọn, như đọc mail, theo dõi group hay nhắc việc, rồi gửi kết quả cho bạn.')}</p>
+              {newJob('mt-2')}
+            </div>
+          ) : (
+            <Card flat title={t('Danh sách job')}>
+              <table className="w-full table-fixed text-left">
+                <colgroup>
+                  <col className="w-28" />
+                  <col />
+                  <col className="w-44" />
+                </colgroup>
+                <thead className="text-xs font-medium text-slate-500">
+                  <tr>
+                    <th className="py-2.5 pr-3 pl-5 font-medium whitespace-nowrap">{t('Nền tảng')}</th>
+                    <th className="py-2.5 pr-3 font-medium">{t('Tác vụ')}</th>
+                    <th className="py-2.5 pr-3 font-medium">{t('Trạng thái')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {jobs.map((j) => (
+                    <JobRow key={j.id} j={j} services={j.services.map((id) => services.find((s) => s.id === id)).filter((s) => s !== undefined)} onOpen={() => show(j.id)} />
+                  ))}
+                </tbody>
+              </table>
+            </Card>
+          )}
+        </Page>
       )}
-      {creating && (
-        <CreateDrawer
-          onClose={() => setCreating(false)}
-          onCreated={(job) => {
-            // Back on the list with the new job open, so the user sees it was made
-            setCreating(false)
-            setOpen(job.id)
-            setCreated(t('Đã tạo job "{name}".', { name: job.name }))
-            clearTimeout(createdTimer.current)
-            createdTimer.current = setTimeout(() => setCreated(null), 6000)
-            void load().then(() => requestAnimationFrame(() => document.getElementById(`job-${job.id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })))
+      {form && (
+        <JobDrawer
+          job={form === 'edit' ? job : undefined}
+          onClose={() => setForm(null)}
+          onSaved={(saved) => {
+            // Back on the page the form was opened from, with a word that it worked
+            setForm(null)
+            setDone(form === 'edit' ? t('Đã lưu job "{name}".', { name: saved.name }) : t('Đã tạo job "{name}".', { name: saved.name }))
+            clearTimeout(doneTimer.current)
+            doneTimer.current = setTimeout(() => setDone(null), 6000)
+            void load().then(() => requestAnimationFrame(() => document.getElementById(`job-${saved.id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })))
           }}
         />
       )}
-    </Page>
+    </>
   )
 }

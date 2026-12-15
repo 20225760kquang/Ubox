@@ -56,13 +56,16 @@ export const Card = ({
 
 /** `wide` for pages of tables and grids (Dashboard, Service, Workspace); forms keep the narrower column. */
 export const Page = ({
+  crumb,
   title,
   description,
   actions,
   children,
   wide = false
 }: {
-  title: string
+  /** The way back to the page this one was opened from, above the title */
+  crumb?: React.ReactNode
+  title: React.ReactNode
   description?: string
   actions?: React.ReactNode
   children: React.ReactNode
@@ -72,6 +75,7 @@ export const Page = ({
     <div className={`mx-auto ${wide ? 'max-w-5xl' : 'max-w-3xl'} space-y-5`}>
       <div className="flex flex-wrap items-end gap-4">
         <div className="min-w-0">
+          {crumb}
           <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
           {description && <p className="mt-1 text-sm text-slate-500">{description}</p>}
         </div>
