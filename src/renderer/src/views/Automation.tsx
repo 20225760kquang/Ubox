@@ -1,9 +1,10 @@
 import { locale, t } from '../../../shared/i18n'
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import * as RSelect from '@radix-ui/react-select'
 import { AlarmClock, CheckCircle2, ChevronDown, Clock, Loader2, FileText, Library, MessageSquare, Pause, Play, Plus, Search, Send, Trash2, X } from 'lucide-react'
 import type { Delivery, Job, JobRun, JobStatus } from '../../../main/desktop/db'
-import { fieldOk, GROUPS, jobPrompt, readJobPrompt, type CronTemplate, type TemplateField } from '../../../shared/cron-templates'
+import { BUILTIN_TEMPLATES, fieldOk, GROUPS, jobPrompt, readJobPrompt, type CronTemplate, type TemplateField } from '../../../shared/cron-templates'
+import { EN } from '../../../shared/i18n-en'
 import { readReport } from '../../../shared/report'
 import { nextRun, parseDuration, parseSchedule } from '../../../shared/schedule'
 import { CATEGORY_LABEL, recipeOf, type Service } from '../../../shared/recipes'
@@ -546,12 +547,12 @@ export function Runs({ jobId }: { jobId: string }): React.ReactNode {
         return (
           <details key={r.id} className="group">
             <summary className="flex cursor-pointer list-none items-start gap-3 px-3 py-2.5 hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
-              <time className="w-32 shrink-0 text-slate-500 tabular-nums">{clockDate(r.startedAt)}</time>
+              <time className="w-36 shrink-0 text-slate-500 tabular-nums">{clockDate(r.startedAt)}</time>
               {r.status === 'ok' && !quiet ? null : <StatusBadge status={quiet ? 'silent' : r.status} />}
               <span className="line-clamp-2 min-w-0 flex-1 text-slate-800 group-open:line-clamp-none">{!quiet && headline}</span>
               <ChevronDown className="mt-0.5 size-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" aria-hidden />
             </summary>
-            <div className="space-y-2 px-3 pb-3 text-slate-700 sm:pl-[9.5rem]">
+            <div className="space-y-2 px-3 pb-3 text-slate-700 sm:pl-[10.5rem]">
               {(quiet ? text : body) && <Markdown text={quiet ? text : body} done />}
               <p className="text-xs text-slate-500">
                 {[r.note, t('Chạy trong {n} giây', { n: Math.max(1, Math.round((r.finishedAt - r.startedAt) / 1000)) })].filter(Boolean).join(' · ')}
@@ -564,31 +565,39 @@ export function Runs({ jobId }: { jobId: string }): React.ReactNode {
   )
 }
 
-/** A job's task as the form had it: what was chosen, then the instruction, without what is only for the agent. */
+/** How the job's page names a template's fields; a field not listed keeps its label from the form */
+const SHOWN: Record<string, string> = {
+  'Nền tảng': 'Nền tảng thực hiện',
+  'Chủ đề': 'Chủ đề cần tìm',
+  'Link bài post': 'Link bài post muốn theo dõi',
+  'Chỉ tìm trong group hoặc trang': 'Chỉ tìm trong group hoặc trang'
+}
+/** A template's text stored in either language, in the language of the app now; the user's own text as is */
+const inAppLanguage = (text: string, known: string[]): string => {
+  const vi = known.find((k) => k === text || EN[k] === text)
+  return vi ? t(SHOWN[vi] ?? vi) : text
+}
+
+/** A job's task as plain text: the instruction as the form had it, then a line for each field the user filled. */
 function JobTask({ prompt }: { prompt: string }): React.ReactNode {
   const [all, setAll] = useState(false)
   const { context, instruction } = readJobPrompt(prompt)
-  // Jobs made in a chat may carry service ids, which say nothing to the user
-  const text = instruction.replace(/\s*\(id [0-9a-f-]{36}\)/g, '')
-  const long = text.length > 300
+  const text = [
+    // Jobs made in a chat may carry service ids, which say nothing to the user
+    inAppLanguage(instruction, BUILTIN_TEMPLATES.map((x) => x.prompt)).replace(/\s*\(id [0-9a-f-]{36}\)/g, ''),
+    ...context.map(([label, value]) => `${inAppLanguage(label, Object.keys(SHOWN))}: ${value.replace(/^dịch vụ "(.*)"(?: \([^)]*\))?$/, '$1')}`)
+  ].join('\n')
+  // Every built-in template fits; only the long tasks an assistant wrote in a chat are folded
+  const long = instruction.length > 500
   return (
-    <dl className="grid gap-x-4 gap-y-1.5 text-sm sm:grid-cols-[8rem_1fr]">
-      {context.map(([label, value]) => (
-        <Fragment key={label}>
-          <dt className="text-slate-500">{label}</dt>
-          <dd className="min-w-0 break-words text-slate-800">{value.replace(/^dịch vụ "(.*)"(?: \([^)]*\))?$/, '$1')}</dd>
-        </Fragment>
-      ))}
-      <dt className="text-slate-500">{t('Nhiệm vụ')}</dt>
-      <dd className="min-w-0 text-slate-800">
-        <p className={`break-words whitespace-pre-wrap ${long && !all ? 'line-clamp-2' : ''}`}>{text}</p>
-        {long && (
-          <button type="button" className="font-medium text-indigo-700 hover:underline" aria-expanded={all} onClick={() => setAll(!all)}>
-            {all ? t('Thu gọn') : t('Xem thêm')}
-          </button>
-        )}
-      </dd>
-    </dl>
+    <div className="text-sm text-slate-800">
+      <p className={`break-words whitespace-pre-wrap ${long && !all ? 'line-clamp-3' : ''}`}>{text}</p>
+      {long && (
+        <button type="button" className="font-medium text-indigo-700 hover:underline" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? t('Thu gọn') : t('Xem thêm')}
+        </button>
+      )}
+    </div>
   )
 }
 
