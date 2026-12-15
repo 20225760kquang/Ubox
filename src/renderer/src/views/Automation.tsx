@@ -160,42 +160,42 @@ function ServicePicker({
   )
 }
 
-/** What makes a task cheap and useful, each with words to copy; from runs that wandered for lack of them */
-const PROMPT_TIPS: [string, string][] = [
-  ['Chỉ rõ nơi cần xem', 'Tên dịch vụ và link group, trang hoặc bài post, để agent không phải tự đi tìm.'],
-  ['Giới hạn số kết quả', 'Vd. "lấy tối đa 5 bài mới nhất".'],
-  ['Giới hạn thời gian', 'Vd. "chỉ lấy bài đăng trong 24 giờ qua".'],
-  ['Nói khi nào dừng', 'Vd. "cuộn 3 lần liền không có bài đúng chủ đề thì dừng". Thiếu câu này agent có thể tìm rất lâu.'],
-  ['Nói rõ cần báo gì', 'Vd. "mỗi bài một dòng: người đăng, ý chính, link".'],
-  ['Nói khi nào không cần báo', 'Vd. "không có gì mới thì không cần báo".'],
-  ['Mỗi job một việc', 'Nhiều việc thì tách thành nhiều job, dễ theo dõi và dễ sửa hơn.'],
-  ['Chọn tần suất vừa đủ', 'Chạy mỗi giờ là 24 lần mỗi ngày, tốn hơn nhiều so với chạy một lần.']
+/** How to write a task that is cheap and useful: what to do, why, and an example */
+const PROMPT_TIPS: [string, string, string][] = [
+  ['Chỉ rõ nơi thực hiện', 'Ghi tên nền tảng và link nếu có, để agent vào đúng chỗ mà không phải tự tìm.', 'Vd: "Mở group https://www.facebook.com/groups/abc trên Facebook"'],
+  [
+    'Giới hạn thời gian và số lượng',
+    'Nói rõ cần kết quả trong khoảng nào, tối đa bao nhiêu và khi nào thì dừng.',
+    'Vd: "Bài đăng trong 24 giờ qua, tối đa 5 bài. Không đủ 5 bài thì trả về số đã có rồi dừng."'
+  ],
+  ['Mỗi job chỉ làm một việc', 'Nếu có nhiều yêu cầu khác nhau, hãy tách thành nhiều job để dễ theo dõi và chỉnh sửa.', 'Vd: "Tóm tắt email chưa đọc" và "Tìm bài về ký túc xá" là 2 job.'],
+  [
+    'Chọn tần suất vừa đủ',
+    'Mỗi lần chạy đều tốn chi phí. Chạy mỗi giờ là 24 lần một ngày, gấp 24 lần so với chạy mỗi ngày một lần.',
+    'Vd: Tin nhắn cần phản hồi sớm: vài giờ một lần. Tổng hợp bài đăng: mỗi ngày một lần.'
+  ]
 ]
 
 function PromptGuide(): React.ReactNode {
   return (
-    <div className="space-y-4 text-sm">
-      <ul className="list-disc space-y-2 pl-5 text-slate-600 marker:text-slate-400">
-        {PROMPT_TIPS.map(([tip, how]) => (
+    <div className="space-y-4 text-sm text-slate-700">
+      <ol className="space-y-4">
+        {PROMPT_TIPS.map(([tip, why, example], i) => (
           <li key={tip}>
-            <strong className="font-semibold text-slate-800">{t(tip)}.</strong> {t(how)}
+            <p className="font-semibold text-slate-900">
+              {i + 1}. {t(tip)}
+            </p>
+            <p>{t(why)}</p>
+            <p className="break-words italic">
+              {/* The sample link only looks like one: it leads nowhere */}
+              {t(example)
+                .split(/(https:\/\/\S+)/)
+                .map((part) => (part.startsWith('https://') ? <span key={part} className="text-indigo-700 underline">{part}</span> : part))}
+            </p>
           </li>
         ))}
-      </ul>
-      <dl className="space-y-3 border-t border-slate-200 pt-4">
-        <div>
-          <dt className="font-semibold text-slate-800">{t('Chưa rõ, dễ tốn')}</dt>
-          <dd className="text-slate-600">{t('Tìm bài về kí túc xá.')}</dd>
-        </div>
-        <div>
-          <dt className="font-semibold text-slate-800">{t('Rõ ràng, tiết kiệm')}</dt>
-          <dd className="text-slate-600">
-            {t(
-              'Mở group https://www.facebook.com/groups/abc trên Facebook, tìm bài về kí túc xá đăng trong 7 ngày qua, lấy tối đa 5 bài. Cuộn 3 lần liền không có bài đúng chủ đề thì dừng. Mỗi bài một dòng: người đăng, ý chính, link. Không có bài mới thì không cần báo.'
-            )}
-          </dd>
-        </div>
-      </dl>
+      </ol>
+      <p className="text-red-600 italic">{t('Lưu ý: Không tạo các cron job có hành vi thực hiện các thao tác thu thập dữ liệu của cá nhân, tổ chức trên không gian mạng, spam bài viết, email.')}</p>
     </div>
   )
 }
@@ -421,7 +421,7 @@ function JobDrawer({ job, onClose, onSaved }: { /** The job to edit; none makes 
 
         {start === null && (
           <section className="space-y-3 rounded-xl bg-slate-100 p-4">
-            <h3 className={heading}>{t('Viết nhiệm vụ thế nào để job chạy nhanh và ít tốn')}</h3>
+            <h3 className={heading}>{t('Hướng dẫn viết prompt giao tác vụ cron cho agent hiệu quả')}</h3>
             <PromptGuide />
           </section>
         )}
