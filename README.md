@@ -8,19 +8,19 @@ Ubox gom mạng xã hội, email và ứng dụng nhắn tin vào một cửa s�
 - 12 nền tảng có sẵn: Facebook, Messenger, Instagram, Threads, LinkedIn, Gmail, Outlook, Zalo, Telegram, Discord, Teams, Slack. Thêm được web app bất kỳ bằng URL.
 - Mỗi tài khoản một phiên riêng, nên dùng được nhiều tài khoản trên cùng nền tảng.
 - Workspace để nhóm dịch vụ theo ngữ cảnh (công việc, cá nhân…).
-- Số tin chưa đọc trên thanh bên và khay hệ thống. Thông báo của trang hiện bằng thông báo hệ điều hành; bấm vào mở đúng dịch vụ.
+- Số tin chưa đọc trên thanh bên. Thông báo của trang hiện bằng thông báo hệ điều hành; bấm vào mở đúng dịch vụ.
 - Ngủ đông dịch vụ để tiết kiệm RAM. Tắt tiếng và tắt thông báo theo từng dịch vụ. Proxy và user agent riêng cho từng dịch vụ.
-- Chạy nền ở khay hệ thống, tự khởi động, khoá app bằng mật khẩu, giao diện sáng/tối, tiếng Anh và tiếng Việt.
+- Chạy nền ở khay hệ thống, tự mở khi bật máy, giao diện tiếng Anh và tiếng Việt.
 
 **Trợ lý AI**
 - Chat với agent để đọc, tìm và thao tác trên các web app đã đăng nhập. Agent chạy trong cửa sổ ẩn, không chiếm màn hình của bạn.
 - Mọi thao tác thay đổi tài khoản (gửi tin, đăng bài, bình luận, xoá…) đều chờ bạn duyệt. Guardrail chặn các yêu cầu lạm dụng như cào dữ liệu, spam hay mạo danh.
 - Câu trả lời kèm link nguồn và ảnh chụp trang làm bằng chứng.
-- Cronjob: theo dõi group, trang hay email theo lịch rồi báo cáo vào app hoặc Telegram. Có sẵn template để tạo nhanh.
+- Cronjob: theo dõi group, trang hay email theo lịch rồi báo cáo vào app, kèm bản gửi qua Telegram nếu bạn chọn. Có sẵn template để tạo nhanh, hướng dẫn viết prompt, và trang chi tiết với lịch sử chạy của từng job.
 - Chat với trợ lý qua bot Telegram khi không ngồi ở máy.
 - Bộ nhớ và skill: agent tự ghi nhớ sở thích của bạn và cách thao tác trên từng trang.
-- Dùng được OpenAI, Anthropic, Google Gemini, OpenRouter, Together AI, hoặc endpoint tự triển khai tương thích OpenAI (vLLM, Ollama, LM Studio).
-- Dashboard theo dõi tài nguyên máy, lịch sử cronjob, token và chi phí.
+- Dùng được OpenRouter, Together AI, hoặc endpoint tự triển khai tương thích OpenAI (vLLM, Ollama, LM Studio).
+- Dashboard theo dõi token, chi phí, các phiên của agent và tài nguyên máy.
 
 Dữ liệu nằm trên máy bạn, trong SQLite. Chỉ nội dung agent cần xử lý mới được gửi tới nhà cung cấp AI bạn chọn.
 
@@ -34,7 +34,7 @@ Bản mới nhất: [Releases](https://github.com/20225760kquang/Ubox/releases/l
 | macOS (Apple Silicon) | [ubox-mac-arm64.dmg](https://github.com/20225760kquang/Ubox/releases/latest/download/ubox-mac-arm64.dmg) |
 | Linux (x86_64) | [ubox-linux-x86_64.AppImage](https://github.com/20225760kquang/Ubox/releases/latest/download/ubox-linux-x86_64.AppImage) |
 
-Bản cài chưa được ký số bằng chứng chỉ trả phí, nên hệ điều hành sẽ cảnh báo ở lần mở đầu tiên. Sau khi cài, app tự tải bản mới và cài khi bạn thoát app.
+Bản cài chưa được ký số bằng chứng chỉ trả phí, nên hệ điều hành sẽ cảnh báo ở lần mở đầu tiên. Trên Windows và Linux, app tự tải bản mới và cài khi bạn thoát app. Trên macOS, bạn cần tải bản mới và cài lại.
 
 **Windows** (PowerShell)
 
@@ -82,12 +82,12 @@ pnpm package      # đóng gói cho hệ điều hành đang dùng, kết quả 
 Công nghệ: Electron, React, Tailwind, SQLite (Drizzle ORM, FTS5), OpenAI Agents SDK, IPC có kiểu bằng electron-trpc và zod.
 
 ```
-src/main/desktop/   phần không liên quan AI: dịch vụ, webview, DB, cài đặt, khoá app, tải xuống
+src/main/desktop/   phần không liên quan AI: dịch vụ, webview, DB, cài đặt, tải xuống
 src/main/agent/     trợ lý AI: vòng lặp agent, tool, điều khiển trình duyệt, skill, cron, Telegram, guardrail
 src/main/ipc/       router tRPC và sự kiện gửi lên giao diện
 src/preload/        cầu nối IPC; hook thông báo cho webview
 src/renderer/       giao diện React
-src/shared/         code chạy được ở cả main lẫn giao diện: i18n, danh mục nền tảng, nhà cung cấp LLM
+src/shared/         code chạy được ở cả main lẫn giao diện: i18n, danh mục nền tảng, nhà cung cấp LLM, lịch và template cron
 ```
 
 ### Phát hành
